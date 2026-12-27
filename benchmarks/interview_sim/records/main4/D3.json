@@ -1,0 +1,1293 @@
+{
+ "person": "D3",
+ "name": "陈屿",
+ "seed": 587,
+ "stages": [
+  {
+   "id": "intro",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "knowledge",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "resume",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "design",
+   "title": null,
+   "minutes": 7,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "match",
+   "title": null,
+   "minutes": 5,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "questions",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  }
+ ],
+ "finished_reason": "candidate_done",
+ "errors": [],
+ "overall": "中",
+ "closed": {
+  "elapsed_seconds": 1705,
+  "duration_minutes": 30
+ },
+ "assisted_turn_ids": [
+  "0b2ff00fc45e4426997b949277f1720a",
+  "d1818e0446c542478080a562acd0235c",
+  "610c3284e4e446c080b4a4e54af7d14d",
+  "1bf5d62b34054ce2bdfc995382c19ded",
+  "56210c57dd9d41b9bd9f92e27afdc320",
+  "f375c2f153f043878f529ebb5dffb1c3"
+ ],
+ "review": null,
+ "turns": [
+  {
+   "n": 1,
+   "stage_id": "intro",
+   "question": "你好，今天聊聊AI后端开发工程师这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "question_id": "opening:intro",
+   "interviewer_said": "你好，今天聊聊AI后端开发工程师这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "candidate": {
+    "say": "面试官好，我是陈屿，大三计算机专业的。主要技术栈是Go和Python。之前做过一个课程问答网关的项目，我主要负责后端这块。就是用Go写了限流和用量统计的功能，底层用的Redis令牌桶脚本，还有MySQL存数据。反正高峰期那个接口挺稳的，没再被上游打挂过。虽然部署是队友做的，但我对接口稳定性这块比较感兴趣，也想往AI后端方向发展。",
+    "act": "answer",
+    "topic": "自我介绍",
+    "level": "会",
+    "pause": 4.449884553711167
+   },
+   "virtual_seconds": 54.9,
+   "elapsed_before": 1,
+   "latency_ms": 2346,
+   "attempts": 1,
+   "response": {
+    "answer": "面试官好，我是陈屿，大三计算机专业的。主要技术栈是Go和Python。之前做过一个课程问答网关的项目，我主要负责后端这块。就是用Go写了限流和用量统计的功能，底层用的Redis令牌桶脚本，还有MySQL存数据。反正高峰期那个接口挺稳的，没再被上游打挂过。虽然部署是队友做的，但我对接口稳定性这块比较感兴趣，也想往AI后端方向发展。",
+    "followup_question": "你写的Redis令牌桶，请求被拒时怎么通知前端？",
+    "next_action": "clarify",
+    "question_id": "opening:intro",
+    "next_question_id": "a4eac46d841945dd8382053cf29e1274",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3117,
+     "output_tokens": 66
+    }
+   }
+  },
+  {
+   "n": 2,
+   "stage_id": "intro",
+   "question": "你写的Redis令牌桶，请求被拒时怎么通知前端？",
+   "question_id": "a4eac46d841945dd8382053cf29e1274",
+   "interviewer_said": "你写的Redis令牌桶，请求被拒时怎么通知前端？",
+   "candidate": {
+    "say": "呃，就是那个……在Go的服务端直接拦截。如果Redis脚本返回说令牌不够了，我就直接给前端回一个HTTP 429的状态码。然后在Body里带个JSON，写上“请求过于频繁”之类的提示。反正就是在网关层直接处理掉，不让它透传到后面的业务接口去，这样响应也快。",
+    "act": "answer",
+    "topic": "限流算法",
+    "level": "会",
+    "pause": 4.788911910176672
+   },
+   "virtual_seconds": 41.6,
+   "elapsed_before": 62,
+   "latency_ms": 1799,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，就是那个……在Go的服务端直接拦截。如果Redis脚本返回说令牌不够了，我就直接给前端回一个HTTP 429的状态码。然后在Body里带个JSON，写上“请求过于频繁”之类的提示。反正就是在网关层直接处理掉，不让它透传到后面的业务接口去，这样响应也快。",
+    "followup_question": "好，网关层拦截请求并返回状态码的做法，我清楚了。接下来聊几个跟这个岗位有关的技术问题。如果网关突然丢了计费数据，重启后怎么保证不重复扣费？",
+    "next_action": "advance",
+    "question_id": "a4eac46d841945dd8382053cf29e1274",
+    "next_question_id": "e0d555cbe28f446d883b2a0c674cfa4d",
+    "move_to": "knowledge",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2714,
+     "output_tokens": 74
+    }
+   }
+  },
+  {
+   "n": 3,
+   "stage_id": "knowledge",
+   "question": "好，网关层拦截请求并返回状态码的做法，我清楚了。接下来聊几个跟这个岗位有关的技术问题。如果网关突然丢了计费数据，重启后怎么保证不重复扣费？",
+   "question_id": "opening:knowledge",
+   "interviewer_said": "好，网关层拦截请求并返回状态码的做法，我清楚了。接下来聊几个跟这个岗位有关的技术问题。如果网关突然丢了计费数据，重启后怎么保证不重复扣费？",
+   "candidate": {
+    "say": "呃，这个……“丢了计费数据”是指什么情况啊？是说Redis里存的那个实时计数没了，还是说MySQL里那些还没汇总的原始请求记录丢了？就是那个，我想确认下具体是哪部分数据出问题了，因为处理方式好像不太一样。",
+    "act": "ask_term",
+    "topic": "用量计费",
+    "level": "半会",
+    "pause": 5.365254581924404
+   },
+   "virtual_seconds": 44.7,
+   "elapsed_before": 110,
+   "latency_ms": 2533,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是Redis里存的实时计数没了。好，你继续说刚才那题。",
+    "next_action": "control",
+    "question_id": "opening:knowledge",
+    "next_question_id": "opening:knowledge",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1519,
+     "output_tokens": 57
+    }
+   }
+  },
+  {
+   "n": 4,
+   "stage_id": "knowledge",
+   "question": "好，网关层拦截请求并返回状态码的做法，我清楚了。接下来聊几个跟这个岗位有关的技术问题。如果网关突然丢了计费数据，重启后怎么保证不重复扣费？",
+   "question_id": "opening:knowledge",
+   "interviewer_said": "我问的是Redis里存的实时计数没了。好，你继续说刚才那题。",
+   "candidate": {
+    "say": "哦，如果是Redis里的计数丢了……那确实有点麻烦。因为我是按请求记一行到MySQL里的，夜里才汇总。重启的时候，我可以去查一下MySQL里今天已经存进去的记录，把那个数量重新加回到Redis里去。就是……得保证MySQL里的数据是没丢的。但要是那种正在处理、还没写进MySQL的请求，可能就得靠前端重试或者……反正这部分可能会有点误差，我也没太想好怎么完全避免重复。",
+    "act": "answer",
+    "topic": "用量计费",
+    "level": "半会",
+    "pause": 6.694952496818991
+   },
+   "virtual_seconds": 58.7,
+   "elapsed_before": 161,
+   "latency_ms": 3034,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，如果是Redis里的计数丢了……那确实有点麻烦。因为我是按请求记一行到MySQL里的，夜里才汇总。重启的时候，我可以去查一下MySQL里今天已经存进去的记录，把那个数量重新加回到Redis里去。就是……得保证MySQL里的数据是没丢的。但要是那种正在处理、还没写进MySQL的请求，可能就得靠前端重试或者……反正这部分可能会有点误差，我也没太想好怎么完全避免重复。",
+    "followup_question": "如果前端没重试，但网关因为网络抖动把同一条计费请求记了两次进 MySQL，你刚才说的查记录回填 Redis 能发现并纠正这个重复吗？",
+    "next_action": "clarify",
+    "question_id": "opening:knowledge",
+    "next_question_id": "c4479e26b33948f5980a3afd210fec65",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2558,
+     "output_tokens": 76
+    }
+   }
+  },
+  {
+   "n": 5,
+   "stage_id": "knowledge",
+   "question": "如果前端没重试，但网关因为网络抖动把同一条计费请求记了两次进 MySQL，你刚才说的查记录回填 Redis 能发现并纠正这个重复吗？",
+   "question_id": "c4479e26b33948f5980a3afd210fec65",
+   "interviewer_said": "如果前端没重试，但网关因为网络抖动把同一条计费请求记了两次进 MySQL，你刚才说的查记录回填 Redis 能发现并纠正这个重复吗？",
+   "candidate": {
+    "say": "呃……如果MySQL里直接记了两行一样的，那我查总数的时候肯定就多了呀。因为我是按请求记一行的嘛，没做去重。所以光靠查记录回填，好像发现不了这种重复？就是……这种情况是不是得在写MySQL之前就处理掉？这块我确实没太想明白，您能给点提示吗？",
+    "act": "ask_hint",
+    "topic": "用量计费",
+    "level": "不会",
+    "pause": 4.242823697461429
+   },
+   "virtual_seconds": 47.4,
+   "elapsed_before": 228,
+   "latency_ms": 4680,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……如果MySQL里直接记了两行一样的，那我查总数的时候肯定就多了呀。因为我是按请求记一行的嘛，没做去重。所以光靠查记录回填，好像发现不了这种重复？就是……这种情况是不是得在写MySQL之前就处理掉？这块我确实没太想明白，您能给点提示吗？",
+    "followup_question": "你说得对，写进去再查总数确实分不清。那就按你说的，在写MySQL之前处理。现在网关内存里同时收到了两条一模一样的请求记录。你打算怎么拦住其中一条，不让它写进数据库？",
+    "next_action": "clarify",
+    "question_id": "c4479e26b33948f5980a3afd210fec65",
+    "next_question_id": "f8dc60ff26fc4252a237d27a4c491474",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2144,
+     "output_tokens": 67
+    }
+   }
+  },
+  {
+   "n": 6,
+   "stage_id": "knowledge",
+   "question": "你说得对，写进去再查总数确实分不清。那就按你说的，在写MySQL之前处理。现在网关内存里同时收到了两条一模一样的请求记录。你打算怎么拦住其中一条，不让它写进数据库？",
+   "question_id": "f8dc60ff26fc4252a237d27a4c491474",
+   "interviewer_said": "你说得对，写进去再查总数确实分不清。那就按你说的，在写MySQL之前处理。现在网关内存里同时收到了两条一模一样的请求记录。你打算怎么拦住其中一条，不让它写进数据库？",
+   "candidate": {
+    "say": "呃，在内存里拦的话……是不是可以搞个简单的缓存？比如用请求里的某个唯一ID做key。第一条请求来的时候，我查一下这个ID在不在缓存里，不在就放行，然后把这个ID塞进去；第二条同样的请求来了，发现ID已经在缓存里了，就直接丢弃或者返回之前的处理结果。就是……得考虑这个缓存什么时候过期，不然内存会爆。反正大概思路是这样，用空间换时间，在写入数据库前做个快速检查。",
+    "act": "answer",
+    "topic": "幂等性/去重",
+    "level": "半会",
+    "pause": 15.360955531609006
+   },
+   "virtual_seconds": 76.8,
+   "elapsed_before": 285,
+   "latency_ms": 3566,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，在内存里拦的话……是不是可以搞个简单的缓存？比如用请求里的某个唯一ID做key。第一条请求来的时候，我查一下这个ID在不在缓存里，不在就放行，然后把这个ID塞进去；第二条同样的请求来了，发现ID已经在缓存里了，就直接丢弃或者返回之前的处理结果。就是……得考虑这个缓存什么时候过期，不然内存会爆。反正大概思路是这样，用空间换时间，在写入数据库前做个快速检查。",
+    "followup_question": "对，用唯一ID做缓存键能拦住重复。如果这个ID是前端生成的，但前端没发过来，你怎么办？",
+    "next_action": "clarify",
+    "question_id": "f8dc60ff26fc4252a237d27a4c491474",
+    "next_question_id": "0b2ff00fc45e4426997b949277f1720a",
+    "assisted": {
+     "level": 1
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3398,
+     "output_tokens": 97
+    }
+   }
+  },
+  {
+   "n": 7,
+   "stage_id": "knowledge",
+   "question": "对，用唯一ID做缓存键能拦住重复。如果这个ID是前端生成的，但前端没发过来，你怎么办？",
+   "question_id": "0b2ff00fc45e4426997b949277f1720a",
+   "interviewer_said": "对，用唯一ID做缓存键能拦住重复。如果这个ID是前端生成的，但前端没发过来，你怎么办？",
+   "candidate": {
+    "say": "啊？前端没发过来……那我在网关这边，是不是得自己生成一个ID？就是根据请求里的参数，比如用户ID、时间戳这些拼一下，搞个哈希值当唯一标识？但这样万一参数稍微变一点，哈希就不一样了，可能还是拦不住重复。或者……是不是有什么更标准的做法？这块我有点拿不准，您能给点提示吗？",
+    "act": "ask_hint",
+    "topic": "接口稳定性",
+    "level": "半会",
+    "pause": 7.891145685703578
+   },
+   "virtual_seconds": 50.0,
+   "elapsed_before": 370,
+   "latency_ms": 2618,
+   "attempts": 1,
+   "response": {
+    "answer": "啊？前端没发过来……那我在网关这边，是不是得自己生成一个ID？就是根据请求里的参数，比如用户ID、时间戳这些拼一下，搞个哈希值当唯一标识？但这样万一参数稍微变一点，哈希就不一样了，可能还是拦不住重复。或者……是不是有什么更标准的做法？这块我有点拿不准，您能给点提示吗？",
+    "followup_question": "用参数拼哈希不可靠，因为参数变化会导致ID不同。网关能直接拿到的是用户身份和请求内容本身。你打算拿哪几样固定的东西来生成这个ID？",
+    "next_action": "clarify",
+    "question_id": "0b2ff00fc45e4426997b949277f1720a",
+    "next_question_id": "8a96474dae514d6189a9fb9fbe6d1261",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2346,
+     "output_tokens": 59
+    }
+   }
+  },
+  {
+   "n": 8,
+   "stage_id": "knowledge",
+   "question": "用参数拼哈希不可靠，因为参数变化会导致ID不同。网关能直接拿到的是用户身份和请求内容本身。你打算拿哪几样固定的东西来生成这个ID？",
+   "question_id": "8a96474dae514d6189a9fb9fbe6d1261",
+   "interviewer_said": "用参数拼哈希不可靠，因为参数变化会导致ID不同。网关能直接拿到的是用户身份和请求内容本身。你打算拿哪几样固定的东西来生成这个ID？",
+   "candidate": {
+    "say": "嗯……用户身份肯定是固定的，比如 UserID。但请求内容本身……如果是那种很复杂的 JSON 体，直接拿来哈希好像也有点重？而且万一格式稍微有点空格变化，哈希又变了。就是……除了 UserID，还有啥是网关层面特别稳、不会变的字段能拿来组合的？这块我有点卡住了，您能给个提示吗？",
+    "act": "ask_hint",
+    "topic": "幂等性设计",
+    "level": "半会",
+    "pause": 5.580758262083228
+   },
+   "virtual_seconds": 53.6,
+   "elapsed_before": 426,
+   "latency_ms": 2929,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……用户身份肯定是固定的，比如 UserID。但请求内容本身……如果是那种很复杂的 JSON 体，直接拿来哈希好像也有点重？而且万一格式稍微有点空格变化，哈希又变了。就是……除了 UserID，还有啥是网关层面特别稳、不会变的字段能拿来组合的？这块我有点卡住了，您能给个提示吗？",
+    "followup_question": "请求体哈希确实重且不稳定。网关层最稳的字段是HTTP方法、URL路径和查询参数。这三样组合起来，就能唯一标识一次业务操作，不受JSON格式影响。你会拿哪几个字段拼出这个唯一ID？",
+    "next_action": "clarify",
+    "question_id": "8a96474dae514d6189a9fb9fbe6d1261",
+    "next_question_id": "d1818e0446c542478080a562acd0235c",
+    "assisted": {
+     "level": 1
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 3,
+      "asked": true,
+      "last": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第6问和第7问都卡了一下",
+      "changed": true,
+      "turns": [
+       "8a96474dae514d6189a9fb9fbe6d1261",
+       "d1818e0446c542478080a562acd0235c"
+      ]
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2336,
+     "output_tokens": 72
+    }
+   }
+  },
+  {
+   "n": 9,
+   "stage_id": "knowledge",
+   "question": "请求体哈希确实重且不稳定。网关层最稳的字段是HTTP方法、URL路径和查询参数。这三样组合起来，就能唯一标识一次业务操作，不受JSON格式影响。你会拿哪几个字段拼出这个唯一ID？",
+   "question_id": "d1818e0446c542478080a562acd0235c",
+   "interviewer_said": "请求体哈希确实重且不稳定。网关层最稳的字段是HTTP方法、URL路径和查询参数。这三样组合起来，就能唯一标识一次业务操作，不受JSON格式影响。你会拿哪几个字段拼出这个唯一ID？",
+   "candidate": {
+    "say": "哦，HTTP方法、URL路径和查询参数……就是那个，您说的“组合起来”，是直接把这三个字符串拼在一起就行吗？还是说中间得加个什么分隔符之类的，防止拼出来有歧义？比如 path 里本身就有问号啥的。",
+    "act": "ask_term",
+    "topic": "请求去重",
+    "level": "半会",
+    "pause": 3.5180227031623668
+   },
+   "virtual_seconds": 45.8,
+   "elapsed_before": 487,
+   "latency_ms": 3562,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "对，就是用分隔符把这三样连起来，防止路径里的特殊字符造成歧义。就刚才那一步，你接着说。",
+    "next_action": "control",
+    "question_id": "d1818e0446c542478080a562acd0235c",
+    "next_question_id": "d1818e0446c542478080a562acd0235c",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第6问和第7问都卡了一下",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4207,
+     "output_tokens": 143
+    }
+   }
+  },
+  {
+   "n": 10,
+   "stage_id": "knowledge",
+   "question": "请求体哈希确实重且不稳定。网关层最稳的字段是HTTP方法、URL路径和查询参数。这三样组合起来，就能唯一标识一次业务操作，不受JSON格式影响。你会拿哪几个字段拼出这个唯一ID？",
+   "question_id": "d1818e0446c542478080a562acd0235c",
+   "interviewer_said": "对，就是用分隔符把这三样连起来，防止路径里的特殊字符造成歧义。就刚才那一步，你接着说。",
+   "candidate": {
+    "say": "哦，明白了。就是拿 HTTP 方法、URL 路径，还有查询参数，中间加个比如竖线或者双冒号这种分隔符拼起来。然后对这个字符串算个哈希，比如 MD5 或者 SHA1，生成的这个哈希值再跟 UserID 拼一下，作为最终的 Key 存到 Redis 里。这样只要用户、接口和参数一样，Key 就一样，就能拦住重复请求了。反正……大概逻辑是这样，具体用啥哈希算法可能还得看性能要求？",
+    "act": "answer",
+    "topic": "请求去重",
+    "level": "半会",
+    "pause": 26.08121458974342
+   },
+   "virtual_seconds": 81.7,
+   "elapsed_before": 541,
+   "latency_ms": 3106,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，明白了。就是拿 HTTP 方法、URL 路径，还有查询参数，中间加个比如竖线或者双冒号这种分隔符拼起来。然后对这个字符串算个哈希，比如 MD5 或者 SHA1，生成的这个哈希值再跟 UserID 拼一下，作为最终的 Key 存到 Redis 里。这样只要用户、接口和参数一样，Key 就一样，就能拦住重复请求了。反正……大概逻辑是这样，具体用啥哈希算法可能还得看性能要求？",
+    "followup_question": "用方法、路径和查询参数拼串哈希，再结合UserID生成Key，能稳定标识请求。我是技术负责人，接下来聊聊你做过的项目。在课程问答网关里，这个去重逻辑是你亲手写进代码的吗？",
+    "next_action": "advance",
+    "question_id": "d1818e0446c542478080a562acd0235c",
+    "next_question_id": "610c3284e4e446c080b4a4e54af7d14d",
+    "move_to": "resume",
+    "assisted": {
+     "level": 3
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "usual",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第6问和第7问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3934,
+     "output_tokens": 89
+    }
+   }
+  },
+  {
+   "n": 11,
+   "stage_id": "resume",
+   "question": "用方法、路径和查询参数拼串哈希，再结合UserID生成Key，能稳定标识请求。我是技术负责人，接下来聊聊你做过的项目。在课程问答网关里，这个去重逻辑是你亲手写进代码的吗？",
+   "question_id": "opening:resume",
+   "interviewer_said": "用方法、路径和查询参数拼串哈希，再结合UserID生成Key，能稳定标识请求。我是技术负责人，接下来聊聊你做过的项目。在课程问答网关里，这个去重逻辑是你亲手写进代码的吗？",
+   "candidate": {
+    "say": "呃……其实那个项目里，我主要负责的是限流和用量统计这块。去重这个逻辑……我好像没专门写代码实现过，就是听说过可以用 Redis 做幂等性校验。所以我理解的是，如果要做的话，应该是把请求特征哈希后存 Redis 设个过期时间？但我实际代码里没写这部分，我这样理解对吗？",
+    "act": "ask_check",
+    "topic": "简历真实性",
+    "level": "不会",
+    "pause": 7.138398700651596
+   },
+   "virtual_seconds": 57.4,
+   "elapsed_before": 631,
+   "latency_ms": 4714,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……其实那个项目里，我主要负责的是限流和用量统计这块。去重这个逻辑……我好像没专门写代码实现过，就是听说过可以用 Redis 做幂等性校验。所以我理解的是，如果要做的话，应该是把请求特征哈希后存 Redis 设个过期时间？但我实际代码里没写这部分，我这样理解对吗？",
+    "followup_question": "这样说得通，你清楚去重该用Redis做幂等校验。你实际写的限流逻辑里，有没有出现过并发高导致计数不准的情况？",
+    "next_action": "clarify",
+    "question_id": "opening:resume",
+    "next_question_id": "acaeef42d0714fde9088eee44401797f",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第6问和第7问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3666,
+     "output_tokens": 79
+    }
+   }
+  },
+  {
+   "n": 12,
+   "stage_id": "resume",
+   "question": "这样说得通，你清楚去重该用Redis做幂等校验。你实际写的限流逻辑里，有没有出现过并发高导致计数不准的情况？",
+   "question_id": "acaeef42d0714fde9088eee44401797f",
+   "interviewer_said": "这样说得通，你清楚去重该用Redis做幂等校验。你实际写的限流逻辑里，有没有出现过并发高导致计数不准的情况？",
+   "candidate": {
+    "say": "呃，没有出现过计数不准的情况。就是那个，因为我用的不是简单的 incr 命令，而是直接在 Redis 里跑了一个 Lua 脚本来实现令牌桶。反正 Lua 脚本在 Redis 里是原子执行的嘛，所以不管并发多高，取令牌、扣减、判断剩余数量这些操作都是一口气完成的，不会出现中间状态被别的请求插队的情况。所以计数一直是准的。",
+    "act": "answer",
+    "topic": "限流算法",
+    "level": "会",
+    "pause": 4.578234260854935
+   },
+   "virtual_seconds": 55.4,
+   "elapsed_before": 697,
+   "latency_ms": 4634,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，没有出现过计数不准的情况。就是那个，因为我用的不是简单的 incr 命令，而是直接在 Redis 里跑了一个 Lua 脚本来实现令牌桶。反正 Lua 脚本在 Redis 里是原子执行的嘛，所以不管并发多高，取令牌、扣减、判断剩余数量这些操作都是一口气完成的，不会出现中间状态被别的请求插队的情况。所以计数一直是准的。",
+    "followup_question": "你当时选限流算法时，考虑过固定窗口吗？为什么最后选了令牌桶？",
+    "next_action": "clarify",
+    "question_id": "acaeef42d0714fde9088eee44401797f",
+    "next_question_id": "8cdfa9f345d941c69bb24d6faf1b6bac",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第6问和第7问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3690,
+     "output_tokens": 64
+    }
+   }
+  },
+  {
+   "n": 13,
+   "stage_id": "resume",
+   "question": "你当时选限流算法时，考虑过固定窗口吗？为什么最后选了令牌桶？",
+   "question_id": "8cdfa9f345d941c69bb24d6faf1b6bac",
+   "interviewer_said": "你当时选限流算法时，考虑过固定窗口吗？为什么最后选了令牌桶？",
+   "candidate": {
+    "say": "嗯，固定窗口……那个肯定考虑过的。就是因为它实现简单嘛。但是固定窗口有个问题，就是那个边界突刺。比如上一秒的最后一点时间和下一秒的开始，这两下加起来可能瞬间流量就超了，容易把服务打挂。然后我们那个网关主要是为了扛高峰期的并发，令牌桶的话，它能平滑一下那个突发流量，允许一定的突发，但是长期来看速率是稳定的。反正……就是为了保证上游接口不被突然的峰值冲垮，所以选了令牌桶。",
+    "act": "answer",
+    "topic": "限流算法",
+    "level": "会",
+    "pause": 6.828566945181766
+   },
+   "virtual_seconds": 59.1,
+   "elapsed_before": 762,
+   "latency_ms": 3638,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，固定窗口……那个肯定考虑过的。就是因为它实现简单嘛。但是固定窗口有个问题，就是那个边界突刺。比如上一秒的最后一点时间和下一秒的开始，这两下加起来可能瞬间流量就超了，容易把服务打挂。然后我们那个网关主要是为了扛高峰期的并发，令牌桶的话，它能平滑一下那个突发流量，允许一定的突发，但是长期来看速率是稳定的。反正……就是为了保证上游接口不被突然的峰值冲垮，所以选了令牌桶。",
+    "followup_question": "你当时有没有验证过边界突刺对服务的影响？",
+    "next_action": "clarify",
+    "question_id": "8cdfa9f345d941c69bb24d6faf1b6bac",
+    "next_question_id": "6bf95e8e6c32458fb1096734d335228b",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "第10问和第11问都讲得很具体",
+      "changed": true,
+      "turns": [
+       "8cdfa9f345d941c69bb24d6faf1b6bac",
+       "6bf95e8e6c32458fb1096734d335228b"
+      ]
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3837,
+     "output_tokens": 51
+    }
+   }
+  },
+  {
+   "n": 14,
+   "stage_id": "resume",
+   "question": "你当时有没有验证过边界突刺对服务的影响？",
+   "question_id": "6bf95e8e6c32458fb1096734d335228b",
+   "interviewer_said": "你当时有没有验证过边界突刺对服务的影响？",
+   "candidate": {
+    "say": "呃……具体的压测数据我其实没专门去跑那种对比实验。就是那个，当时主要是看文档和理论分析，知道固定窗口在临界点会有问题。反正我们选令牌桶就是为了规避这个风险。实际部署后，高峰期确实没再被上游限流打挂，这也侧面说明平滑处理是有效的吧？但要说精确验证边界突刺的影响……这块我确实没做专门的定量测试。",
+    "act": "answer",
+    "topic": "限流算法",
+    "level": "半会",
+    "pause": 4.058689619440555
+   },
+   "virtual_seconds": 44.6,
+   "elapsed_before": 830,
+   "latency_ms": 3209,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……具体的压测数据我其实没专门去跑那种对比实验。就是那个，当时主要是看文档和理论分析，知道固定窗口在临界点会有问题。反正我们选令牌桶就是为了规避这个风险。实际部署后，高峰期确实没再被上游限流打挂，这也侧面说明平滑处理是有效的吧？但要说精确验证边界突刺的影响……这块我确实没做专门的定量测试。",
+    "followup_question": "没做定量测试，只能说明系统扛住了，不能证明是令牌桶的平滑效果起了作用。除了看服务没挂，你当时有没有观察过具体的拒绝率或响应延迟变化？",
+    "next_action": "clarify",
+    "question_id": "6bf95e8e6c32458fb1096734d335228b",
+    "next_question_id": "7579840a1dc5437ab9c198c19605f439",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "第10问和第11问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4324,
+     "output_tokens": 87
+    }
+   }
+  },
+  {
+   "n": 15,
+   "stage_id": "resume",
+   "question": "没做定量测试，只能说明系统扛住了，不能证明是令牌桶的平滑效果起了作用。除了看服务没挂，你当时有没有观察过具体的拒绝率或响应延迟变化？",
+   "question_id": "7579840a1dc5437ab9c198c19605f439",
+   "interviewer_said": "没做定量测试，只能说明系统扛住了，不能证明是令牌桶的平滑效果起了作用。除了看服务没挂，你当时有没有观察过具体的拒绝率或响应延迟变化？",
+   "candidate": {
+    "say": "呃……具体的监控大盘是队友搭的，我平时看得不多。反正……我记得高峰期确实有被拒绝的请求，就是那个 429 状态码嘛。至于延迟的话，感觉上是比之前稳了一些，没有那种突然卡死的情况。但你要说具体的 P99 延迟数值或者拒绝率的曲线图……这块我确实没太关注，主要是看服务没挂就觉得行了。是不是应该去查那个 Grafana 上的记录？",
+    "act": "answer",
+    "topic": "限流算法",
+    "level": "半会",
+    "pause": 6.782699948406233
+   },
+   "virtual_seconds": 60.7,
+   "elapsed_before": 882,
+   "latency_ms": 3817,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……具体的监控大盘是队友搭的，我平时看得不多。反正……我记得高峰期确实有被拒绝的请求，就是那个 429 状态码嘛。至于延迟的话，感觉上是比之前稳了一些，没有那种突然卡死的情况。但你要说具体的 P99 延迟数值或者拒绝率的曲线图……这块我确实没太关注，主要是看服务没挂就觉得行了。是不是应该去查那个 Grafana 上的记录？",
+    "followup_question": "对，Grafana 里能看到具体的拒绝率和延迟曲线。除了看大盘，你自己写代码时有没有埋过什么日志来辅助排查？",
+    "next_action": "clarify",
+    "question_id": "7579840a1dc5437ab9c198c19605f439",
+    "next_question_id": "91208788af574469b29d4cb398989348",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "第10问和第11问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4436,
+     "output_tokens": 91
+    }
+   }
+  },
+  {
+   "n": 16,
+   "stage_id": "resume",
+   "question": "对，Grafana 里能看到具体的拒绝率和延迟曲线。除了看大盘，你自己写代码时有没有埋过什么日志来辅助排查？",
+   "question_id": "91208788af574469b29d4cb398989348",
+   "interviewer_said": "对，Grafana 里能看到具体的拒绝率和延迟曲线。除了看大盘，你自己写代码时有没有埋过什么日志来辅助排查？",
+   "candidate": {
+    "say": "呃，日志的话……我主要是在那个拦截器里打的。就是当请求被限流拒绝的时候，我会打一条 warn 级别的日志，记录一下用户的 ID 和当时的时间戳。反正……就是为了事后能查是谁触发了限流。至于具体的耗时或者更详细的链路追踪……这块我没怎么细弄，感觉有 Redis 的原子操作保证准确性就够了，日志主要是用来排查异常情况的吧？",
+    "act": "answer",
+    "topic": "日志埋点",
+    "level": "半会",
+    "pause": 5.9601110040290255
+   },
+   "virtual_seconds": 56.8,
+   "elapsed_before": 951,
+   "latency_ms": 3579,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，日志的话……我主要是在那个拦截器里打的。就是当请求被限流拒绝的时候，我会打一条 warn 级别的日志，记录一下用户的 ID 和当时的时间戳。反正……就是为了事后能查是谁触发了限流。至于具体的耗时或者更详细的链路追踪……这块我没怎么细弄，感觉有 Redis 的原子操作保证准确性就够了，日志主要是用来排查异常情况的吧？",
+    "followup_question": "Redis保证计数准，但日志能定位是谁触发。只记ID和时间戳不够，得加上请求特征才能复现问题。接下来聊聊方案设计。期末查分高峰全校并发，你会怎么设计网关的限流策略？",
+    "next_action": "advance",
+    "question_id": "91208788af574469b29d4cb398989348",
+    "next_question_id": "73e19a6e1b2a4a63b850386196610006",
+    "move_to": "design",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "usual",
+      "source": "general",
+      "last": true
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "第10问和第11问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4835,
+     "output_tokens": 102
+    }
+   }
+  },
+  {
+   "n": 17,
+   "stage_id": "design",
+   "question": "Redis保证计数准，但日志能定位是谁触发。只记ID和时间戳不够，得加上请求特征才能复现问题。接下来聊聊方案设计。期末查分高峰全校并发，你会怎么设计网关的限流策略？",
+   "question_id": "opening:design",
+   "interviewer_said": "Redis保证计数准，但日志能定位是谁触发。只记ID和时间戳不够，得加上请求特征才能复现问题。接下来聊聊方案设计。期末查分高峰全校并发，你会怎么设计网关的限流策略？",
+   "candidate": {
+    "say": "嗯……全校并发的话，那流量肯定特别大。我觉得还是得用那个令牌桶，毕竟它能抗突发嘛。就是那个，可以按学生ID做限流，防止个别脚本刷接口。然后……网关层先挡一层，Redis里存令牌。反正核心思路就是平滑流量，别让数据库一下子崩了。具体的参数可能得调一下，比如允许稍微多一点突发，因为查分那会儿大家确实急。",
+    "act": "answer",
+    "topic": "限流算法",
+    "level": "会",
+    "pause": 6.648101424746034
+   },
+   "virtual_seconds": 60.5,
+   "elapsed_before": 1016,
+   "latency_ms": 2600,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……全校并发的话，那流量肯定特别大。我觉得还是得用那个令牌桶，毕竟它能抗突发嘛。就是那个，可以按学生ID做限流，防止个别脚本刷接口。然后……网关层先挡一层，Redis里存令牌。反正核心思路就是平滑流量，别让数据库一下子崩了。具体的参数可能得调一下，比如允许稍微多一点突发，因为查分那会儿大家确实急。",
+    "followup_question": "如果为了查分体验把突发阈值调高，导致Redis内存瞬间打满，你打算怎么监测到这个风险？",
+    "next_action": "clarify",
+    "question_id": "opening:design",
+    "next_question_id": "2496299f487a4564b450b9be05ab3f0b",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "第10问和第11问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4342,
+     "output_tokens": 63
+    }
+   }
+  },
+  {
+   "n": 18,
+   "stage_id": "design",
+   "question": "如果为了查分体验把突发阈值调高，导致Redis内存瞬间打满，你打算怎么监测到这个风险？",
+   "question_id": "2496299f487a4564b450b9be05ab3f0b",
+   "interviewer_said": "如果为了查分体验把突发阈值调高，导致Redis内存瞬间打满，你打算怎么监测到这个风险？",
+   "candidate": {
+    "say": "呃……监测 Redis 内存？这个……我之前的项目里，部署和监控那块全是队友弄的，我基本没怎么碰过 Grafana 或者 Prometheus 的具体配置。就是那个，我知道要看内存使用率，但具体怎么设阈值报警、怎么看瞬间打满的趋势……这块我真不太熟。能不能给点提示？另外，咱聊得轻松一点哈，别整太严肃了。",
+    "act": "ask_hint",
+    "topic": "容器部署",
+    "level": "不会",
+    "pause": 8.288370435985023
+   },
+   "virtual_seconds": 54.9,
+   "elapsed_before": 1086,
+   "latency_ms": 2630,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……监测 Redis 内存？这个……我之前的项目里，部署和监控那块全是队友弄的，我基本没怎么碰过 Grafana 或者 Prometheus 的具体配置。就是那个，我知道要看内存使用率，但具体怎么设阈值报警、怎么看瞬间打满的趋势……这块我真不太熟。能不能给点提示？另外，咱聊得轻松一点哈，别整太严肃了。",
+    "followup_question": "没事，咱们就聊思路。Redis 内存快满了，你盯着那个已用内存的数值看，它正在快速上涨。看到这个数涨得这么快，你第一反应会做什么？",
+    "next_action": "clarify",
+    "question_id": "2496299f487a4564b450b9be05ab3f0b",
+    "next_question_id": "1982cdea515f4be9996e72b6d6e91ca6",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "第10问和第11问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2272,
+     "output_tokens": 59
+    }
+   }
+  },
+  {
+   "n": 19,
+   "stage_id": "design",
+   "question": "没事，咱们就聊思路。Redis 内存快满了，你盯着那个已用内存的数值看，它正在快速上涨。看到这个数涨得这么快，你第一反应会做什么？",
+   "question_id": "1982cdea515f4be9996e72b6d6e91ca6",
+   "interviewer_said": "没事，咱们就聊思路。Redis 内存快满了，你盯着那个已用内存的数值看，它正在快速上涨。看到这个数涨得这么快，你第一反应会做什么？",
+   "candidate": {
+    "say": "呃……第一反应？那肯定是先别让它崩了嘛。就是那个，我可能会想是不是得赶紧把一些旧的、不用的 Key 给删了？或者……看看能不能临时加个机器？反正我也没实操过这种紧急扩容，就是凭感觉猜一下。这块我确实不太熟，你能不能给点提示，一般这时候第一步该干啥？",
+    "act": "ask_hint",
+    "topic": "容器部署",
+    "level": "不会",
+    "pause": 8.242971446383013
+   },
+   "virtual_seconds": 52.2,
+   "elapsed_before": 1148,
+   "latency_ms": 3548,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……第一反应？那肯定是先别让它崩了嘛。就是那个，我可能会想是不是得赶紧把一些旧的、不用的 Key 给删了？或者……看看能不能临时加个机器？反正我也没实操过这种紧急扩容，就是凭感觉猜一下。这块我确实不太熟，你能不能给点提示，一般这时候第一步该干啥？",
+    "followup_question": "删旧Key能腾空间但可能误删，加机器来不及。监测风险靠的是提前设阈值报警，在内存打满前就收到通知，这样才有时间处理，而不是等满了再救火。你会给Redis内存使用率设一个多少的报警阈值？",
+    "next_action": "clarify",
+    "question_id": "1982cdea515f4be9996e72b6d6e91ca6",
+    "next_question_id": "1bf5d62b34054ce2bdfc995382c19ded",
+    "assisted": {
+     "level": 1
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 3,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第16问和第17问都卡了一下",
+      "changed": true,
+      "turns": [
+       "1982cdea515f4be9996e72b6d6e91ca6",
+       "1bf5d62b34054ce2bdfc995382c19ded"
+      ]
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2329,
+     "output_tokens": 78
+    }
+   }
+  },
+  {
+   "n": 20,
+   "stage_id": "design",
+   "question": "删旧Key能腾空间但可能误删，加机器来不及。监测风险靠的是提前设阈值报警，在内存打满前就收到通知，这样才有时间处理，而不是等满了再救火。你会给Redis内存使用率设一个多少的报警阈值？",
+   "question_id": "1bf5d62b34054ce2bdfc995382c19ded",
+   "interviewer_said": "删旧Key能腾空间但可能误删，加机器来不及。监测风险靠的是提前设阈值报警，在内存打满前就收到通知，这样才有时间处理，而不是等满了再救火。你会给Redis内存使用率设一个多少的报警阈值？",
+   "candidate": {
+    "say": "呃……这个阈值设多少，我还真没具体概念。就是那个，之前监控都是队友配好的，我好像记得他提过一嘴什么百分之八十？还是九十？反正我也说不准。这块我是真没经验，怕设低了老报警，设高了又来不及反应。你能不能给个大概的范围，或者一般业界是怎么定的呀？",
+    "act": "ask_hint",
+    "topic": "容器部署",
+    "level": "不会",
+    "pause": 8.475114966170866
+   },
+   "virtual_seconds": 56.9,
+   "elapsed_before": 1209,
+   "latency_ms": 3070,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……这个阈值设多少，我还真没具体概念。就是那个，之前监控都是队友配好的，我好像记得他提过一嘴什么百分之八十？还是九十？反正我也说不准。这块我是真没经验，怕设低了老报警，设高了又来不及反应。你能不能给个大概的范围，或者一般业界是怎么定的呀？",
+    "followup_question": "业界通常设70%到80%，留出缓冲时间做扩容或清理，避免瞬间打满导致服务不可用。假设你按80%设了报警，收到通知后，除了删Key，你第一步会检查什么来确认是不是正常业务增长？",
+    "next_action": "clarify",
+    "question_id": "1bf5d62b34054ce2bdfc995382c19ded",
+    "next_question_id": "56210c57dd9d41b9bd9f92e27afdc320",
+    "assisted": {
+     "level": 3
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "usual",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第16问和第17问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5338,
+     "output_tokens": 91
+    }
+   }
+  },
+  {
+   "n": 21,
+   "stage_id": "design",
+   "question": "业界通常设70%到80%，留出缓冲时间做扩容或清理，避免瞬间打满导致服务不可用。假设你按80%设了报警，收到通知后，除了删Key，你第一步会检查什么来确认是不是正常业务增长？",
+   "question_id": "56210c57dd9d41b9bd9f92e27afdc320",
+   "interviewer_said": "业界通常设70%到80%，留出缓冲时间做扩容或清理，避免瞬间打满导致服务不可用。假设你按80%设了报警，收到通知后，除了删Key，你第一步会检查什么来确认是不是正常业务增长？",
+   "candidate": {
+    "say": "呃……检查什么？就是那个，我平时没怎么接触过运维监控的具体指标。是不是得看……QPS？或者并发连接数？反正我也说不准具体该查哪个数据来区分是正常增长还是异常。这块我确实不太熟，你能给点提示吗？比如一般这时候会去看哪方面的日志或者统计？",
+    "act": "ask_hint",
+    "topic": "容器部署",
+    "level": "不会",
+    "pause": 24.060005202649556
+   },
+   "virtual_seconds": 70.7,
+   "elapsed_before": 1273,
+   "latency_ms": 3211,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "看QPS和并发数能判断流量趋势，结合业务时间点就能区分是正常增长还是异常攻击。照这个做法，换你说说先做什么、再做什么。",
+    "next_action": "control",
+    "question_id": "56210c57dd9d41b9bd9f92e27afdc320",
+    "next_question_id": "56210c57dd9d41b9bd9f92e27afdc320",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "usual",
+      "source": "general",
+      "last": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第16问和第17问都卡了一下",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5689,
+     "output_tokens": 80
+    }
+   }
+  },
+  {
+   "n": 22,
+   "stage_id": "design",
+   "question": "业界通常设70%到80%，留出缓冲时间做扩容或清理，避免瞬间打满导致服务不可用。假设你按80%设了报警，收到通知后，除了删Key，你第一步会检查什么来确认是不是正常业务增长？",
+   "question_id": "56210c57dd9d41b9bd9f92e27afdc320",
+   "interviewer_said": "看QPS和并发数能判断流量趋势，结合业务时间点就能区分是正常增长还是异常攻击。照这个做法，换你说说先做什么、再做什么。",
+   "candidate": {
+    "say": "呃……就是那个，刚才您说看QPS和并发数，然后结合时间点。那我第一步应该是去查一下当前的QPS数据，看看是不是突然飙升了？如果QPS没怎么变，但内存还在涨，那可能就是有异常？然后再去看看是不是哪个接口调用量特别大……反正大概就是这么个思路，具体的排查命令或者工具我确实不太熟。",
+    "act": "stuck",
+    "topic": "容器部署",
+    "level": "不会",
+    "pause": 8.306467177203476
+   },
+   "virtual_seconds": 54.6,
+   "elapsed_before": 1351,
+   "latency_ms": 3878,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……就是那个，刚才您说看QPS和并发数，然后结合时间点。那我第一步应该是去查一下当前的QPS数据，看看是不是突然飙升了？如果QPS没怎么变，但内存还在涨，那可能就是有异常？然后再去看看是不是哪个接口调用量特别大……反正大概就是这么个思路，具体的排查命令或者工具我确实不太熟。",
+    "followup_question": "查QPS和接口调用量是对的，能区分是业务增长还是异常流量。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。在课程问答网关项目里，你和队友在限流方案上有没有过分歧？",
+    "next_action": "advance",
+    "question_id": "56210c57dd9d41b9bd9f92e27afdc320",
+    "next_question_id": "f375c2f153f043878f529ebb5dffb1c3",
+    "move_to": "match",
+    "assisted": {
+     "level": 3
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "usual",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第16问和第17问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5625,
+     "output_tokens": 87
+    }
+   }
+  },
+  {
+   "n": 23,
+   "stage_id": "match",
+   "question": "查QPS和接口调用量是对的，能区分是业务增长还是异常流量。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。在课程问答网关项目里，你和队友在限流方案上有没有过分歧？",
+   "question_id": "opening:match",
+   "interviewer_said": "查QPS和接口调用量是对的，能区分是业务增长还是异常流量。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。在课程问答网关项目里，你和队友在限流方案上有没有过分歧？",
+   "candidate": {
+    "say": "呃……分歧倒真没有特别大的那种争吵。就是那个，刚开始的时候，队友觉得直接写个简单的计数器就行，快嘛。但我当时看了下需求，觉得高峰期可能会抖动，所以我就提议用Redis的令牌桶算法，虽然稍微复杂点，但更稳。后来我写了个Demo给他看，演示了下突发流量下的表现，他觉得有道理，就同意按我这个方案来了。反正最后效果也还行，没出啥岔子。",
+    "act": "answer",
+    "topic": "团队协作与冲突处理",
+    "level": "会",
+    "pause": 32.8398377631906
+   },
+   "virtual_seconds": 90.6,
+   "elapsed_before": 1415,
+   "latency_ms": 2782,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……分歧倒真没有特别大的那种争吵。就是那个，刚开始的时候，队友觉得直接写个简单的计数器就行，快嘛。但我当时看了下需求，觉得高峰期可能会抖动，所以我就提议用Redis的令牌桶算法，虽然稍微复杂点，但更稳。后来我写了个Demo给他看，演示了下突发流量下的表现，他觉得有道理，就同意按我这个方案来了。反正最后效果也还行，没出啥岔子。",
+    "followup_question": "你写Demo演示时，特意选了哪种流量场景来证明令牌桶更稳？",
+    "next_action": "clarify",
+    "question_id": "opening:match",
+    "next_question_id": "eb51300044f549e88dd0789464b1bb35",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第16问和第17问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 6322,
+     "output_tokens": 62
+    }
+   }
+  },
+  {
+   "n": 24,
+   "stage_id": "match",
+   "question": "你写Demo演示时，特意选了哪种流量场景来证明令牌桶更稳？",
+   "question_id": "eb51300044f549e88dd0789464b1bb35",
+   "interviewer_said": "你写Demo演示时，特意选了哪种流量场景来证明令牌桶更稳？",
+   "candidate": {
+    "say": "就是那个，我特意模拟了一个突发流量的场景。比如前一秒请求很少，下一秒突然涌进来几十个请求。如果是简单计数器，可能瞬间就把配额用光了，后面的正常请求全被拒。但令牌桶因为有个积攒的过程，能允许这种短时间的突发，把那些请求平滑地处理掉，不会一下子把服务打挂。反正演示的时候，就是看这种尖峰时刻的表现。",
+    "act": "answer",
+    "topic": "限流算法",
+    "level": "会",
+    "pause": 6.125264703183731
+   },
+   "virtual_seconds": 48.7,
+   "elapsed_before": 1513,
+   "latency_ms": 1581,
+   "attempts": 1,
+   "response": {
+    "answer": "就是那个，我特意模拟了一个突发流量的场景。比如前一秒请求很少，下一秒突然涌进来几十个请求。如果是简单计数器，可能瞬间就把配额用光了，后面的正常请求全被拒。但令牌桶因为有个积攒的过程，能允许这种短时间的突发，把那些请求平滑地处理掉，不会一下子把服务打挂。反正演示的时候，就是看这种尖峰时刻的表现。",
+    "followup_question": "好，你演示了令牌桶在突发流量下的平滑表现，我清楚了。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+    "next_action": "advance",
+    "question_id": "eb51300044f549e88dd0789464b1bb35",
+    "next_question_id": "8fc2bcbbf10e41afb45aa66c995d903c",
+    "move_to": "questions",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第16问和第17问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5403,
+     "output_tokens": 68
+    }
+   }
+  },
+  {
+   "n": 25,
+   "stage_id": "questions",
+   "question": "好，你演示了令牌桶在突发流量下的平滑表现，我清楚了。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "question_id": "opening:questions",
+   "interviewer_said": "好，你演示了令牌桶在突发流量下的平滑表现，我清楚了。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "candidate": {
+    "say": "实习的话会参与哪部分？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 6.4318995027169485
+   },
+   "virtual_seconds": 20.4,
+   "elapsed_before": 1572,
+   "latency_ms": 1815,
+   "attempts": 1,
+   "response": {
+    "answer": "实习的话会参与哪部分？",
+    "followup_question": "招聘信息里写的职责是「维护模型服务网关，做限流、计费和日志」，进来大概就围着这些。具体怎么安排没写。可以请对方说说上一个新人第一个月做了什么。",
+    "next_action": "answer",
+    "question_id": "opening:questions",
+    "next_question_id": "dcb6bd3b8f9449e4ac43f8cb96385dfd",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第16问和第17问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2392,
+     "output_tokens": 103
+    }
+   }
+  },
+  {
+   "n": 26,
+   "stage_id": "questions",
+   "question": "招聘信息里写的职责是「维护模型服务网关，做限流、计费和日志」，进来大概就围着这些。具体怎么安排没写。可以请对方说说上一个新人第一个月做了什么。",
+   "question_id": "dcb6bd3b8f9449e4ac43f8cb96385dfd",
+   "interviewer_said": "招聘信息里写的职责是「维护模型服务网关，做限流、计费和日志」，进来大概就围着这些。具体怎么安排没写。可以请对方说说上一个新人第一个月做了什么。",
+   "candidate": {
+    "say": "有人带吗？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 39.809538922938145
+   },
+   "virtual_seconds": 55.3,
+   "elapsed_before": 1595,
+   "latency_ms": 1657,
+   "attempts": 1,
+   "response": {
+    "answer": "有人带吗？",
+    "followup_question": "这点材料里没写，我还不能确定。见面时可以问有没有固定的导师，第一份代码由谁陪你过一遍。",
+    "next_action": "answer",
+    "question_id": "dcb6bd3b8f9449e4ac43f8cb96385dfd",
+    "next_question_id": "14092aae36d949b79c728587cde8ccd1",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第16问和第17问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2453,
+     "output_tokens": 95
+    }
+   }
+  },
+  {
+   "n": 27,
+   "stage_id": "questions",
+   "question": "这点材料里没写，我还不能确定。见面时可以问有没有固定的导师，第一份代码由谁陪你过一遍。",
+   "question_id": "14092aae36d949b79c728587cde8ccd1",
+   "interviewer_said": "这点材料里没写，我还不能确定。见面时可以问有没有固定的导师，第一份代码由谁陪你过一遍。",
+   "candidate": {
+    "say": "嗯，我没有别的问题了，谢谢老师。",
+    "act": "done",
+    "topic": "反问",
+    "level": "",
+    "pause": 37.130839521550456
+   },
+   "virtual_seconds": 49.7,
+   "elapsed_before": 1653,
+   "latency_ms": 1582,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，我没有别的问题了，谢谢老师。",
+    "followup_question": "今天就聊到这里，谢谢你的时间。",
+    "next_action": "finish",
+    "question_id": "14092aae36d949b79c728587cde8ccd1",
+    "next_question_id": "dc63e183e0474271b1556494b8e3500e",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "no_questions",
+     "tempo": {
+      "gear": "slow",
+      "why": "第16问和第17问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2504,
+     "output_tokens": 73
+    }
+   }
+  }
+ ]
+}

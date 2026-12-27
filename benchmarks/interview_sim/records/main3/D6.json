@@ -1,0 +1,1618 @@
+{
+ "person": "D6",
+ "name": "孙樾",
+ "seed": 117,
+ "stages": [
+  {
+   "id": "intro",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "knowledge",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "resume",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "design",
+   "title": null,
+   "minutes": 7,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "match",
+   "title": null,
+   "minutes": 5,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "questions",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  }
+ ],
+ "finished_reason": "candidate_done",
+ "errors": [],
+ "overall": "弱",
+ "closed": {
+  "elapsed_seconds": 1698,
+  "duration_minutes": 30
+ },
+ "assisted_turn_ids": [
+  "199467a62efe4500804ddabcb573ec4c",
+  "734749d9232f4d1dbc69265cef78643f",
+  "d7e8e55f0579447d9800e195487d9d22",
+  "c1b2f369bba846b3bab7d5aafca00eef",
+  "e0a410351a9f47db98c5c048547e6043",
+  "da48c7d93de144ada7a8a87673d15e28",
+  "d6ce1bdbb5924a2ea1d694c90f9e7f0d",
+  "62e843fb1fe34e8abe584794be27ba73",
+  "3198bb9847dd47b5b33bd23e426f3fda"
+ ],
+ "review": null,
+ "turns": [
+  {
+   "n": 1,
+   "stage_id": "intro",
+   "question": "你好，今天聊聊算法工程师（大模型方向）这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "question_id": "opening:intro",
+   "interviewer_said": "你好，今天聊聊算法工程师（大模型方向）这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "candidate": {
+    "say": "面试官好，我叫孙樾，是自动化专业的大四学生。虽然本专业不是计算机，但我对大模型挺感兴趣的，自学了Python和PyTorch。最近主要做了一个说明书问答的微调项目。就是用LoRA方法，在开源模型基础上做微调。我主要负责整理了一千多条从说明书里提取的问答数据，去重之后跑通了训练流程。最后效果是回答格式比原来整齐了一些。这就是我的主要经历。",
+    "act": "answer",
+    "topic": "自我介绍",
+    "level": "会",
+    "pause": 8.70581532664475
+   },
+   "virtual_seconds": 60.8,
+   "elapsed_before": 0,
+   "latency_ms": 1322,
+   "attempts": 1,
+   "response": {
+    "answer": "面试官好，我叫孙樾，是自动化专业的大四学生。虽然本专业不是计算机，但我对大模型挺感兴趣的，自学了Python和PyTorch。最近主要做了一个说明书问答的微调项目。就是用LoRA方法，在开源模型基础上做微调。我主要负责整理了一千多条从说明书里提取的问答数据，去重之后跑通了训练流程。最后效果是回答格式比原来整齐了一些。这就是我的主要经历。",
+    "followup_question": "岗位看重数据处理，你整理那千条数据时主要依据什么标准去重？",
+    "next_action": "clarify",
+    "question_id": "opening:intro",
+    "next_question_id": "0fddcb1fa2514153b8fd692d9ebbe09d",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2429,
+     "output_tokens": 66
+    }
+   }
+  },
+  {
+   "n": 2,
+   "stage_id": "intro",
+   "question": "岗位看重数据处理，你整理那千条数据时主要依据什么标准去重？",
+   "question_id": "0fddcb1fa2514153b8fd692d9ebbe09d",
+   "interviewer_said": "岗位看重数据处理，你整理那千条数据时主要依据什么标准去重？",
+   "candidate": {
+    "say": "嗯，主要是看文本的相似度。就是……先把问题部分提取出来，如果两条数据的问题文字几乎一样，或者意思特别接近，我就保留一条。因为说明书里经常有不同章节重复讲同一个操作，导致问答对重复。我就是人工大概扫一眼，把那种完全一样的删掉，剩下的就留着了。",
+    "act": "answer",
+    "topic": "训练数据整理",
+    "level": "半会",
+    "pause": 7.671209644512681
+   },
+   "virtual_seconds": 43.5,
+   "elapsed_before": 66,
+   "latency_ms": 1571,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，主要是看文本的相似度。就是……先把问题部分提取出来，如果两条数据的问题文字几乎一样，或者意思特别接近，我就保留一条。因为说明书里经常有不同章节重复讲同一个操作，导致问答对重复。我就是人工大概扫一眼，把那种完全一样的删掉，剩下的就留着了。",
+    "followup_question": "好，刚聊完说明书问答数据的人工去重细节，我清楚了。接下来聊几个跟这个岗位有关的技术问题。如果模型把不同章节的相似操作混淆了，你会怎么排查？",
+    "next_action": "advance",
+    "question_id": "0fddcb1fa2514153b8fd692d9ebbe09d",
+    "next_question_id": "7d586ac8cc224ad4bf2351e15979b753",
+    "move_to": "knowledge",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2691,
+     "output_tokens": 71
+    }
+   }
+  },
+  {
+   "n": 3,
+   "stage_id": "knowledge",
+   "question": "好，刚聊完说明书问答数据的人工去重细节，我清楚了。接下来聊几个跟这个岗位有关的技术问题。如果模型把不同章节的相似操作混淆了，你会怎么排查？",
+   "question_id": "opening:knowledge",
+   "interviewer_said": "好，刚聊完说明书问答数据的人工去重细节，我清楚了。接下来聊几个跟这个岗位有关的技术问题。如果模型把不同章节的相似操作混淆了，你会怎么排查？",
+   "candidate": {
+    "say": "嗯……这个‘混淆’具体是指什么情况？是模型把A章节的操作步骤安到了B章节的问题上，还是说它回答的时候把两个不同地方的内容混在一起说了？",
+    "act": "ask_term",
+    "topic": "过拟合与评估",
+    "level": "不会",
+    "pause": 6.231424683484386
+   },
+   "virtual_seconds": 36.8,
+   "elapsed_before": 114,
+   "latency_ms": 3446,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是模型把A章节的操作步骤安到了B章节的问题上。好，你继续说刚才那题。",
+    "next_action": "control",
+    "question_id": "opening:knowledge",
+    "next_question_id": "opening:knowledge",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1501,
+     "output_tokens": 54
+    }
+   }
+  },
+  {
+   "n": 4,
+   "stage_id": "knowledge",
+   "question": "好，刚聊完说明书问答数据的人工去重细节，我清楚了。接下来聊几个跟这个岗位有关的技术问题。如果模型把不同章节的相似操作混淆了，你会怎么排查？",
+   "question_id": "opening:knowledge",
+   "interviewer_said": "我问的是模型把A章节的操作步骤安到了B章节的问题上。好，你继续说刚才那题。",
+   "candidate": {
+    "say": "呃……这个我确实不太会排查。因为当时评估主要是同学做的，我只看了最后格式变整齐了。如果是这种内容张冠李戴的情况……是不是得看训练时候的loss？或者……有什么具体的指标能看出来吗？",
+    "act": "ask_hint",
+    "topic": "过拟合与评估",
+    "level": "不会",
+    "pause": 6.697640540941231
+   },
+   "virtual_seconds": 36.6,
+   "elapsed_before": 158,
+   "latency_ms": 4320,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……这个我确实不太会排查。因为当时评估主要是同学做的，我只看了最后格式变整齐了。如果是这种内容张冠李戴的情况……是不是得看训练时候的loss？或者……有什么具体的指标能看出来吗？",
+    "followup_question": "Loss看不出具体错哪。得看评估集里这类混淆的bad case有多少，算个错误率。假如模型答错了一批题，你怎么分清是数据的问题，还是模型的问题？",
+    "next_action": "clarify",
+    "question_id": "opening:knowledge",
+    "next_question_id": "129d0b1314c540628913920e4d25752e",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "usual",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3010,
+     "output_tokens": 118
+    }
+   }
+  },
+  {
+   "n": 5,
+   "stage_id": "knowledge",
+   "question": "Loss看不出具体错哪。得看评估集里这类混淆的bad case有多少，算个错误率。假如模型答错了一批题，你怎么分清是数据的问题，还是模型的问题？",
+   "question_id": "129d0b1314c540628913920e4d25752e",
+   "interviewer_said": "Loss看不出具体错哪。得看评估集里这类混淆的bad case有多少，算个错误率。假如模型答错了一批题，你怎么分清是数据的问题，还是模型的问题？",
+   "candidate": {
+    "say": "呃……这个我确实没经验。当时评估都是同学弄的，我只管跑代码。如果是数据问题，是不是指标注错了？模型问题又是指什么……这块我有点懵，能不能给个提示，一般从哪方面入手看？",
+    "act": "ask_hint",
+    "topic": "过拟合与评估",
+    "level": "不会",
+    "pause": 3.8522281850490647
+   },
+   "virtual_seconds": 39.0,
+   "elapsed_before": 202,
+   "latency_ms": 2986,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……这个我确实没经验。当时评估都是同学弄的，我只管跑代码。如果是数据问题，是不是指标注错了？模型问题又是指什么……这块我有点懵，能不能给个提示，一般从哪方面入手看？",
+    "followup_question": "标注错确实是数据问题的一种。但模型本身能力不够，也会把相似内容搞混。要分清这两者，得看同一批错题在不同模型上的表现。拿另一个没微调过的同类模型测这批题，结果会怎样？",
+    "next_action": "clarify",
+    "question_id": "129d0b1314c540628913920e4d25752e",
+    "next_question_id": "a4a3bd2306e14119ac16c384637868fa",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 2,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": true,
+      "turns": [
+       "129d0b1314c540628913920e4d25752e",
+       "a4a3bd2306e14119ac16c384637868fa"
+      ]
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2011,
+     "output_tokens": 70
+    }
+   }
+  },
+  {
+   "n": 6,
+   "stage_id": "knowledge",
+   "question": "标注错确实是数据问题的一种。但模型本身能力不够，也会把相似内容搞混。要分清这两者，得看同一批错题在不同模型上的表现。拿另一个没微调过的同类模型测这批题，结果会怎样？",
+   "question_id": "a4a3bd2306e14119ac16c384637868fa",
+   "interviewer_said": "标注错确实是数据问题的一种。但模型本身能力不够，也会把相似内容搞混。要分清这两者，得看同一批错题在不同模型上的表现。拿另一个没微调过的同类模型测这批题，结果会怎样？",
+   "candidate": {
+    "say": "呃……拿没微调过的模型测？那它肯定也答不对吧，毕竟原模型可能也没学过这些具体的说明书内容。如果两个都错了，我就更分不清是数据标错了，还是模型本来就不行了……这块我确实没概念，不知道该怎么对比。",
+    "act": "stuck",
+    "topic": "过拟合与评估",
+    "level": "不会",
+    "pause": 28.810707230098508
+   },
+   "virtual_seconds": 69.2,
+   "elapsed_before": 248,
+   "latency_ms": 4009,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……拿没微调过的模型测？那它肯定也答不对吧，毕竟原模型可能也没学过这些具体的说明书内容。如果两个都错了，我就更分不清是数据标错了，还是模型本来就不行了……这块我确实没概念，不知道该怎么对比。",
+    "followup_question": "原模型答不对是因为没学过说明书，这是基线。如果微调后还是错得一样，说明数据没教会它新东西，是数据问题。如果微调后错了但跟原来错法不同，说明模型能力到了但被错误标注带偏，也是数据问题。关键看错误模式变没变。你打算先对比哪两个结果？",
+    "next_action": "clarify",
+    "question_id": "a4a3bd2306e14119ac16c384637868fa",
+    "next_question_id": "199467a62efe4500804ddabcb573ec4c",
+    "assisted": {
+     "level": 2
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 3,
+      "asked": false
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2082,
+     "output_tokens": 94
+    }
+   }
+  },
+  {
+   "n": 7,
+   "stage_id": "knowledge",
+   "question": "原模型答不对是因为没学过说明书，这是基线。如果微调后还是错得一样，说明数据没教会它新东西，是数据问题。如果微调后错了但跟原来错法不同，说明模型能力到了但被错误标注带偏，也是数据问题。关键看错误模式变没变。你打算先对比哪两个结果？",
+   "question_id": "199467a62efe4500804ddabcb573ec4c",
+   "interviewer_said": "原模型答不对是因为没学过说明书，这是基线。如果微调后还是错得一样，说明数据没教会它新东西，是数据问题。如果微调后错了但跟原来错法不同，说明模型能力到了但被错误标注带偏，也是数据问题。关键看错误模式变没变。你打算先对比哪两个结果？",
+   "candidate": {
+    "say": "呃……那个‘错误模式’具体是指啥？是说它完全答非所问，还是说答案里的某个词错了？比如我把A的步骤安到B上，这算一种模式吗？",
+    "act": "ask_term",
+    "topic": "过拟合与评估",
+    "level": "半会",
+    "pause": 5.889549683335719
+   },
+   "virtual_seconds": 43.9,
+   "elapsed_before": 325,
+   "latency_ms": 2493,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "对，把A的步骤安到B上就是典型的错误模式。这种张冠李戴的情况，能直接反映出数据标注的混淆问题。就刚才那一步，你接着说。",
+    "next_action": "control",
+    "question_id": "199467a62efe4500804ddabcb573ec4c",
+    "next_question_id": "199467a62efe4500804ddabcb573ec4c",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1798,
+     "output_tokens": 57
+    }
+   }
+  },
+  {
+   "n": 8,
+   "stage_id": "knowledge",
+   "question": "原模型答不对是因为没学过说明书，这是基线。如果微调后还是错得一样，说明数据没教会它新东西，是数据问题。如果微调后错了但跟原来错法不同，说明模型能力到了但被错误标注带偏，也是数据问题。关键看错误模式变没变。你打算先对比哪两个结果？",
+   "question_id": "199467a62efe4500804ddabcb573ec4c",
+   "interviewer_said": "对，把A的步骤安到B上就是典型的错误模式。这种张冠李戴的情况，能直接反映出数据标注的混淆问题。就刚才那一步，你接着说。",
+   "candidate": {
+    "say": "哦，那就是对比基线模型和微调后模型的输出。如果两个模型在同样的问题上，错误模式是一样的，比如都把A的步骤安给B，那说明微调没起作用，可能是数据里这种混淆的样本太多，或者标注本身就有问题，导致模型学不到正确的区分。",
+    "act": "answer",
+    "topic": "过拟合与评估",
+    "level": "半会",
+    "pause": 28.139319777471165
+   },
+   "virtual_seconds": 66.4,
+   "elapsed_before": 374,
+   "latency_ms": 3218,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，那就是对比基线模型和微调后模型的输出。如果两个模型在同样的问题上，错误模式是一样的，比如都把A的步骤安给B，那说明微调没起作用，可能是数据里这种混淆的样本太多，或者标注本身就有问题，导致模型学不到正确的区分。",
+    "followup_question": "假设接口突然变慢，只能加一处记录，你会放在哪儿？",
+    "next_action": "clarify",
+    "question_id": "199467a62efe4500804ddabcb573ec4c",
+    "next_question_id": "734749d9232f4d1dbc69265cef78643f",
+    "assisted": {
+     "level": 3
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3382,
+     "output_tokens": 69
+    }
+   }
+  },
+  {
+   "n": 9,
+   "stage_id": "knowledge",
+   "question": "假设接口突然变慢，只能加一处记录，你会放在哪儿？",
+   "question_id": "734749d9232f4d1dbc69265cef78643f",
+   "interviewer_said": "假设接口突然变慢，只能加一处记录，你会放在哪儿？",
+   "candidate": {
+    "say": "呃……这个我不太会。我之前只跑过训练脚本，没部署过模型，也没接触过接口开发或者性能监控这些。所以不知道一般会在哪里加日志或者记录来排查慢的问题。",
+    "act": "stuck",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 5.052017052992873
+   },
+   "virtual_seconds": 27.9,
+   "elapsed_before": 447,
+   "latency_ms": 3330,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……这个我不太会。我之前只跑过训练脚本，没部署过模型，也没接触过接口开发或者性能监控这些。所以不知道一般会在哪里加日志或者记录来排查慢的问题。",
+    "followup_question": "既然没部署经验，那就看代码逻辑。接口变慢通常是某一步卡住了，比如模型推理或数据查询。在入口和出口各记一个时间戳，两者相减就是总耗时，这是最直接的定位方式。你觉得只记总耗时，能找出具体是哪一步慢吗？",
+    "next_action": "clarify",
+    "question_id": "734749d9232f4d1dbc69265cef78643f",
+    "next_question_id": "bd35f248c0dc4cecbfab1fec78aef38d",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 3,
+      "asked": false,
+      "last": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1934,
+     "output_tokens": 84
+    }
+   }
+  },
+  {
+   "n": 10,
+   "stage_id": "knowledge",
+   "question": "既然没部署经验，那就看代码逻辑。接口变慢通常是某一步卡住了，比如模型推理或数据查询。在入口和出口各记一个时间戳，两者相减就是总耗时，这是最直接的定位方式。你觉得只记总耗时，能找出具体是哪一步慢吗？",
+   "question_id": "bd35f248c0dc4cecbfab1fec78aef38d",
+   "interviewer_said": "既然没部署经验，那就看代码逻辑。接口变慢通常是某一步卡住了，比如模型推理或数据查询。在入口和出口各记一个时间戳，两者相减就是总耗时，这是最直接的定位方式。你觉得只记总耗时，能找出具体是哪一步慢吗？",
+   "candidate": {
+    "say": "呃……那个‘具体是哪一步’，是指代码里调用的不同函数吗？比如数据预处理算一步，模型推理算一步？",
+    "act": "ask_term",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 3.606523861250113
+   },
+   "virtual_seconds": 35.0,
+   "elapsed_before": 481,
+   "latency_ms": 2948,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "对，就是这个意思。比如数据预处理、模型推理，这些在代码里都是独立的执行阶段。就刚才那一步，你接着说。",
+    "next_action": "control",
+    "question_id": "bd35f248c0dc4cecbfab1fec78aef38d",
+    "next_question_id": "bd35f248c0dc4cecbfab1fec78aef38d",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1739,
+     "output_tokens": 56
+    }
+   }
+  },
+  {
+   "n": 11,
+   "stage_id": "knowledge",
+   "question": "既然没部署经验，那就看代码逻辑。接口变慢通常是某一步卡住了，比如模型推理或数据查询。在入口和出口各记一个时间戳，两者相减就是总耗时，这是最直接的定位方式。你觉得只记总耗时，能找出具体是哪一步慢吗？",
+   "question_id": "bd35f248c0dc4cecbfab1fec78aef38d",
+   "interviewer_said": "对，就是这个意思。比如数据预处理、模型推理，这些在代码里都是独立的执行阶段。就刚才那一步，你接着说。",
+   "candidate": {
+    "say": "呃……那应该是不行的。因为总耗时只是把整个过程加起来了，如果里面有好几个步骤，比如预处理和推理，光看总数没法知道具体是哪个环节拖慢了时间。但我没写过这种代码，不知道具体该怎么拆分去记录……",
+    "act": "stuck",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 3.0718917913610087
+   },
+   "virtual_seconds": 36.6,
+   "elapsed_before": 521,
+   "latency_ms": 1570,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……那应该是不行的。因为总耗时只是把整个过程加起来了，如果里面有好几个步骤，比如预处理和推理，光看总数没法知道具体是哪个环节拖慢了时间。但我没写过这种代码，不知道具体该怎么拆分去记录……",
+    "followup_question": "好，这块先聊到这儿。我是技术负责人，接下来聊聊你做过的项目。你整理训练数据时，是怎么保证回答格式比原模型更整齐的？",
+    "next_action": "advance",
+    "question_id": "bd35f248c0dc4cecbfab1fec78aef38d",
+    "next_question_id": "d7e8e55f0579447d9800e195487d9d22",
+    "move_to": "resume",
+    "assisted": {
+     "level": 3
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3999,
+     "output_tokens": 87
+    }
+   }
+  },
+  {
+   "n": 12,
+   "stage_id": "resume",
+   "question": "好，这块先聊到这儿。我是技术负责人，接下来聊聊你做过的项目。你整理训练数据时，是怎么保证回答格式比原模型更整齐的？",
+   "question_id": "opening:resume",
+   "interviewer_said": "好，这块先聊到这儿。我是技术负责人，接下来聊聊你做过的项目。你整理训练数据时，是怎么保证回答格式比原模型更整齐的？",
+   "candidate": {
+    "say": "嗯……那个‘回答格式更整齐’，具体是指什么呀？是说输出的排版、换行这些看起来规范，还是指内容结构上的统一？因为我在整理数据的时候，主要是把说明书里的文字转成问答对，去掉了重复的，不太确定您说的‘格式’具体对应哪方面的处理。",
+    "act": "ask_term",
+    "topic": "训练数据整理",
+    "level": "半会",
+    "pause": 4.818335452399493
+   },
+   "virtual_seconds": 44.0,
+   "elapsed_before": 562,
+   "latency_ms": 2330,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是内容结构上的统一。比如答案是否都遵循了固定的步骤或段落模式，而不只是排版好看。刚才那题，你接着说。",
+    "next_action": "control",
+    "question_id": "opening:resume",
+    "next_question_id": "opening:resume",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1819,
+     "output_tokens": 55
+    }
+   }
+  },
+  {
+   "n": 13,
+   "stage_id": "resume",
+   "question": "好，这块先聊到这儿。我是技术负责人，接下来聊聊你做过的项目。你整理训练数据时，是怎么保证回答格式比原模型更整齐的？",
+   "question_id": "opening:resume",
+   "interviewer_said": "我问的是内容结构上的统一。比如答案是否都遵循了固定的步骤或段落模式，而不只是排版好看。刚才那题，你接着说。",
+   "candidate": {
+    "say": "哦，内容结构啊。我在整理那一千多条数据的时候，主要是人工去改的。就是把说明书里那种大段的文字，拆解成‘问题’和‘答案’两部分。答案部分我会尽量让它简短一点，去掉一些废话。但是……具体怎么保证它们结构统一，比如都按步骤来，我好像没特意定什么规则，就是凭感觉整理的。这块是不是有什么特定的处理方法？能给点提示吗？",
+    "act": "ask_hint",
+    "topic": "训练数据整理",
+    "level": "半会",
+    "pause": 7.901431471889893
+   },
+   "virtual_seconds": 57.0,
+   "elapsed_before": 612,
+   "latency_ms": 3423,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，内容结构啊。我在整理那一千多条数据的时候，主要是人工去改的。就是把说明书里那种大段的文字，拆解成‘问题’和‘答案’两部分。答案部分我会尽量让它简短一点，去掉一些废话。但是……具体怎么保证它们结构统一，比如都按步骤来，我好像没特意定什么规则，就是凭感觉整理的。这块是不是有什么特定的处理方法？能给点提示吗？",
+    "followup_question": "没有特定算法，靠的是人工定规则。你拆解时看到一段讲操作的文字，里面混着好几个动作。你会先给这段文字定个什么格式模板？",
+    "next_action": "clarify",
+    "question_id": "opening:resume",
+    "next_question_id": "19f7426a90464ca3b472cdc8d1760993",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2296,
+     "output_tokens": 55
+    }
+   }
+  },
+  {
+   "n": 14,
+   "stage_id": "resume",
+   "question": "没有特定算法，靠的是人工定规则。你拆解时看到一段讲操作的文字，里面混着好几个动作。你会先给这段文字定个什么格式模板？",
+   "question_id": "19f7426a90464ca3b472cdc8d1760993",
+   "interviewer_said": "没有特定算法，靠的是人工定规则。你拆解时看到一段讲操作的文字，里面混着好几个动作。你会先给这段文字定个什么格式模板？",
+   "candidate": {
+    "say": "嗯……就是看到那种好几个动作混在一起的，我会试着把它们拆成 1、2、3 这样的列表形式？比如第一步做什么，第二步做什么。我主要是觉得这样看起来清楚，所以整理数据的时候就尽量往这种带序号的格式上靠。我这样理解对吗？",
+    "act": "ask_check",
+    "topic": "训练数据整理",
+    "level": "半会",
+    "pause": 6.360838023315856
+   },
+   "virtual_seconds": 44.5,
+   "elapsed_before": 677,
+   "latency_ms": 3680,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是看到那种好几个动作混在一起的，我会试着把它们拆成 1、2、3 这样的列表形式？比如第一步做什么，第二步做什么。我主要是觉得这样看起来清楚，所以整理数据的时候就尽量往这种带序号的格式上靠。我这样理解对吗？",
+    "followup_question": "这样说得通，靠人工定规则把动作拆成带序号的列表站得住。你当时是先把所有混着动作的段落都找出来，再统一改格式，还是边整理边改？",
+    "next_action": "clarify",
+    "question_id": "19f7426a90464ca3b472cdc8d1760993",
+    "next_question_id": "c1b2f369bba846b3bab7d5aafca00eef",
+    "assisted": {
+     "level": 1
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3781,
+     "output_tokens": 93
+    }
+   }
+  },
+  {
+   "n": 15,
+   "stage_id": "resume",
+   "question": "这样说得通，靠人工定规则把动作拆成带序号的列表站得住。你当时是先把所有混着动作的段落都找出来，再统一改格式，还是边整理边改？",
+   "question_id": "c1b2f369bba846b3bab7d5aafca00eef",
+   "interviewer_said": "这样说得通，靠人工定规则把动作拆成带序号的列表站得住。你当时是先把所有混着动作的段落都找出来，再统一改格式，还是边整理边改？",
+   "candidate": {
+    "say": "嗯……我是边整理边改的。因为那一千多条数据不算特别多，我就一条条看说明书，看到那种讲操作步骤的段落，就直接把它拆成问答对，顺手把答案改成带序号的列表形式。没有先全部找出来再统一处理，感觉那样工作量也挺大的，而且容易漏掉一些细节。",
+    "act": "answer",
+    "topic": "训练数据整理",
+    "level": "半会",
+    "pause": 5.6813143097984895
+   },
+   "virtual_seconds": 46.6,
+   "elapsed_before": 728,
+   "latency_ms": 2951,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……我是边整理边改的。因为那一千多条数据不算特别多，我就一条条看说明书，看到那种讲操作步骤的段落，就直接把它拆成问答对，顺手把答案改成带序号的列表形式。没有先全部找出来再统一处理，感觉那样工作量也挺大的，而且容易漏掉一些细节。",
+    "followup_question": "明白了，换个角度问你。回到当时做项目的过程，有没有想过别的做法？",
+    "next_action": "clarify",
+    "question_id": "c1b2f369bba846b3bab7d5aafca00eef",
+    "next_question_id": "78d0a3bcd02141e6a0c3db69e1da91ac",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3832,
+     "output_tokens": 72
+    }
+   }
+  },
+  {
+   "n": 16,
+   "stage_id": "resume",
+   "question": "明白了，换个角度问你。回到当时做项目的过程，有没有想过别的做法？",
+   "question_id": "78d0a3bcd02141e6a0c3db69e1da91ac",
+   "interviewer_said": "明白了，换个角度问你。回到当时做项目的过程，有没有想过别的做法？",
+   "candidate": {
+    "say": "呃，别的做法……是指数据处理这块吗？还是说模型训练或者评估方面？因为我当时主要精力都花在整理那一千多条数据上了，训练就是跑个脚本。您说的“别的做法”具体是指哪一部分的替代方案呀？",
+    "act": "ask_term",
+    "topic": "训练数据整理",
+    "level": "半会",
+    "pause": 8.997223953844337
+   },
+   "virtual_seconds": 37.6,
+   "elapsed_before": 782,
+   "latency_ms": 3046,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，别的做法……是指数据处理这块吗？还是说模型训练或者评估方面？因为我当时主要精力都花在整理那一千多条数据上了，训练就是跑个脚本。您说的“别的做法”具体是指哪一部分的替代方案呀？",
+    "followup_question": "我问的是数据整理环节。好，你继续说刚才那题。",
+    "next_action": "clarify",
+    "question_id": "78d0a3bcd02141e6a0c3db69e1da91ac",
+    "next_question_id": "364c6733c97342a7b7ed64b7fd629c64",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "which",
+      "source": "general",
+      "back": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3983,
+     "output_tokens": 82
+    }
+   }
+  },
+  {
+   "n": 17,
+   "stage_id": "resume",
+   "question": "我问的是数据整理环节。好，你继续说刚才那题。",
+   "question_id": "364c6733c97342a7b7ed64b7fd629c64",
+   "interviewer_said": "我问的是数据整理环节。好，你继续说刚才那题。",
+   "candidate": {
+    "say": "哦，数据整理的话……其实当时也想过能不能用程序自动提取。比如写个正则，把那种“首先”、“然后”之类的词抓出来做分割。但是试了一下发现说明书里的写法太乱了，有的地方没这些词，直接就是逗号连着，自动拆的效果特别差，错误率很高。所以最后还是觉得人工一条条看比较靠谱，虽然慢点，但能保证质量。除了这个，我也没太想别的复杂办法了，毕竟时间也不太够。",
+    "act": "answer",
+    "topic": "训练数据整理",
+    "level": "半会",
+    "pause": 6.686574959145623
+   },
+   "virtual_seconds": 53.3,
+   "elapsed_before": 827,
+   "latency_ms": 2807,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，数据整理的话……其实当时也想过能不能用程序自动提取。比如写个正则，把那种“首先”、“然后”之类的词抓出来做分割。但是试了一下发现说明书里的写法太乱了，有的地方没这些词，直接就是逗号连着，自动拆的效果特别差，错误率很高。所以最后还是觉得人工一条条看比较靠谱，虽然慢点，但能保证质量。除了这个，我也没太想别的复杂办法了，毕竟时间也不太够。",
+    "followup_question": "当时看得到哪些具体的错误例子，让你觉得这方法不行？",
+    "next_action": "clarify",
+    "question_id": "364c6733c97342a7b7ed64b7fd629c64",
+    "next_question_id": "22d9fcf6c5d54555a038f056f5677a81",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4248,
+     "output_tokens": 73
+    }
+   }
+  },
+  {
+   "n": 18,
+   "stage_id": "resume",
+   "question": "当时看得到哪些具体的错误例子，让你觉得这方法不行？",
+   "question_id": "22d9fcf6c5d54555a038f056f5677a81",
+   "interviewer_said": "当时看得到哪些具体的错误例子，让你觉得这方法不行？",
+   "candidate": {
+    "say": "呃……具体的例子嘛，就是有的步骤里虽然没写“首先”，但其实是并列的两个操作，正则直接给切断了，导致后半部分没了主语。还有就是那种带括号补充说明的，正则容易把括号里的内容当成独立步骤拆出来，逻辑就乱了。不过……除了这种明显的格式错误，还有哪些类型的错误是您觉得比较典型的？我是不是漏掉了什么关键点？",
+    "act": "ask_hint",
+    "topic": "训练数据整理",
+    "level": "半会",
+    "pause": 5.430066443913222
+   },
+   "virtual_seconds": 47.4,
+   "elapsed_before": 887,
+   "latency_ms": 3508,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……具体的例子嘛，就是有的步骤里虽然没写“首先”，但其实是并列的两个操作，正则直接给切断了，导致后半部分没了主语。还有就是那种带括号补充说明的，正则容易把括号里的内容当成独立步骤拆出来，逻辑就乱了。不过……除了这种明显的格式错误，还有哪些类型的错误是您觉得比较典型的？我是不是漏掉了什么关键点？",
+    "followup_question": "常见错误还有指代不明，比如答案里写点击该按钮，但没说是哪个。另外就是步骤缺失，漏掉了关键的确认环节。接下来聊聊方案设计。工厂流水线上每分钟要过几百张图纸，还要实时读出上面的参数，你会怎么设计这个系统？",
+    "next_action": "advance",
+    "question_id": "22d9fcf6c5d54555a038f056f5677a81",
+    "next_question_id": "481ea1e1670b4dab949f051fa3061878",
+    "move_to": "design",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "usual",
+      "source": "general",
+      "last": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4416,
+     "output_tokens": 94
+    }
+   }
+  },
+  {
+   "n": 19,
+   "stage_id": "design",
+   "question": "常见错误还有指代不明，比如答案里写点击该按钮，但没说是哪个。另外就是步骤缺失，漏掉了关键的确认环节。接下来聊聊方案设计。工厂流水线上每分钟要过几百张图纸，还要实时读出上面的参数，你会怎么设计这个系统？",
+   "question_id": "opening:design",
+   "interviewer_said": "常见错误还有指代不明，比如答案里写点击该按钮，但没说是哪个。另外就是步骤缺失，漏掉了关键的确认环节。接下来聊聊方案设计。工厂流水线上每分钟要过几百张图纸，还要实时读出上面的参数，你会怎么设计这个系统？",
+   "candidate": {
+    "say": "呃，这个……我确实没做过这种实时处理的系统设计。我知道大模型推理挺慢的，每分钟几百张图感觉压力很大。如果是我的话，可能只能想到先存下来再批量处理，但这肯定不符合实时的要求。这块我完全没概念，您能稍微给点提示吗？比如大概涉及哪些模块，或者我该从哪个角度去考虑？",
+    "act": "ask_hint",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 7.847105094898166
+   },
+   "virtual_seconds": 60.1,
+   "elapsed_before": 942,
+   "latency_ms": 2504,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，这个……我确实没做过这种实时处理的系统设计。我知道大模型推理挺慢的，每分钟几百张图感觉压力很大。如果是我的话，可能只能想到先存下来再批量处理，但这肯定不符合实时的要求。这块我完全没概念，您能稍微给点提示吗？比如大概涉及哪些模块，或者我该从哪个角度去考虑？",
+    "followup_question": "别想整个系统，只看一张图刚传上来那一刻。内存里有个队列等着处理，现在又塞进来一张新图。你会把这张新图放在队列的什么位置？",
+    "next_action": "clarify",
+    "question_id": "opening:design",
+    "next_question_id": "8caa8bd47d79433792dd5a371fe19312",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2108,
+     "output_tokens": 59
+    }
+   }
+  },
+  {
+   "n": 20,
+   "stage_id": "design",
+   "question": "别想整个系统，只看一张图刚传上来那一刻。内存里有个队列等着处理，现在又塞进来一张新图。你会把这张新图放在队列的什么位置？",
+   "question_id": "8caa8bd47d79433792dd5a371fe19312",
+   "interviewer_said": "别想整个系统，只看一张图刚传上来那一刻。内存里有个队列等着处理，现在又塞进来一张新图。你会把这张新图放在队列的什么位置？",
+   "candidate": {
+    "say": "呃，这个队列……是指那种先进先出的普通队列吗？还是说有什么优先级之类的机制？因为如果大家都排队的话，新来的图是直接插队，还是乖乖排到最后面呀？",
+    "act": "ask_term",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 6.355832642790864
+   },
+   "virtual_seconds": 36.1,
+   "elapsed_before": 1009,
+   "latency_ms": 2263,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是普通先进先出队列。就刚才那一步，你接着说。",
+    "next_action": "control",
+    "question_id": "8caa8bd47d79433792dd5a371fe19312",
+    "next_question_id": "8caa8bd47d79433792dd5a371fe19312",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1777,
+     "output_tokens": 48
+    }
+   }
+  },
+  {
+   "n": 21,
+   "stage_id": "design",
+   "question": "别想整个系统，只看一张图刚传上来那一刻。内存里有个队列等着处理，现在又塞进来一张新图。你会把这张新图放在队列的什么位置？",
+   "question_id": "8caa8bd47d79433792dd5a371fe19312",
+   "interviewer_said": "我问的是普通先进先出队列。就刚才那一步，你接着说。",
+   "candidate": {
+    "say": "哦，先进先出……那就是FIFO嘛。那新来的图肯定只能排在队列的最后面呀，等前面的处理完了再轮到它。呃，但是这样如果前面积压太多，这张图不就等很久吗？不过既然是普通队列，好像也没别的放法了……就只能放最后吧。",
+    "act": "stuck",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 6.712791933895382
+   },
+   "virtual_seconds": 37.5,
+   "elapsed_before": 1050,
+   "latency_ms": 4447,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，先进先出……那就是FIFO嘛。那新来的图肯定只能排在队列的最后面呀，等前面的处理完了再轮到它。呃，但是这样如果前面积压太多，这张图不就等很久吗？不过既然是普通队列，好像也没别的放法了……就只能放最后吧。",
+    "followup_question": "对，就是放最后。既然你担心积压导致等待太久，如果现在允许插队，你会依据什么来决定把新图往前挪？",
+    "next_action": "clarify",
+    "question_id": "8caa8bd47d79433792dd5a371fe19312",
+    "next_question_id": "e0a410351a9f47db98c5c048547e6043",
+    "assisted": {
+     "level": 1
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4874,
+     "output_tokens": 131
+    }
+   }
+  },
+  {
+   "n": 22,
+   "stage_id": "design",
+   "question": "对，就是放最后。既然你担心积压导致等待太久，如果现在允许插队，你会依据什么来决定把新图往前挪？",
+   "question_id": "e0a410351a9f47db98c5c048547e6043",
+   "interviewer_said": "对，就是放最后。既然你担心积压导致等待太久，如果现在允许插队，你会依据什么来决定把新图往前挪？",
+   "candidate": {
+    "say": "这个……我也说不上来具体的标准。毕竟我对后端调度这些不太熟。一般这种插队是看任务的紧急程度吗？还是说跟图片的内容有关？比如参数特别重要的就优先？这块我确实没概念，您能给点提示吗，比如通常考虑哪些因素？",
+    "act": "ask_hint",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 5.319936189689739
+   },
+   "virtual_seconds": 39.7,
+   "elapsed_before": 1096,
+   "latency_ms": 2589,
+   "attempts": 1,
+   "response": {
+    "answer": "这个……我也说不上来具体的标准。毕竟我对后端调度这些不太熟。一般这种插队是看任务的紧急程度吗？还是说跟图片的内容有关？比如参数特别重要的就优先？这块我确实没概念，您能给点提示吗，比如通常考虑哪些因素？",
+    "followup_question": "跟内容无关。只看任务记录里有没有加急标记。这是系统预设的优先级标识，不是人工判断的。查到这张图有标记，你会把它放哪？",
+    "next_action": "clarify",
+    "question_id": "e0a410351a9f47db98c5c048547e6043",
+    "next_question_id": "984ecdd63c2f45bd9c1017f533bad8c0",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2194,
+     "output_tokens": 56
+    }
+   }
+  },
+  {
+   "n": 23,
+   "stage_id": "design",
+   "question": "跟内容无关。只看任务记录里有没有加急标记。这是系统预设的优先级标识，不是人工判断的。查到这张图有标记，你会把它放哪？",
+   "question_id": "984ecdd63c2f45bd9c1017f533bad8c0",
+   "interviewer_said": "跟内容无关。只看任务记录里有没有加急标记。这是系统预设的优先级标识，不是人工判断的。查到这张图有标记，你会把它放哪？",
+   "candidate": {
+    "say": "呃，既然有加急标记……那我是不是应该把它插到队列的最前面？就是让它第一个被处理。或者……是放在普通任务的前面，但在其他加急任务的后面？我这样理解对吗？",
+    "act": "ask_check",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 5.849528950440486
+   },
+   "virtual_seconds": 36.2,
+   "elapsed_before": 1141,
+   "latency_ms": 3088,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，既然有加急标记……那我是不是应该把它插到队列的最前面？就是让它第一个被处理。或者……是放在普通任务的前面，但在其他加急任务的后面？我这样理解对吗？",
+    "followup_question": "这样说得通，加急插队符合优先级逻辑。如果加急图太多把队列占满，普通任务会怎样？",
+    "next_action": "clarify",
+    "question_id": "984ecdd63c2f45bd9c1017f533bad8c0",
+    "next_question_id": "da48c7d93de144ada7a8a87673d15e28",
+    "assisted": {
+     "level": 1
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5010,
+     "output_tokens": 61
+    }
+   }
+  },
+  {
+   "n": 24,
+   "stage_id": "design",
+   "question": "这样说得通，加急插队符合优先级逻辑。如果加急图太多把队列占满，普通任务会怎样？",
+   "question_id": "da48c7d93de144ada7a8a87673d15e28",
+   "interviewer_said": "这样说得通，加急插队符合优先级逻辑。如果加急图太多把队列占满，普通任务会怎样？",
+   "candidate": {
+    "say": "呃……如果加急的太多，那普通任务可能就一直排在后面，处理不了？或者是……直接被丢弃？这块我确实没接触过实际的队列管理，不太确定系统会怎么处理这种积压的情况。",
+    "act": "stuck",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 8.286994102898674
+   },
+   "virtual_seconds": 35.6,
+   "elapsed_before": 1183,
+   "latency_ms": 3274,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……如果加急的太多，那普通任务可能就一直排在后面，处理不了？或者是……直接被丢弃？这块我确实没接触过实际的队列管理，不太确定系统会怎么处理这种积压的情况。",
+    "followup_question": "普通任务积压或丢弃是现象，不是处理策略。假设机器和预算都不能再加。回答质量、速度、能同时服务多少人，只能先保一样，你保哪个？",
+    "next_action": "clarify",
+    "question_id": "da48c7d93de144ada7a8a87673d15e28",
+    "next_question_id": "e5b72380e91f49fb86664122ca60bf11",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4756,
+     "output_tokens": 95
+    }
+   }
+  },
+  {
+   "n": 25,
+   "stage_id": "design",
+   "question": "普通任务积压或丢弃是现象，不是处理策略。假设机器和预算都不能再加。回答质量、速度、能同时服务多少人，只能先保一样，你保哪个？",
+   "question_id": "e5b72380e91f49fb86664122ca60bf11",
+   "interviewer_said": "普通任务积压或丢弃是现象，不是处理策略。假设机器和预算都不能再加。回答质量、速度、能同时服务多少人，只能先保一样，你保哪个？",
+   "candidate": {
+    "say": "嗯……这个确实有点超出我的知识范围了。我平时主要关注模型训练那块，像这种系统层面的权衡没怎么接触过。如果非要选的话，可能保质量？因为算法岗嘛，结果准不准挺重要的。但这只是我瞎猜的，不太确定实际业务里是怎么考虑的。您能稍微给点提示吗，比如一般这类场景下，哪个指标对用户体验影响最大？",
+    "act": "ask_hint",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 4.353275977743866
+   },
+   "virtual_seconds": 51.8,
+   "elapsed_before": 1225,
+   "latency_ms": 2752,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……这个确实有点超出我的知识范围了。我平时主要关注模型训练那块，像这种系统层面的权衡没怎么接触过。如果非要选的话，可能保质量？因为算法岗嘛，结果准不准挺重要的。但这只是我瞎猜的，不太确定实际业务里是怎么考虑的。您能稍微给点提示吗，比如一般这类场景下，哪个指标对用户体验影响最大？",
+    "followup_question": "保质量是对的。现在内存满了，新图进来必须挤掉一个旧位置。你看队列里那些还没处理的普通任务。你会挑哪一个任务把它挤掉？",
+    "next_action": "clarify",
+    "question_id": "e5b72380e91f49fb86664122ca60bf11",
+    "next_question_id": "5aae567d0ace4ef09d6a7ac84ba648ea",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2179,
+     "output_tokens": 57
+    }
+   }
+  },
+  {
+   "n": 26,
+   "stage_id": "design",
+   "question": "保质量是对的。现在内存满了，新图进来必须挤掉一个旧位置。你看队列里那些还没处理的普通任务。你会挑哪一个任务把它挤掉？",
+   "question_id": "5aae567d0ace4ef09d6a7ac84ba648ea",
+   "interviewer_said": "保质量是对的。现在内存满了，新图进来必须挤掉一个旧位置。你看队列里那些还没处理的普通任务。你会挑哪一个任务把它挤掉？",
+   "candidate": {
+    "say": "嗯……既然要保质量，那是不是得挑那种……占内存特别大，但是可能没那么重要的任务挤掉？比如分辨率特别高但只是普通预览的图？我这样理解对吗？",
+    "act": "ask_check",
+    "topic": "显存与部署",
+    "level": "不会",
+    "pause": 3.750364113133832
+   },
+   "virtual_seconds": 32.4,
+   "elapsed_before": 1284,
+   "latency_ms": 2526,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……既然要保质量，那是不是得挑那种……占内存特别大，但是可能没那么重要的任务挤掉？比如分辨率特别高但只是普通预览的图？我这样理解对吗？",
+    "followup_question": "这样说得通，挑占内存大的普通任务挤掉站得住。挤掉之后，你会怎么知道这张图没被处理过？",
+    "next_action": "clarify",
+    "question_id": "5aae567d0ace4ef09d6a7ac84ba648ea",
+    "next_question_id": "d6ce1bdbb5924a2ea1d694c90f9e7f0d",
+    "assisted": {
+     "level": 1
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5351,
+     "output_tokens": 61
+    }
+   }
+  },
+  {
+   "n": 27,
+   "stage_id": "design",
+   "question": "这样说得通，挑占内存大的普通任务挤掉站得住。挤掉之后，你会怎么知道这张图没被处理过？",
+   "question_id": "d6ce1bdbb5924a2ea1d694c90f9e7f0d",
+   "interviewer_said": "这样说得通，挑占内存大的普通任务挤掉站得住。挤掉之后，你会怎么知道这张图没被处理过？",
+   "candidate": {
+    "say": "呃……这个我就有点卡住了。我之前的项目主要是跑微调，数据都在本地文件里，没涉及这种实时队列的状态管理。如果要记录的话，是不是得有个地方存一下每个任务的状态？比如……数据库？但这块我完全没经验，不太知道工业界一般是怎么追踪任务状态的。能稍微给点提示吗？",
+    "act": "ask_hint",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 6.405926036556362
+   },
+   "virtual_seconds": 46.1,
+   "elapsed_before": 1322,
+   "latency_ms": 2958,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……这个我就有点卡住了。我之前的项目主要是跑微调，数据都在本地文件里，没涉及这种实时队列的状态管理。如果要记录的话，是不是得有个地方存一下每个任务的状态？比如……数据库？但这块我完全没经验，不太知道工业界一般是怎么追踪任务状态的。能稍微给点提示吗？",
+    "followup_question": "用数据库存状态是对的，能持久化记录。挤掉任务时，把它的状态改成已丢弃并写入数据库。这样系统就知道这张图不需要再处理了。如果不改这个状态，系统接着会做什么？",
+    "next_action": "clarify",
+    "question_id": "d6ce1bdbb5924a2ea1d694c90f9e7f0d",
+    "next_question_id": "62e843fb1fe34e8abe584794be27ba73",
+    "assisted": {
+     "level": 1
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 3,
+      "asked": true,
+      "last": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2145,
+     "output_tokens": 66
+    }
+   }
+  },
+  {
+   "n": 28,
+   "stage_id": "design",
+   "question": "用数据库存状态是对的，能持久化记录。挤掉任务时，把它的状态改成已丢弃并写入数据库。这样系统就知道这张图不需要再处理了。如果不改这个状态，系统接着会做什么？",
+   "question_id": "62e843fb1fe34e8abe584794be27ba73",
+   "interviewer_said": "用数据库存状态是对的，能持久化记录。挤掉任务时，把它的状态改成已丢弃并写入数据库。这样系统就知道这张图不需要再处理了。如果不改这个状态，系统接着会做什么？",
+   "candidate": {
+    "say": "呃……如果不改状态，系统可能……还是会认为这个任务在队列里？然后下次轮询的时候，又把它拿出来处理？因为它看起来还是个待处理的状态。但这样会不会导致重复计算或者资源浪费？这块逻辑我确实没写过，不太确定具体的调度机制会怎么判断。",
+    "act": "stuck",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 3.3283958010951524
+   },
+   "virtual_seconds": 46.7,
+   "elapsed_before": 1375,
+   "latency_ms": 3463,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……如果不改状态，系统可能……还是会认为这个任务在队列里？然后下次轮询的时候，又把它拿出来处理？因为它看起来还是个待处理的状态。但这样会不会导致重复计算或者资源浪费？这块逻辑我确实没写过，不太确定具体的调度机制会怎么判断。",
+    "followup_question": "好，你推测不改状态会导致重复处理，这块先聊到这儿。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。你之前做的是说明书问答，现在想看工业质检这块，最吸引你的是什么？",
+    "next_action": "advance",
+    "question_id": "62e843fb1fe34e8abe584794be27ba73",
+    "next_question_id": "3198bb9847dd47b5b33bd23e426f3fda",
+    "move_to": "match",
+    "assisted": {
+     "level": 3
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 6013,
+     "output_tokens": 60
+    }
+   }
+  },
+  {
+   "n": 29,
+   "stage_id": "match",
+   "question": "好，你推测不改状态会导致重复处理，这块先聊到这儿。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。你之前做的是说明书问答，现在想看工业质检这块，最吸引你的是什么？",
+   "question_id": "opening:match",
+   "interviewer_said": "好，你推测不改状态会导致重复处理，这块先聊到这儿。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。你之前做的是说明书问答，现在想看工业质检这块，最吸引你的是什么？",
+   "candidate": {
+    "say": "呃，这个问题……其实我之前的项目比较偏向NLP，对工业质检这块了解得没那么深。我想问一下，您这边问这个主要是想听我对行业前景的看法，还是更侧重我个人技能匹配度方面的考虑？就是……这种题一般是从哪个角度答比较好？",
+    "act": "ask_how",
+    "topic": "求职动机",
+    "level": "不会",
+    "pause": 7.235602271802982
+   },
+   "virtual_seconds": 50.3,
+   "elapsed_before": 1428,
+   "latency_ms": 3058,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，这个问题……其实我之前的项目比较偏向NLP，对工业质检这块了解得没那么深。我想问一下，您这边问这个主要是想听我对行业前景的看法，还是更侧重我个人技能匹配度方面的考虑？就是……这种题一般是从哪个角度答比较好？",
+    "followup_question": "这类问题通常看重个人动机与岗位场景的契合度。你可以结合过往处理非标准数据的经历，谈谈对解决工业现场实际问题的兴趣。你之前人工清洗混乱的说明书数据时，哪一点让你觉得最有成就感？",
+    "next_action": "clarify",
+    "question_id": "opening:match",
+    "next_question_id": "b8c13f956b484072bcce1dc8bc4333ed",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "usual",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5506,
+     "output_tokens": 75
+    }
+   }
+  },
+  {
+   "n": 30,
+   "stage_id": "match",
+   "question": "这类问题通常看重个人动机与岗位场景的契合度。你可以结合过往处理非标准数据的经历，谈谈对解决工业现场实际问题的兴趣。你之前人工清洗混乱的说明书数据时，哪一点让你觉得最有成就感？",
+   "question_id": "b8c13f956b484072bcce1dc8bc4333ed",
+   "interviewer_said": "这类问题通常看重个人动机与岗位场景的契合度。你可以结合过往处理非标准数据的经历，谈谈对解决工业现场实际问题的兴趣。你之前人工清洗混乱的说明书数据时，哪一点让你觉得最有成就感？",
+   "candidate": {
+    "say": "嗯，最有成就感的应该是把那些乱七八糟的文本变成标准问答对的过程。当时说明书里有很多重复的、或者表述特别口语化的内容，我花了不少时间去重和规范化。最后整理出一千多条干净的数据，跑完LoRA微调后，发现模型输出的格式确实比原来整齐多了，这种从混乱到有序的感觉挺实在的。",
+    "act": "answer",
+    "topic": "数据处理",
+    "level": "会",
+    "pause": 8.681497294955063
+   },
+   "virtual_seconds": 59.1,
+   "elapsed_before": 1486,
+   "latency_ms": 1483,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，最有成就感的应该是把那些乱七八糟的文本变成标准问答对的过程。当时说明书里有很多重复的、或者表述特别口语化的内容，我花了不少时间去重和规范化。最后整理出一千多条干净的数据，跑完LoRA微调后，发现模型输出的格式确实比原来整齐多了，这种从混乱到有序的感觉挺实在的。",
+    "followup_question": "去重时遇到两条意思相近但措辞不同的，你会怎么决定留哪条？",
+    "next_action": "clarify",
+    "question_id": "b8c13f956b484072bcce1dc8bc4333ed",
+    "next_question_id": "f5194fd2c608476983ffb5931179eb23",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5541,
+     "output_tokens": 60
+    }
+   }
+  },
+  {
+   "n": 31,
+   "stage_id": "match",
+   "question": "去重时遇到两条意思相近但措辞不同的，你会怎么决定留哪条？",
+   "question_id": "f5194fd2c608476983ffb5931179eb23",
+   "interviewer_said": "去重时遇到两条意思相近但措辞不同的，你会怎么决定留哪条？",
+   "candidate": {
+    "say": "嗯……这个我当时主要是看哪条表述更完整、更像标准的问题。如果两条意思差不多，我就留那条读起来更通顺的。不过有时候确实很难判断，比如有些专业术语不一样但指代同一个东西……这块我其实挺纠结的，当时也没特别系统的标准。遇到这种特别接近的，一般有什么好的判断依据吗？",
+    "act": "ask_hint",
+    "topic": "训练数据整理",
+    "level": "半会",
+    "pause": 3.802193926297516
+   },
+   "virtual_seconds": 41.7,
+   "elapsed_before": 1550,
+   "latency_ms": 3629,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……这个我当时主要是看哪条表述更完整、更像标准的问题。如果两条意思差不多，我就留那条读起来更通顺的。不过有时候确实很难判断，比如有些专业术语不一样但指代同一个东西……这块我其实挺纠结的，当时也没特别系统的标准。遇到这种特别接近的，一般有什么好的判断依据吗？",
+    "followup_question": "通常以业务侧确认的标准答案为基准，优先保留术语准确且覆盖关键约束条件的表述，确保模型学到的是规范解法。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+    "next_action": "advance",
+    "question_id": "f5194fd2c608476983ffb5931179eb23",
+    "next_question_id": "1eac5979874548e486d237bcd04fa839",
+    "move_to": "questions",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "usual",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5610,
+     "output_tokens": 88
+    }
+   }
+  },
+  {
+   "n": 32,
+   "stage_id": "questions",
+   "question": "通常以业务侧确认的标准答案为基准，优先保留术语准确且覆盖关键约束条件的表述，确保模型学到的是规范解法。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "question_id": "opening:questions",
+   "interviewer_said": "通常以业务侧确认的标准答案为基准，优先保留术语准确且覆盖关键约束条件的表述，确保模型学到的是规范解法。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "candidate": {
+    "say": "主要是训练还是部署？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 26.636011476742986
+   },
+   "virtual_seconds": 45.3,
+   "elapsed_before": 1599,
+   "latency_ms": 1141,
+   "attempts": 1,
+   "response": {
+    "answer": "主要是训练还是部署？",
+    "followup_question": "你给的岗位说明里写的是「参与模型微调与部署，处理训练数据」。具体怎么执行，建议再跟招聘方确认。",
+    "next_action": "answer",
+    "question_id": "opening:questions",
+    "next_question_id": "2a490715b374440eb0d3d5b5e0303853",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2288,
+     "output_tokens": 72
+    }
+   }
+  },
+  {
+   "n": 33,
+   "stage_id": "questions",
+   "question": "你给的岗位说明里写的是「参与模型微调与部署，处理训练数据」。具体怎么执行，建议再跟招聘方确认。",
+   "question_id": "2a490715b374440eb0d3d5b5e0303853",
+   "interviewer_said": "你给的岗位说明里写的是「参与模型微调与部署，处理训练数据」。具体怎么执行，建议再跟招聘方确认。",
+   "candidate": {
+    "say": "用什么显卡资源？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 3.6702206822540706
+   },
+   "virtual_seconds": 15.1,
+   "elapsed_before": 1645,
+   "latency_ms": 1387,
+   "attempts": 1,
+   "response": {
+    "answer": "用什么显卡资源？",
+    "followup_question": "这点我不清楚。真去面试时，建议直接问负责算法的同事：日常工作中微调实验和部署运维的时间占比大概是多少？",
+    "next_action": "answer",
+    "question_id": "2a490715b374440eb0d3d5b5e0303853",
+    "next_question_id": "7ce58229e7c64722b63669fc42b8fe9f",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2336,
+     "output_tokens": 84
+    }
+   }
+  },
+  {
+   "n": 34,
+   "stage_id": "questions",
+   "question": "这点我不清楚。真去面试时，建议直接问负责算法的同事：日常工作中微调实验和部署运维的时间占比大概是多少？",
+   "question_id": "7ce58229e7c64722b63669fc42b8fe9f",
+   "interviewer_said": "这点我不清楚。真去面试时，建议直接问负责算法的同事：日常工作中微调实验和部署运维的时间占比大概是多少？",
+   "candidate": {
+    "say": "嗯，我没有别的问题了，谢谢老师。",
+    "act": "done",
+    "topic": "反问",
+    "level": "",
+    "pause": 19.851307527759975
+   },
+   "virtual_seconds": 34.1,
+   "elapsed_before": 1662,
+   "latency_ms": 1342,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，我没有别的问题了，谢谢老师。",
+    "followup_question": "今天就聊到这里，谢谢你的时间。",
+    "next_action": "finish",
+    "question_id": "7ce58229e7c64722b63669fc42b8fe9f",
+    "next_question_id": "2e10bbb6536845fba063096a53f7fbf2",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "no_questions",
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2390,
+     "output_tokens": 83
+    }
+   }
+  }
+ ]
+}

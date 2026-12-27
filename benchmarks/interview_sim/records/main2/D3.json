@@ -1,0 +1,1332 @@
+{
+ "person": "D3",
+ "name": "陈屿",
+ "seed": 239,
+ "stages": [
+  {
+   "id": "intro",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "knowledge",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "resume",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "design",
+   "title": null,
+   "minutes": 7,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "match",
+   "title": null,
+   "minutes": 5,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "questions",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  }
+ ],
+ "finished_reason": "candidate_done",
+ "errors": [],
+ "overall": "中",
+ "closed": {
+  "elapsed_seconds": 1697,
+  "duration_minutes": 30
+ },
+ "assisted_turn_ids": [
+  "2e77e6448cac45a9af7b298d294053bd",
+  "9c875e64e5834b6983ae47732e80cc8f",
+  "ba3fe1f8bbee41dc8d7a346b5e7b13e1",
+  "7cf0e5242bb7449cb64cf09c2e1305d9"
+ ],
+ "review": null,
+ "turns": [
+  {
+   "n": 1,
+   "stage_id": "intro",
+   "question": "你好，今天聊聊AI后端开发工程师这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "question_id": "opening:intro",
+   "interviewer_said": "你好，今天聊聊AI后端开发工程师这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "candidate": {
+    "say": "面试官好，我是陈屿，计算机专业大三。主要用Go和Python。之前做过一个课程问答网关的项目，我主要负责后端这块。就是那个……在高并发场景下，我用Redis做了个限流机制，还有用量统计。反正最后效果挺好的，高峰期没再被上游接口限流打挂过。虽然部署是队友做的，但我对保证接口稳定性这块挺感兴趣的，所以想来试试咱们岚岳的AI后端岗位。",
+    "act": "answer",
+    "topic": "自我介绍",
+    "level": "会",
+    "pause": 4.284668514821605
+   },
+   "virtual_seconds": 54.7,
+   "elapsed_before": 1,
+   "latency_ms": 1632,
+   "attempts": 1,
+   "response": {
+    "answer": "面试官好，我是陈屿，计算机专业大三。主要用Go和Python。之前做过一个课程问答网关的项目，我主要负责后端这块。就是那个……在高并发场景下，我用Redis做了个限流机制，还有用量统计。反正最后效果挺好的，高峰期没再被上游接口限流打挂过。虽然部署是队友做的，但我对保证接口稳定性这块挺感兴趣的，所以想来试试咱们岚岳的AI后端岗位。",
+    "followup_question": "你提到的Redis限流，具体是按什么维度来限制请求的？",
+    "next_action": "clarify",
+    "question_id": "opening:intro",
+    "next_question_id": "fa93101ae3cc49c48967684517e00620",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3126,
+     "output_tokens": 70
+    }
+   }
+  },
+  {
+   "n": 2,
+   "stage_id": "intro",
+   "question": "你提到的Redis限流，具体是按什么维度来限制请求的？",
+   "question_id": "fa93101ae3cc49c48967684517e00620",
+   "interviewer_said": "你提到的Redis限流，具体是按什么维度来限制请求的？",
+   "candidate": {
+    "say": "嗯，主要是按用户ID来的。就是每个用户一个唯一的key，然后去Redis里查他的令牌桶。因为我们是做课程问答嘛，得保证公平性，不能让某一个同学把资源都占光了。所以就是针对单个用户做限制，比如一分钟只能发多少个请求。这样就算有那种疯狂刷接口的，也不会影响其他人正常使用。",
+    "act": "answer",
+    "topic": "限流算法",
+    "level": "会",
+    "pause": 4.881932770742351
+   },
+   "virtual_seconds": 43.8,
+   "elapsed_before": 62,
+   "latency_ms": 1577,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，主要是按用户ID来的。就是每个用户一个唯一的key，然后去Redis里查他的令牌桶。因为我们是做课程问答嘛，得保证公平性，不能让某一个同学把资源都占光了。所以就是针对单个用户做限制，比如一分钟只能发多少个请求。这样就算有那种疯狂刷接口的，也不会影响其他人正常使用。",
+    "followup_question": "好，按用户ID做令牌桶限流来保证公平，我清楚了。接下来聊几个跟这个岗位有关的技术问题。如果网关突然收到每秒一万次请求，你会先保计费还是保限流？",
+    "next_action": "advance",
+    "question_id": "fa93101ae3cc49c48967684517e00620",
+    "next_question_id": "d40635f1d8a1433083264bde4a0f1560",
+    "move_to": "knowledge",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2722,
+     "output_tokens": 72
+    }
+   }
+  },
+  {
+   "n": 3,
+   "stage_id": "knowledge",
+   "question": "好，按用户ID做令牌桶限流来保证公平，我清楚了。接下来聊几个跟这个岗位有关的技术问题。如果网关突然收到每秒一万次请求，你会先保计费还是保限流？",
+   "question_id": "opening:knowledge",
+   "interviewer_said": "好，按用户ID做令牌桶限流来保证公平，我清楚了。接下来聊几个跟这个岗位有关的技术问题。如果网关突然收到每秒一万次请求，你会先保计费还是保限流？",
+   "candidate": {
+    "say": "呃……这个，每秒一万次确实挺吓人的。我觉得肯定是先保限流吧？就是那个，如果不限流，系统可能直接就挂了，计费也就没意义了。反正就是把多余的请求挡在外面，只让能处理的进来，然后再去记用量。我这样理解对吗？",
+    "act": "ask_check",
+    "topic": "接口稳定性",
+    "level": "半会",
+    "pause": 6.057139162735886
+   },
+   "virtual_seconds": 45.3,
+   "elapsed_before": 112,
+   "latency_ms": 3667,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……这个，每秒一万次确实挺吓人的。我觉得肯定是先保限流吧？就是那个，如果不限流，系统可能直接就挂了，计费也就没意义了。反正就是把多余的请求挡在外面，只让能处理的进来，然后再去记用量。我这样理解对吗？",
+    "followup_question": "这样说得通，保限流确实能防止系统挂掉。如果请求被限流挡掉了，这部分丢弃的请求你会怎么通知用户或做补偿？",
+    "next_action": "clarify",
+    "question_id": "opening:knowledge",
+    "next_question_id": "4f1deec20dee423781ad1e29cd65def4",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2529,
+     "output_tokens": 75
+    }
+   }
+  },
+  {
+   "n": 4,
+   "stage_id": "knowledge",
+   "question": "这样说得通，保限流确实能防止系统挂掉。如果请求被限流挡掉了，这部分丢弃的请求你会怎么通知用户或做补偿？",
+   "question_id": "4f1deec20dee423781ad1e29cd65def4",
+   "interviewer_said": "这样说得通，保限流确实能防止系统挂掉。如果请求被限流挡掉了，这部分丢弃的请求你会怎么通知用户或做补偿？",
+   "candidate": {
+    "say": "嗯……通知的话，应该就是直接给前端返回一个特定的状态码吧，比如429 Too Many Requests。然后在body里带个message，告诉用户“请求太频繁了，请稍后再试”。至于补偿……这个我好像没太想过。就是那个，既然都限流了，说明系统负载高了，再去做补偿会不会加重负担？反正我觉得主要是让用户知道被拒绝了就行，补偿这块……是不是得看具体业务？",
+    "act": "answer",
+    "topic": "接口稳定性",
+    "level": "半会",
+    "pause": 7.50343986532282
+   },
+   "virtual_seconds": 61.7,
+   "elapsed_before": 166,
+   "latency_ms": 3563,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……通知的话，应该就是直接给前端返回一个特定的状态码吧，比如429 Too Many Requests。然后在body里带个message，告诉用户“请求太频繁了，请稍后再试”。至于补偿……这个我好像没太想过。就是那个，既然都限流了，说明系统负载高了，再去做补偿会不会加重负担？反正我觉得主要是让用户知道被拒绝了就行，补偿这块……是不是得看具体业务？",
+    "followup_question": "对，补偿确实要看业务。比如计费扣款失败，是重试还是记一笔待处理账，这直接影响数据一致性。假如模型答错了一批题，你怎么分清是数据的问题，还是模型的问题？",
+    "next_action": "clarify",
+    "question_id": "4f1deec20dee423781ad1e29cd65def4",
+    "next_question_id": "64fcad0c966d4b08835805a9fb9d1604",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2903,
+     "output_tokens": 85
+    }
+   }
+  },
+  {
+   "n": 5,
+   "stage_id": "knowledge",
+   "question": "对，补偿确实要看业务。比如计费扣款失败，是重试还是记一笔待处理账，这直接影响数据一致性。假如模型答错了一批题，你怎么分清是数据的问题，还是模型的问题？",
+   "question_id": "64fcad0c966d4b08835805a9fb9d1604",
+   "interviewer_said": "对，补偿确实要看业务。比如计费扣款失败，是重试还是记一笔待处理账，这直接影响数据一致性。假如模型答错了一批题，你怎么分清是数据的问题，还是模型的问题？",
+   "candidate": {
+    "say": "呃……这个，模型答错了一批题？就是那个……我想先确认一下，您说的“一批题”是指同样的问题反复问都错，还是说不同的题目都出错了？还有，这个“数据的问题”是指我们喂给模型的上下文不对，还是指训练数据本身就有问题呀？我有点没太搞清具体是哪种场景。",
+    "act": "ask_term",
+    "topic": "模型推理优化",
+    "level": "不会",
+    "pause": 7.706104261399444
+   },
+   "virtual_seconds": 52.7,
+   "elapsed_before": 236,
+   "latency_ms": 2931,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是不同的题目都出错。先别管是上下文还是训练数据，你打算怎么定位根因。那题你按这个意思往下讲就行。",
+    "next_action": "control",
+    "question_id": "64fcad0c966d4b08835805a9fb9d1604",
+    "next_question_id": "64fcad0c966d4b08835805a9fb9d1604",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1854,
+     "output_tokens": 52
+    }
+   }
+  },
+  {
+   "n": 6,
+   "stage_id": "knowledge",
+   "question": "对，补偿确实要看业务。比如计费扣款失败，是重试还是记一笔待处理账，这直接影响数据一致性。假如模型答错了一批题，你怎么分清是数据的问题，还是模型的问题？",
+   "question_id": "64fcad0c966d4b08835805a9fb9d1604",
+   "interviewer_said": "我问的是不同的题目都出错。先别管是上下文还是训练数据，你打算怎么定位根因。那题你按这个意思往下讲就行。",
+   "candidate": {
+    "say": "呃……不同的题目都出错，这范围有点大啊。就是那个，我平时主要搞后端接口，模型内部怎么跑的我确实不太熟。如果是我的话，可能只能看看日志里有没有报错？或者对比一下输入的数据格式对不对……但这好像也不是定位根因的办法。这块我真没什么经验，您能不能给点提示，一般是从哪个角度切入去查呀？",
+    "act": "ask_hint",
+    "topic": "模型推理优化",
+    "level": "不会",
+    "pause": 6.271328610971119
+   },
+   "virtual_seconds": 51.2,
+   "elapsed_before": 296,
+   "latency_ms": 3847,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……不同的题目都出错，这范围有点大啊。就是那个，我平时主要搞后端接口，模型内部怎么跑的我确实不太熟。如果是我的话，可能只能看看日志里有没有报错？或者对比一下输入的数据格式对不对……但这好像也不是定位根因的办法。这块我真没什么经验，您能不能给点提示，一般是从哪个角度切入去查呀？",
+    "followup_question": "看日志报错是对的，能排除代码崩溃。但模型没崩只是答错，得看输入输出。把同一批题的原始提问和模型返回的答案摆在一起。你盯着这两列数据，先对比哪一处？",
+    "next_action": "clarify",
+    "question_id": "64fcad0c966d4b08835805a9fb9d1604",
+    "next_question_id": "7d26de3ac1a24fbd91a478a784c335a8",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2263,
+     "output_tokens": 68
+    }
+   }
+  },
+  {
+   "n": 7,
+   "stage_id": "knowledge",
+   "question": "看日志报错是对的，能排除代码崩溃。但模型没崩只是答错，得看输入输出。把同一批题的原始提问和模型返回的答案摆在一起。你盯着这两列数据，先对比哪一处？",
+   "question_id": "7d26de3ac1a24fbd91a478a784c335a8",
+   "interviewer_said": "看日志报错是对的，能排除代码崩溃。但模型没崩只是答错，得看输入输出。把同一批题的原始提问和模型返回的答案摆在一起。你盯着这两列数据，先对比哪一处？",
+   "candidate": {
+    "say": "呃……盯着这两列看？就是那个，我第一反应是看答案是不是完全乱码，或者格式对不对。但如果内容看着挺通顺，就是意思不对，我确实有点懵。毕竟我没调过模型参数，也不太懂怎么分析它的推理过程。这种时候，一般是从输入的长度、还是从提示词的结构去找原因呀？您能给个方向吗？",
+    "act": "ask_hint",
+    "topic": "模型推理优化",
+    "level": "不会",
+    "pause": 5.644628908020769
+   },
+   "virtual_seconds": 52.5,
+   "elapsed_before": 356,
+   "latency_ms": 4391,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……盯着这两列看？就是那个，我第一反应是看答案是不是完全乱码，或者格式对不对。但如果内容看着挺通顺，就是意思不对，我确实有点懵。毕竟我没调过模型参数，也不太懂怎么分析它的推理过程。这种时候，一般是从输入的长度、还是从提示词的结构去找原因呀？您能给个方向吗？",
+    "followup_question": "提示词结构沾边，输入长度通常无关。不用懂推理过程，只需构造一组仅替换了关键数据的相同提问。若模型对新数据依然给出旧答案或逻辑断裂，说明它没读取到新数据，这是数据注入或缓存问题而非模型能力缺陷。你手头有一批错题，第一步会怎么构造这组对比提问？",
+    "next_action": "clarify",
+    "question_id": "7d26de3ac1a24fbd91a478a784c335a8",
+    "next_question_id": "2e77e6448cac45a9af7b298d294053bd",
+    "assisted": {
+     "level": 1
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 3,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第5问和第6问都卡了一下",
+      "changed": true,
+      "turns": [
+       "7d26de3ac1a24fbd91a478a784c335a8",
+       "2e77e6448cac45a9af7b298d294053bd"
+      ]
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2312,
+     "output_tokens": 91
+    }
+   }
+  },
+  {
+   "n": 8,
+   "stage_id": "knowledge",
+   "question": "提示词结构沾边，输入长度通常无关。不用懂推理过程，只需构造一组仅替换了关键数据的相同提问。若模型对新数据依然给出旧答案或逻辑断裂，说明它没读取到新数据，这是数据注入或缓存问题而非模型能力缺陷。你手头有一批错题，第一步会怎么构造这组对比提问？",
+   "question_id": "2e77e6448cac45a9af7b298d294053bd",
+   "interviewer_said": "提示词结构沾边，输入长度通常无关。不用懂推理过程，只需构造一组仅替换了关键数据的相同提问。若模型对新数据依然给出旧答案或逻辑断裂，说明它没读取到新数据，这是数据注入或缓存问题而非模型能力缺陷。你手头有一批错题，第一步会怎么构造这组对比提问？",
+   "candidate": {
+    "say": "呃……就是那个，您说的‘关键数据’具体是指啥呀？是题目里的那些变量名，还是说整个题目的背景描述？我有点拿不准该替换哪一部分才能算‘仅替换关键数据’，怕换错了地方测不出来。",
+    "act": "ask_term",
+    "topic": "模型推理优化",
+    "level": "不会",
+    "pause": 8.356085596879446
+   },
+   "virtual_seconds": 53.6,
+   "elapsed_before": 418,
+   "latency_ms": 5173,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是题目里的变量名，比如把金额从一百改成两百，背景描述和逻辑结构完全不动。回到刚才那一步：你手头有一批错题，第一步会怎么构造这组对比提问？",
+    "next_action": "control",
+    "question_id": "2e77e6448cac45a9af7b298d294053bd",
+    "next_question_id": "2e77e6448cac45a9af7b298d294053bd",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general",
+      "last": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第5问和第6问都卡了一下",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1914,
+     "output_tokens": 56
+    }
+   }
+  },
+  {
+   "n": 9,
+   "stage_id": "knowledge",
+   "question": "提示词结构沾边，输入长度通常无关。不用懂推理过程，只需构造一组仅替换了关键数据的相同提问。若模型对新数据依然给出旧答案或逻辑断裂，说明它没读取到新数据，这是数据注入或缓存问题而非模型能力缺陷。你手头有一批错题，第一步会怎么构造这组对比提问？",
+   "question_id": "2e77e6448cac45a9af7b298d294053bd",
+   "interviewer_said": "我问的是题目里的变量名，比如把金额从一百改成两百，背景描述和逻辑结构完全不动。回到刚才那一步：你手头有一批错题，第一步会怎么构造这组对比提问？",
+   "candidate": {
+    "say": "噢，变量名啊，懂了。就是那个……如果我要构造对比提问的话，是不是得先挑一个典型的错题？比如把里面的数字改一下，然后保持其他文字完全不变，再去问一遍模型？但我有点不确定，是随便挑一道题就行，还是说这组对比提问有什么特定的构造格式要求呀？这块我确实没实操过，怕理解偏了，您能再给点提示吗？",
+    "act": "ask_hint",
+    "topic": "模型推理优化",
+    "level": "不会",
+    "pause": 20.595822228676568
+   },
+   "virtual_seconds": 70.3,
+   "elapsed_before": 481,
+   "latency_ms": 3628,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "对，挑典型错题改数字即可。不用特定格式，关键是保持提示词结构完全一致。照这个做法，换你说说先做什么、再做什么。",
+    "next_action": "control",
+    "question_id": "2e77e6448cac45a9af7b298d294053bd",
+    "next_question_id": "2e77e6448cac45a9af7b298d294053bd",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "usual",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第5问和第6问都卡了一下",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3917,
+     "output_tokens": 89
+    }
+   }
+  },
+  {
+   "n": 10,
+   "stage_id": "knowledge",
+   "question": "提示词结构沾边，输入长度通常无关。不用懂推理过程，只需构造一组仅替换了关键数据的相同提问。若模型对新数据依然给出旧答案或逻辑断裂，说明它没读取到新数据，这是数据注入或缓存问题而非模型能力缺陷。你手头有一批错题，第一步会怎么构造这组对比提问？",
+   "question_id": "2e77e6448cac45a9af7b298d294053bd",
+   "interviewer_said": "对，挑典型错题改数字即可。不用特定格式，关键是保持提示词结构完全一致。照这个做法，换你说说先做什么、再做什么。",
+   "candidate": {
+    "say": "呃，就是那个……您说的‘逻辑断裂’具体是指啥情况呀？是模型回答的前后矛盾，还是说它压根就没按我改的那个数字去算？我怕理解错了这个判断标准，导致后面步骤走偏了。",
+    "act": "ask_term",
+    "topic": "模型推理优化",
+    "level": "不会",
+    "pause": 4.37198681835583
+   },
+   "virtual_seconds": 35.1,
+   "elapsed_before": 560,
+   "latency_ms": 2811,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是它没按你改的数字去算。比如把金额从10改成20，答案里还是按10在推理。",
+    "next_action": "control",
+    "question_id": "2e77e6448cac45a9af7b298d294053bd",
+    "next_question_id": "2e77e6448cac45a9af7b298d294053bd",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第5问和第6问都卡了一下",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1915,
+     "output_tokens": 58
+    }
+   }
+  },
+  {
+   "n": 11,
+   "stage_id": "knowledge",
+   "question": "提示词结构沾边，输入长度通常无关。不用懂推理过程，只需构造一组仅替换了关键数据的相同提问。若模型对新数据依然给出旧答案或逻辑断裂，说明它没读取到新数据，这是数据注入或缓存问题而非模型能力缺陷。你手头有一批错题，第一步会怎么构造这组对比提问？",
+   "question_id": "2e77e6448cac45a9af7b298d294053bd",
+   "interviewer_said": "我问的是它没按你改的数字去算。比如把金额从10改成20，答案里还是按10在推理。",
+   "candidate": {
+    "say": "噢，就是没按新数字算啊……那我明白了。第一步是不是先从那批错题里，挑一个那种逻辑特别简单、就改个数字的题？然后我把它复制一份，只把里面的金额改了，其他字不动，再去问一遍？是这样开始吗？还是说……我得先写个脚本批量弄？这块我真没搞过，您能再给个具体的起手式提示吗？",
+    "act": "ask_hint",
+    "topic": "模型推理优化",
+    "level": "不会",
+    "pause": 6.72787195072025
+   },
+   "virtual_seconds": 47.5,
+   "elapsed_before": 602,
+   "latency_ms": 3184,
+   "attempts": 1,
+   "response": {
+    "answer": "噢，就是没按新数字算啊……那我明白了。第一步是不是先从那批错题里，挑一个那种逻辑特别简单、就改个数字的题？然后我把它复制一份，只把里面的金额改了，其他字不动，再去问一遍？是这样开始吗？还是说……我得先写个脚本批量弄？这块我真没搞过，您能再给个具体的起手式提示吗？",
+    "followup_question": "先手工挑一道题改数字验证，确认现象后再考虑写脚本批量处理。我是技术负责人，接下来聊聊你做过的项目。你是怎么确定那个时间点就是高峰期的？",
+    "next_action": "advance",
+    "question_id": "2e77e6448cac45a9af7b298d294053bd",
+    "next_question_id": "9c875e64e5834b6983ae47732e80cc8f",
+    "move_to": "resume",
+    "assisted": {
+     "level": 3
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "usual",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第5问和第6问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3882,
+     "output_tokens": 87
+    }
+   }
+  },
+  {
+   "n": 12,
+   "stage_id": "resume",
+   "question": "先手工挑一道题改数字验证，确认现象后再考虑写脚本批量处理。我是技术负责人，接下来聊聊你做过的项目。你是怎么确定那个时间点就是高峰期的？",
+   "question_id": "opening:resume",
+   "interviewer_said": "先手工挑一道题改数字验证，确认现象后再考虑写脚本批量处理。我是技术负责人，接下来聊聊你做过的项目。你是怎么确定那个时间点就是高峰期的？",
+   "candidate": {
+    "say": "呃，这个其实挺直观的。就是那个，我们当时看 Redis 里的监控数据嘛。反正高峰期就是 QPS 突然飙升，然后上游接口开始频繁报错或者超时的时候。我记得有次下午三点左右，请求量一下子涨了好几倍，Redis 的 CPU 也上去了，那时候我们就知道是高峰了。主要是看那个限流触发的频率，要是老是被限流，那肯定就是高峰了呀。",
+    "act": "answer",
+    "topic": "接口稳定性",
+    "level": "会",
+    "pause": 3.324842447639611
+   },
+   "virtual_seconds": 56.5,
+   "elapsed_before": 656,
+   "latency_ms": 5099,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，这个其实挺直观的。就是那个，我们当时看 Redis 里的监控数据嘛。反正高峰期就是 QPS 突然飙升，然后上游接口开始频繁报错或者超时的时候。我记得有次下午三点左右，请求量一下子涨了好几倍，Redis 的 CPU 也上去了，那时候我们就知道是高峰了。主要是看那个限流触发的频率，要是老是被限流，那肯定就是高峰了呀。",
+    "followup_question": "看限流频率确实能反映压力，但这已经是结果了。如果只看限流触发频率，怎么区分是流量真涨了还是阈值设低了？",
+    "next_action": "clarify",
+    "question_id": "opening:resume",
+    "next_question_id": "ad36a960e031459899f571d0cb1bbe85",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第5问和第6问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 2,
+     "input_tokens": 5314,
+     "output_tokens": 126
+    }
+   }
+  },
+  {
+   "n": 13,
+   "stage_id": "resume",
+   "question": "看限流频率确实能反映压力，但这已经是结果了。如果只看限流触发频率，怎么区分是流量真涨了还是阈值设低了？",
+   "question_id": "ad36a960e031459899f571d0cb1bbe85",
+   "interviewer_said": "看限流频率确实能反映压力，但这已经是结果了。如果只看限流触发频率，怎么区分是流量真涨了还是阈值设低了？",
+   "candidate": {
+    "say": "呃……这个，就是那个，我确实没太细想过怎么区分这两者。因为当时主要是为了解决被上游打挂的问题，所以阈值是跟着报错率调的。那您是想让我从监控指标的角度来说，还是说一般这种场景下，有什么特定的排查思路或者公式吗？",
+    "act": "ask_how",
+    "topic": "限流算法",
+    "level": "半会",
+    "pause": 7.342110252850526
+   },
+   "virtual_seconds": 43.5,
+   "elapsed_before": 722,
+   "latency_ms": 3045,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……这个，就是那个，我确实没太细想过怎么区分这两者。因为当时主要是为了解决被上游打挂的问题，所以阈值是跟着报错率调的。那您是想让我从监控指标的角度来说，还是说一般这种场景下，有什么特定的排查思路或者公式吗？",
+    "followup_question": "我问的是监控指标。如果现在要补这个区分逻辑，你会先接入哪一类原始监控数据？",
+    "next_action": "clarify",
+    "question_id": "ad36a960e031459899f571d0cb1bbe85",
+    "next_question_id": "baaed356d3b84312ade8ca011c75f660",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第5问和第6问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3816,
+     "output_tokens": 81
+    }
+   }
+  },
+  {
+   "n": 14,
+   "stage_id": "resume",
+   "question": "我问的是监控指标。如果现在要补这个区分逻辑，你会先接入哪一类原始监控数据？",
+   "question_id": "baaed356d3b84312ade8ca011c75f660",
+   "interviewer_said": "我问的是监控指标。如果现在要补这个区分逻辑，你会先接入哪一类原始监控数据？",
+   "candidate": {
+    "say": "呃，这个……原始监控数据的话，我当时的项目里主要是看 Redis 的那些指标，比如 QPS 和 CPU。至于要区分是流量大还是阈值低，可能需要看更底层的……就是那个，服务器本身的负载？或者是网络层面的？这块我当时没深入做过，部署和监控都是队友负责的，所以我现在有点卡住了，不太确定该接哪类数据才最准确。要不您从简单具体的点问起，慢慢加难？",
+    "act": "stuck",
+    "topic": "容器部署",
+    "level": "不会",
+    "pause": 21.887117810366945
+   },
+   "virtual_seconds": 71.5,
+   "elapsed_before": 772,
+   "latency_ms": 3838,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，这个……原始监控数据的话，我当时的项目里主要是看 Redis 的那些指标，比如 QPS 和 CPU。至于要区分是流量大还是阈值低，可能需要看更底层的……就是那个，服务器本身的负载？或者是网络层面的？这块我当时没深入做过，部署和监控都是队友负责的，所以我现在有点卡住了，不太确定该接哪类数据才最准确。要不您从简单具体的点问起，慢慢加难？",
+    "followup_question": "好，那就不纠结监控细节。当时定方案时，除了按用户ID限流，有没有考虑过其他限制维度？",
+    "next_action": "clarify",
+    "question_id": "baaed356d3b84312ade8ca011c75f660",
+    "next_question_id": "bf66493faa33455a93d1ebc34f86f4ec",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "other",
+      "source": "general"
+     },
+     "pace": "easier",
+     "tempo": {
+      "gear": "slow",
+      "why": "你说想简单一点",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4861,
+     "output_tokens": 159
+    }
+   }
+  },
+  {
+   "n": 15,
+   "stage_id": "resume",
+   "question": "好，那就不纠结监控细节。当时定方案时，除了按用户ID限流，有没有考虑过其他限制维度？",
+   "question_id": "bf66493faa33455a93d1ebc34f86f4ec",
+   "interviewer_said": "好，那就不纠结监控细节。当时定方案时，除了按用户ID限流，有没有考虑过其他限制维度？",
+   "candidate": {
+    "say": "嗯，考虑过的。就是那个，除了按用户 ID，我们还想过按 IP 地址来限。因为有些爬虫或者恶意攻击，它可能换个账号但 IP 还是同一个嘛。反正我们在 Redis 的令牌桶脚本里，key 的设计上就预留了这种扩展性。虽然最后主要靠用户 ID 防刷，但按 IP 限流能挡住那种批量注册的机器请求，算是个补充手段吧。",
+    "act": "answer",
+    "topic": "限流算法",
+    "level": "会",
+    "pause": 3.135184189239986
+   },
+   "virtual_seconds": 50.0,
+   "elapsed_before": 852,
+   "latency_ms": 3148,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，考虑过的。就是那个，除了按用户 ID，我们还想过按 IP 地址来限。因为有些爬虫或者恶意攻击，它可能换个账号但 IP 还是同一个嘛。反正我们在 Redis 的令牌桶脚本里，key 的设计上就预留了这种扩展性。虽然最后主要靠用户 ID 防刷，但按 IP 限流能挡住那种批量注册的机器请求，算是个补充手段吧。",
+    "followup_question": "当时有没有拿一批真实日志，对比过按IP限流和按用户ID限流在拦截数量上的差别？",
+    "next_action": "clarify",
+    "question_id": "bf66493faa33455a93d1ebc34f86f4ec",
+    "next_question_id": "66d2d84dce3b41fd8331ef3017bd2423",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "你说想简单一点",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3777,
+     "output_tokens": 71
+    }
+   }
+  },
+  {
+   "n": 16,
+   "stage_id": "resume",
+   "question": "当时有没有拿一批真实日志，对比过按IP限流和按用户ID限流在拦截数量上的差别？",
+   "question_id": "66d2d84dce3b41fd8331ef3017bd2423",
+   "interviewer_said": "当时有没有拿一批真实日志，对比过按IP限流和按用户ID限流在拦截数量上的差别？",
+   "candidate": {
+    "say": "呃，这个……说实话没有专门去跑这种对比分析。因为当时那个项目主要是为了快速上线，解决上游接口被打挂的问题，所以我们就直接上了按用户 ID 的限流，效果也还行。至于按 IP 和按用户的具体拦截数量差别，确实没拿真实日志去详细比对过。就是那个，如果要分析这个的话，一般是从哪些维度去看呢？是看误杀率还是什么的？",
+    "act": "ask_hint",
+    "topic": "限流策略",
+    "level": "不会",
+    "pause": 5.100726911395088
+   },
+   "virtual_seconds": 51.2,
+   "elapsed_before": 909,
+   "latency_ms": 3377,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，这个……说实话没有专门去跑这种对比分析。因为当时那个项目主要是为了快速上线，解决上游接口被打挂的问题，所以我们就直接上了按用户 ID 的限流，效果也还行。至于按 IP 和按用户的具体拦截数量差别，确实没拿真实日志去详细比对过。就是那个，如果要分析这个的话，一般是从哪些维度去看呢？是看误杀率还是什么的？",
+    "followup_question": "通常看误杀率和拦截分布。误杀率指正常用户被挡的比例，拦截分布看IP或用户维度的集中度，以此判断策略是否精准。除了限流，你在用量统计这块独立交付的具体功能有哪些？",
+    "next_action": "clarify",
+    "question_id": "66d2d84dce3b41fd8331ef3017bd2423",
+    "next_question_id": "cf16862609c14931b0f7b1305ebd4d6d",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "usual",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "你说想简单一点",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4346,
+     "output_tokens": 109
+    }
+   }
+  },
+  {
+   "n": 17,
+   "stage_id": "resume",
+   "question": "通常看误杀率和拦截分布。误杀率指正常用户被挡的比例，拦截分布看IP或用户维度的集中度，以此判断策略是否精准。除了限流，你在用量统计这块独立交付的具体功能有哪些？",
+   "question_id": "cf16862609c14931b0f7b1305ebd4d6d",
+   "interviewer_said": "通常看误杀率和拦截分布。误杀率指正常用户被挡的比例，拦截分布看IP或用户维度的集中度，以此判断策略是否精准。除了限流，你在用量统计这块独立交付的具体功能有哪些？",
+   "candidate": {
+    "say": "嗯，用量统计这块主要是我独立做的。就是那个，每次请求过来，我会往 MySQL 里记一行日志，记录用户 ID、时间戳这些基本信息。然后呢，因为直接写库压力大，所以是夜里跑个脚本做汇总，算出每个用户当天的总调用次数。另外还有个细节，如果是流式返回的接口，用量是在拿到最后一包数据的时候才去记的，这样能保证统计的是完整的一次请求，不会断在半路。",
+    "act": "answer",
+    "topic": "用量计费",
+    "level": "会",
+    "pause": 6.710223546593333
+   },
+   "virtual_seconds": 65.0,
+   "elapsed_before": 970,
+   "latency_ms": 2898,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，用量统计这块主要是我独立做的。就是那个，每次请求过来，我会往 MySQL 里记一行日志，记录用户 ID、时间戳这些基本信息。然后呢，因为直接写库压力大，所以是夜里跑个脚本做汇总，算出每个用户当天的总调用次数。另外还有个细节，如果是流式返回的接口，用量是在拿到最后一包数据的时候才去记的，这样能保证统计的是完整的一次请求，不会断在半路。",
+    "followup_question": "好，你独立做了用量统计，夜里脚本汇总数据，我听明白了。接下来聊聊方案设计。期末查分瞬间全校学生同时访问，你会怎么设计网关？",
+    "next_action": "advance",
+    "question_id": "cf16862609c14931b0f7b1305ebd4d6d",
+    "next_question_id": "3757e7266743470aa0a04b5a7470a026",
+    "move_to": "design",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "你说想简单一点",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5286,
+     "output_tokens": 64
+    }
+   }
+  },
+  {
+   "n": 18,
+   "stage_id": "design",
+   "question": "好，你独立做了用量统计，夜里脚本汇总数据，我听明白了。接下来聊聊方案设计。期末查分瞬间全校学生同时访问，你会怎么设计网关？",
+   "question_id": "opening:design",
+   "interviewer_said": "好，你独立做了用量统计，夜里脚本汇总数据，我听明白了。接下来聊聊方案设计。期末查分瞬间全校学生同时访问，你会怎么设计网关？",
+   "candidate": {
+    "say": "呃，这个场景……就是那个，瞬间流量肯定特别大。我首先想到的还是得做限流，就像我之前做的那个令牌桶，把峰值削平一点，不然后端数据库肯定扛不住。然后可能还得加个缓存层？比如 Redis 先挡一下。但是具体怎么设计这个网关的架构，比如要不要分层啊，或者怎么处理这种突发流量的排队……这块我有点拿不准，您能给我点提示吗？比如从哪个切入点开始想比较好？",
+    "act": "ask_hint",
+    "topic": "高并发网关设计",
+    "level": "半会",
+    "pause": 6.459099199061275
+   },
+   "virtual_seconds": 61.4,
+   "elapsed_before": 1042,
+   "latency_ms": 2721,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，这个场景……就是那个，瞬间流量肯定特别大。我首先想到的还是得做限流，就像我之前做的那个令牌桶，把峰值削平一点，不然后端数据库肯定扛不住。然后可能还得加个缓存层？比如 Redis 先挡一下。但是具体怎么设计这个网关的架构，比如要不要分层啊，或者怎么处理这种突发流量的排队……这块我有点拿不准，您能给我点提示吗？比如从哪个切入点开始想比较好？",
+    "followup_question": "加缓存是对的，查分结果固定，Redis能挡住大部分重复查询。限流也必要，但先解决读的压力。现在网关收到一个查分请求。你会先去缓存里找什么？",
+    "next_action": "clarify",
+    "question_id": "opening:design",
+    "next_question_id": "fcba22dbcc8743b7ae4b2ee98a01c6fa",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "你说想简单一点",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2389,
+     "output_tokens": 61
+    }
+   }
+  },
+  {
+   "n": 19,
+   "stage_id": "design",
+   "question": "加缓存是对的，查分结果固定，Redis能挡住大部分重复查询。限流也必要，但先解决读的压力。现在网关收到一个查分请求。你会先去缓存里找什么？",
+   "question_id": "fcba22dbcc8743b7ae4b2ee98a01c6fa",
+   "interviewer_said": "加缓存是对的，查分结果固定，Redis能挡住大部分重复查询。限流也必要，但先解决读的压力。现在网关收到一个查分请求。你会先去缓存里找什么？",
+   "candidate": {
+    "say": "呃，就是那个……我想确认一下，您说的‘先去缓存里找什么’，是指具体的 Key 怎么设计吗？比如是直接用学生 ID 做 Key，还是说需要把学期、课程这些参数也拼进去？因为查分的话，可能每个学生对应多条记录嘛，我不太确定这个缓存的粒度大概是怎么定的。",
+    "act": "ask_term",
+    "topic": "缓存设计",
+    "level": "半会",
+    "pause": 6.2819714220321
+   },
+   "virtual_seconds": 51.1,
+   "elapsed_before": 1111,
+   "latency_ms": 2982,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "对，Key 里必须包含学期和课程 ID。查分结果不是只有学生 ID 就能确定的，得看具体是哪门课的成绩。拼好这个 Key 去 Redis 查，没查到数据时网关该做什么？",
+    "next_action": "clarify",
+    "question_id": "fcba22dbcc8743b7ae4b2ee98a01c6fa",
+    "next_question_id": "fcba22dbcc8743b7ae4b2ee98a01c6fa",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "hint",
+     "help": {
+      "level": 2,
+      "asked": false
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "你说想简单一点",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2309,
+     "output_tokens": 68
+    }
+   }
+  },
+  {
+   "n": 20,
+   "stage_id": "design",
+   "question": "对，Key 里必须包含学期和课程 ID。查分结果不是只有学生 ID 就能确定的，得看具体是哪门课的成绩。拼好这个 Key 去 Redis 查，没查到数据时网关该做什么？",
+   "question_id": "fcba22dbcc8743b7ae4b2ee98a01c6fa",
+   "interviewer_said": "对，Key 里必须包含学期和课程 ID。查分结果不是只有学生 ID 就能确定的，得看具体是哪门课的成绩。拼好这个 Key 去 Redis 查，没查到数据时网关该做什么？",
+   "candidate": {
+    "say": "呃，没查到的话……那肯定得去后端数据库里查一下真正的成绩数据嘛。然后查到了再写回 Redis？不过就是那个，这种瞬间高并发的场景，如果好多人都查同一个学生的同一门课，会不会把数据库也打挂啊？这块我有点虚，您能提示下这种情况下网关一般怎么处理吗？",
+    "act": "ask_hint",
+    "topic": "缓存设计",
+    "level": "半会",
+    "pause": 5.8901524963610905
+   },
+   "virtual_seconds": 53.2,
+   "elapsed_before": 1168,
+   "latency_ms": 3007,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，没查到的话……那肯定得去后端数据库里查一下真正的成绩数据嘛。然后查到了再写回 Redis？不过就是那个，这种瞬间高并发的场景，如果好多人都查同一个学生的同一门课，会不会把数据库也打挂啊？这块我有点虚，您能提示下这种情况下网关一般怎么处理吗？",
+    "followup_question": "回库是对的，但直接查确实会打挂数据库。正确做法是只让第一个请求去查库并加锁，后续相同Key的请求在网关层等待结果，拿到后一起写入Redis。这样数据库只承受一次查询压力。按这个思路，网关收到请求后先做什么判断？",
+    "next_action": "clarify",
+    "question_id": "fcba22dbcc8743b7ae4b2ee98a01c6fa",
+    "next_question_id": "ba3fe1f8bbee41dc8d7a346b5e7b13e1",
+    "assisted": {
+     "level": 2
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 3,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "你说想简单一点",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2375,
+     "output_tokens": 83
+    }
+   }
+  },
+  {
+   "n": 21,
+   "stage_id": "design",
+   "question": "回库是对的，但直接查确实会打挂数据库。正确做法是只让第一个请求去查库并加锁，后续相同Key的请求在网关层等待结果，拿到后一起写入Redis。这样数据库只承受一次查询压力。按这个思路，网关收到请求后先做什么判断？",
+   "question_id": "ba3fe1f8bbee41dc8d7a346b5e7b13e1",
+   "interviewer_said": "回库是对的，但直接查确实会打挂数据库。正确做法是只让第一个请求去查库并加锁，后续相同Key的请求在网关层等待结果，拿到后一起写入Redis。这样数据库只承受一次查询压力。按这个思路，网关收到请求后先做什么判断？",
+   "candidate": {
+    "say": "哦，就是那个……按您说的思路，那网关收到请求后，肯定得先去 Redis 里查一下那个 Key 在不在嘛。如果 Redis 里有数据，直接返回就行。但如果 Redis 里没有，这时候是不是得判断一下……就是有没有其他协程或者线程正在处理这个 Key 的回库操作？如果有的话，当前请求就得等着，不能自己再去查库了。不过具体怎么用代码实现这个‘等待’和‘判断’，我脑子里有点模糊，大概是用个锁或者信号量之类的？",
+    "act": "answer",
+    "topic": "缓存击穿与并发控制",
+    "level": "半会",
+    "pause": 7.579297602178067
+   },
+   "virtual_seconds": 79.1,
+   "elapsed_before": 1228,
+   "latency_ms": 3405,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，就是那个……按您说的思路，那网关收到请求后，肯定得先去 Redis 里查一下那个 Key 在不在嘛。如果 Redis 里有数据，直接返回就行。但如果 Redis 里没有，这时候是不是得判断一下……就是有没有其他协程或者线程正在处理这个 Key 的回库操作？如果有的话，当前请求就得等着，不能自己再去查库了。不过具体怎么用代码实现这个‘等待’和‘判断’，我脑子里有点模糊，大概是用个锁或者信号量之类的？",
+    "followup_question": "用分布式锁或本地互斥锁都行，关键是保证同一时刻只有一个请求能去查库。假设机器和预算都不能再加，回答质量、速度、能同时服务多少人只能先保一样，你保哪个？",
+    "next_action": "clarify",
+    "question_id": "ba3fe1f8bbee41dc8d7a346b5e7b13e1",
+    "next_question_id": "7cf0e5242bb7449cb64cf09c2e1305d9",
+    "assisted": {
+     "level": 3
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "usual",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "你说想简单一点",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5341,
+     "output_tokens": 104
+    }
+   }
+  },
+  {
+   "n": 22,
+   "stage_id": "design",
+   "question": "用分布式锁或本地互斥锁都行，关键是保证同一时刻只有一个请求能去查库。假设机器和预算都不能再加，回答质量、速度、能同时服务多少人只能先保一样，你保哪个？",
+   "question_id": "7cf0e5242bb7449cb64cf09c2e1305d9",
+   "interviewer_said": "用分布式锁或本地互斥锁都行，关键是保证同一时刻只有一个请求能去查库。假设机器和预算都不能再加，回答质量、速度、能同时服务多少人只能先保一样，你保哪个？",
+   "candidate": {
+    "say": "呃，就是那个……我想先确认一下，您说的这个‘速度’具体是指啥？是接口返回的响应时间要快，还是说系统整体的吞吐量要高？因为如果是查分这种场景，学生可能更在意能不能快点看到结果，但如果是保并发人数的话，可能就得牺牲点响应速度去排队。这俩好像有点冲突，您指的是哪种情况呀？",
+    "act": "ask_term",
+    "topic": "系统设计权衡",
+    "level": "半会",
+    "pause": 6.7434880487061
+   },
+   "virtual_seconds": 55.0,
+   "elapsed_before": 1317,
+   "latency_ms": 2479,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是响应时间。刚才那题，你接着说。",
+    "next_action": "control",
+    "question_id": "7cf0e5242bb7449cb64cf09c2e1305d9",
+    "next_question_id": "7cf0e5242bb7449cb64cf09c2e1305d9",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general",
+      "last": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "你说想简单一点",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1999,
+     "output_tokens": 54
+    }
+   }
+  },
+  {
+   "n": 23,
+   "stage_id": "design",
+   "question": "用分布式锁或本地互斥锁都行，关键是保证同一时刻只有一个请求能去查库。假设机器和预算都不能再加，回答质量、速度、能同时服务多少人只能先保一样，你保哪个？",
+   "question_id": "7cf0e5242bb7449cb64cf09c2e1305d9",
+   "interviewer_said": "我问的是响应时间。刚才那题，你接着说。",
+   "candidate": {
+    "say": "哦，响应时间啊。那……我觉得还是保能同时服务多少人吧，就是并发量。反正如果响应慢了，用户可能就多等会儿，页面转圈圈嘛，但要是直接挂了或者拒接请求，那就彻底看不了了。特别是在查分这种高峰期，大家都能挤进来看到结果比较重要。虽然这样每个请求可能要排队等那个锁释放，速度会变慢，但至少系统不会崩。就是那个……牺牲一点单体速度换整体可用性，应该是这么个逻辑？",
+    "act": "answer",
+    "topic": "系统设计权衡",
+    "level": "半会",
+    "pause": 5.831543272337489
+   },
+   "virtual_seconds": 53.4,
+   "elapsed_before": 1378,
+   "latency_ms": 2766,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，响应时间啊。那……我觉得还是保能同时服务多少人吧，就是并发量。反正如果响应慢了，用户可能就多等会儿，页面转圈圈嘛，但要是直接挂了或者拒接请求，那就彻底看不了了。特别是在查分这种高峰期，大家都能挤进来看到结果比较重要。虽然这样每个请求可能要排队等那个锁释放，速度会变慢，但至少系统不会崩。就是那个……牺牲一点单体速度换整体可用性，应该是这么个逻辑？",
+    "followup_question": "我问的是响应时间。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。在课程问答网关项目中，你和队友在技术方案上发生过最大的分歧是什么？",
+    "next_action": "advance",
+    "question_id": "7cf0e5242bb7449cb64cf09c2e1305d9",
+    "next_question_id": "4da05970bc48470ea668eb9eba77d40a",
+    "move_to": "match",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "你说想简单一点",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5309,
+     "output_tokens": 69
+    }
+   }
+  },
+  {
+   "n": 24,
+   "stage_id": "match",
+   "question": "我问的是响应时间。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。在课程问答网关项目中，你和队友在技术方案上发生过最大的分歧是什么？",
+   "question_id": "opening:match",
+   "interviewer_said": "我问的是响应时间。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。在课程问答网关项目中，你和队友在技术方案上发生过最大的分歧是什么？",
+   "candidate": {
+    "say": "啊……分歧嘛。其实我们那会儿配合得还行，没那种特别大的、吵得脸红脖子粗的争执。就是那个……在部署和监控这块吧。我当时主要精力都在写Go代码，像限流那些逻辑。队友负责部署，他非要用一套很复杂的监控方案，我觉得对于咱们这个课程项目来说，有点太重了，反正能跑就行。但他觉得必须得规范。最后也没争出个所以然，就按他的来了，毕竟我不太懂Docker那些，也不好硬拦着。",
+    "act": "answer",
+    "topic": "团队协作与冲突解决",
+    "level": "半会",
+    "pause": 7.866321934473242
+   },
+   "virtual_seconds": 66.4,
+   "elapsed_before": 1439,
+   "latency_ms": 1764,
+   "attempts": 1,
+   "response": {
+    "answer": "啊……分歧嘛。其实我们那会儿配合得还行，没那种特别大的、吵得脸红脖子粗的争执。就是那个……在部署和监控这块吧。我当时主要精力都在写Go代码，像限流那些逻辑。队友负责部署，他非要用一套很复杂的监控方案，我觉得对于咱们这个课程项目来说，有点太重了，反正能跑就行。但他觉得必须得规范。最后也没争出个所以然，就按他的来了，毕竟我不太懂Docker那些，也不好硬拦着。",
+    "followup_question": "你说觉得方案太重，当时是担心什么具体的后果才这么判断的？",
+    "next_action": "clarify",
+    "question_id": "opening:match",
+    "next_question_id": "9e1761f8ceaf4c22af222b62527608cb",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "你说想简单一点",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 6050,
+     "output_tokens": 68
+    }
+   }
+  },
+  {
+   "n": 25,
+   "stage_id": "match",
+   "question": "你说觉得方案太重，当时是担心什么具体的后果才这么判断的？",
+   "question_id": "9e1761f8ceaf4c22af222b62527608cb",
+   "interviewer_said": "你说觉得方案太重，当时是担心什么具体的后果才这么判断的？",
+   "candidate": {
+    "say": "嗯……就是那个，我当时主要担心的是学习成本吧。反正那是个课程项目，周期挺短的。我就怕引入太复杂的监控组件，比如什么Prometheus之类的，配置起来特别麻烦，万一出错了还得花大量时间去调试环境。到时候代码写完了，结果卡在部署上跑不起来，那就尴尬了。我就想着先把核心的限流和查询功能跑通，其他的……能省则省嘛。",
+    "act": "answer",
+    "topic": "团队协作与决策",
+    "level": "半会",
+    "pause": 30.288709008624302
+   },
+   "virtual_seconds": 74.6,
+   "elapsed_before": 1511,
+   "latency_ms": 1648,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是那个，我当时主要担心的是学习成本吧。反正那是个课程项目，周期挺短的。我就怕引入太复杂的监控组件，比如什么Prometheus之类的，配置起来特别麻烦，万一出错了还得花大量时间去调试环境。到时候代码写完了，结果卡在部署上跑不起来，那就尴尬了。我就想着先把核心的限流和查询功能跑通，其他的……能省则省嘛。",
+    "followup_question": "好，你因担心调试耗时而倾向简化监控配置，我清楚了。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+    "next_action": "advance",
+    "question_id": "9e1761f8ceaf4c22af222b62527608cb",
+    "next_question_id": "a021bb2331fc41cc8c5b7e273bb835dd",
+    "move_to": "questions",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "你说想简单一点",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5174,
+     "output_tokens": 67
+    }
+   }
+  },
+  {
+   "n": 26,
+   "stage_id": "questions",
+   "question": "好，你因担心调试耗时而倾向简化监控配置，我清楚了。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "question_id": "opening:questions",
+   "interviewer_said": "好，你因担心调试耗时而倾向简化监控配置，我清楚了。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "candidate": {
+    "say": "实习的话会参与哪部分？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 8.79617481848307
+   },
+   "virtual_seconds": 22.5,
+   "elapsed_before": 1592,
+   "latency_ms": 1775,
+   "attempts": 1,
+   "response": {
+    "answer": "实习的话会参与哪部分？",
+    "followup_question": "招聘信息里写的职责是「维护模型服务网关，做限流、计费和日志」，进来大概就围着这些。具体怎么安排没写。真去面试时，可以问带教导师：‘入职第一个月，我会独立负责网关的哪个具体模块，还是先协助维护现有代码？’",
+    "next_action": "answer",
+    "question_id": "opening:questions",
+    "next_question_id": "c12ac67cc2ca4e4fbae4e0a2692dd07f",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "slow",
+      "why": "你说想简单一点",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2433,
+     "output_tokens": 100
+    }
+   }
+  },
+  {
+   "n": 27,
+   "stage_id": "questions",
+   "question": "招聘信息里写的职责是「维护模型服务网关，做限流、计费和日志」，进来大概就围着这些。具体怎么安排没写。真去面试时，可以问带教导师：‘入职第一个月，我会独立负责网关的哪个具体模块，还是先协助维护现有代码？’",
+   "question_id": "c12ac67cc2ca4e4fbae4e0a2692dd07f",
+   "interviewer_said": "招聘信息里写的职责是「维护模型服务网关，做限流、计费和日志」，进来大概就围着这些。具体怎么安排没写。真去面试时，可以问带教导师：‘入职第一个月，我会独立负责网关的哪个具体模块，还是先协助维护现有代码？’",
+   "candidate": {
+    "say": "有人带吗？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 22.445556048828568
+   },
+   "virtual_seconds": 43.9,
+   "elapsed_before": 1616,
+   "latency_ms": 1693,
+   "attempts": 1,
+   "response": {
+    "answer": "有人带吗？",
+    "followup_question": "这点材料里没写，我还不能确定。见面时可以问有没有固定的导师，第一份代码由谁陪你过一遍。",
+    "next_action": "answer",
+    "question_id": "c12ac67cc2ca4e4fbae4e0a2692dd07f",
+    "next_question_id": "f3f9068a02d147fdb4fa4e449ee8a74f",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "slow",
+      "why": "你说想简单一点",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2517,
+     "output_tokens": 100
+    }
+   }
+  },
+  {
+   "n": 28,
+   "stage_id": "questions",
+   "question": "这点材料里没写，我还不能确定。见面时可以问有没有固定的导师，第一份代码由谁陪你过一遍。",
+   "question_id": "f3f9068a02d147fdb4fa4e449ee8a74f",
+   "interviewer_said": "这点材料里没写，我还不能确定。见面时可以问有没有固定的导师，第一份代码由谁陪你过一遍。",
+   "candidate": {
+    "say": "嗯，我没有别的问题了，谢谢老师。",
+    "act": "done",
+    "topic": "反问",
+    "level": "",
+    "pause": 19.009586070967885
+   },
+   "virtual_seconds": 31.6,
+   "elapsed_before": 1663,
+   "latency_ms": 1728,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，我没有别的问题了，谢谢老师。",
+    "followup_question": "今天就聊到这里，谢谢你的时间。",
+    "next_action": "finish",
+    "question_id": "f3f9068a02d147fdb4fa4e449ee8a74f",
+    "next_question_id": "669650a81c4d4b45b48bd7deaea2c0f1",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "no_questions",
+     "tempo": {
+      "gear": "slow",
+      "why": "你说想简单一点",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2568,
+     "output_tokens": 73
+    }
+   }
+  }
+ ]
+}

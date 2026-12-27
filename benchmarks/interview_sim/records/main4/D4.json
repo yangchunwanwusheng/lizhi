@@ -1,0 +1,1422 @@
+{
+ "person": "D4",
+ "name": "何苗",
+ "seed": 587,
+ "stages": [
+  {
+   "id": "intro",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "knowledge",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "resume",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "design",
+   "title": null,
+   "minutes": 7,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "match",
+   "title": null,
+   "minutes": 5,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "questions",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  }
+ ],
+ "finished_reason": "candidate_done",
+ "errors": [],
+ "overall": "中",
+ "closed": {
+  "elapsed_seconds": 1676,
+  "duration_minutes": 30
+ },
+ "assisted_turn_ids": [
+  "3d39455783744198942bd98bbb202747",
+  "e849334dc85244efaee748bb0a623671",
+  "0a618152eb344a9fa8f742892d93d876",
+  "999bd5bb4ed44984bb50ea682197ea89",
+  "14e7a59cef6f44b2aeb12db567bf5557",
+  "7f3db9feb8944e40afe352792b16264b",
+  "40787161832a42bd85e8c4859a002a42"
+ ],
+ "review": null,
+ "turns": [
+  {
+   "n": 1,
+   "stage_id": "intro",
+   "question": "你好，今天聊聊大模型评测工程师这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "question_id": "opening:intro",
+   "interviewer_said": "你好，今天聊聊大模型评测工程师这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "candidate": {
+    "say": "嗯，我是何苗，统计学本科大四。主要经历是在课题组做了一个模型对比看板，用Python和Streamlit搭的。当时为了在三个候选模型里挑一个，我设计了一套评测流程。题目分了事实、推理、格式三类，大概三百道。然后是用另一个模型当裁判来打分，最后通过数据清洗和分析，帮课题组确定了最终选用的模型。我对这种实验设计和指标分析比较感兴趣。",
+    "act": "answer",
+    "topic": "intro",
+    "level": "会",
+    "pause": 5.425732442536896
+   },
+   "virtual_seconds": 55.7,
+   "elapsed_before": 0,
+   "latency_ms": 2222,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，我是何苗，统计学本科大四。主要经历是在课题组做了一个模型对比看板，用Python和Streamlit搭的。当时为了在三个候选模型里挑一个，我设计了一套评测流程。题目分了事实、推理、格式三类，大概三百道。然后是用另一个模型当裁判来打分，最后通过数据清洗和分析，帮课题组确定了最终选用的模型。我对这种实验设计和指标分析比较感兴趣。",
+    "followup_question": "这三类题你是怎么界定边界，避免一道题同时算事实和推理的？",
+    "next_action": "clarify",
+    "question_id": "opening:intro",
+    "next_question_id": "8fa2e69bd07343d3bce0f2214df90c8b",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2420,
+     "output_tokens": 59
+    }
+   }
+  },
+  {
+   "n": 2,
+   "stage_id": "intro",
+   "question": "这三类题你是怎么界定边界，避免一道题同时算事实和推理的？",
+   "question_id": "8fa2e69bd07343d3bce0f2214df90c8b",
+   "interviewer_said": "这三类题你是怎么界定边界，避免一道题同时算事实和推理的？",
+   "candidate": {
+    "say": "嗯，这个……我当时主要是看答案的来源。事实类就是查数据库或者百科能直接找到的，推理类是需要多步逻辑推导的。但是有些题确实边界比较模糊，比如基于事实做简单推断。为了避免重叠，我……呃，这块我可能想得不够细，您能给个提示吗？一般是怎么处理这种交叉情况的？",
+    "act": "ask_hint",
+    "topic": "评测集设计",
+    "level": "半会",
+    "pause": 8.114654610194275
+   },
+   "virtual_seconds": 45.0,
+   "elapsed_before": 62,
+   "latency_ms": 2838,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，这个……我当时主要是看答案的来源。事实类就是查数据库或者百科能直接找到的，推理类是需要多步逻辑推导的。但是有些题确实边界比较模糊，比如基于事实做简单推断。为了避免重叠，我……呃，这块我可能想得不够细，您能给个提示吗？一般是怎么处理这种交叉情况的？",
+    "followup_question": "把那道模糊题拆成两步：第一步查库得事实，第二步做推断。看裁判模型打分时，这两步的得分是分开记录的。看到两步得分差异大，你会怎么归类这道题？",
+    "next_action": "clarify",
+    "question_id": "8fa2e69bd07343d3bce0f2214df90c8b",
+    "next_question_id": "2edd4212928946a9bdc55e9bf7796aad",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1767,
+     "output_tokens": 64
+    }
+   }
+  },
+  {
+   "n": 3,
+   "stage_id": "intro",
+   "question": "把那道模糊题拆成两步：第一步查库得事实，第二步做推断。看裁判模型打分时，这两步的得分是分开记录的。看到两步得分差异大，你会怎么归类这道题？",
+   "question_id": "2edd4212928946a9bdc55e9bf7796aad",
+   "interviewer_said": "把那道模糊题拆成两步：第一步查库得事实，第二步做推断。看裁判模型打分时，这两步的得分是分开记录的。看到两步得分差异大，你会怎么归类这道题？",
+   "candidate": {
+    "say": "嗯……这个让我想一下啊。",
+    "act": "think",
+    "topic": "",
+    "level": "",
+    "pause": 4
+   },
+   "virtual_seconds": 20.8,
+   "elapsed_before": 113,
+   "latency_ms": 37,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "你慢慢想。",
+    "next_action": "wait",
+    "question_id": "2edd4212928946a9bdc55e9bf7796aad",
+    "next_question_id": "2edd4212928946a9bdc55e9bf7796aad",
+    "control": true,
+    "engine": "control",
+    "decision": {
+     "intent": "wait",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     }
+    },
+    "usage": {
+     "mode": "control"
+    }
+   }
+  },
+  {
+   "n": 4,
+   "stage_id": "intro",
+   "question": "把那道模糊题拆成两步：第一步查库得事实，第二步做推断。看裁判模型打分时，这两步的得分是分开记录的。看到两步得分差异大，你会怎么归类这道题？",
+   "question_id": "2edd4212928946a9bdc55e9bf7796aad",
+   "interviewer_said": "你慢慢想。",
+   "candidate": {
+    "say": "嗯……如果是两步得分差异大，比如事实分高但推理分低，那说明模型能查到信息但逻辑不行。这时候归类的话，我觉得应该还是算推理题吧？因为它的难点在于推导。不过……如果反过来，事实分很低，那可能题目本身的事实前提就有问题，或者模型幻觉了。这种时候是不是得先把这道题从数据集里剔除，或者标记为无效数据？我不太确定哈，这样处理会不会影响样本量。",
+    "act": "answer",
+    "topic": "评测集设计",
+    "level": "半会",
+    "pause": 36.74901135510601
+   },
+   "virtual_seconds": 79.2,
+   "elapsed_before": 135,
+   "latency_ms": 3361,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……如果是两步得分差异大，比如事实分高但推理分低，那说明模型能查到信息但逻辑不行。这时候归类的话，我觉得应该还是算推理题吧？因为它的难点在于推导。不过……如果反过来，事实分很低，那可能题目本身的事实前提就有问题，或者模型幻觉了。这种时候是不是得先把这道题从数据集里剔除，或者标记为无效数据？我不太确定哈，这样处理会不会影响样本量。",
+    "followup_question": "剔除会破坏分布，应标记为无效但保留样本，分析时排除即可。接下来聊几个跟这个岗位有关的技术问题。如果两个模型在准确率上打平，你会加什么指标来打破僵局？",
+    "next_action": "advance",
+    "question_id": "2edd4212928946a9bdc55e9bf7796aad",
+    "next_question_id": "3d39455783744198942bd98bbb202747",
+    "move_to": "knowledge",
+    "assisted": {
+     "level": 1
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "usual",
+      "source": "general",
+      "last": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第2问和第3问都卡了一下",
+      "changed": true,
+      "turns": [
+       "2edd4212928946a9bdc55e9bf7796aad",
+       "3d39455783744198942bd98bbb202747"
+      ]
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3872,
+     "output_tokens": 122
+    }
+   }
+  },
+  {
+   "n": 5,
+   "stage_id": "knowledge",
+   "question": "剔除会破坏分布，应标记为无效但保留样本，分析时排除即可。接下来聊几个跟这个岗位有关的技术问题。如果两个模型在准确率上打平，你会加什么指标来打破僵局？",
+   "question_id": "opening:knowledge",
+   "interviewer_said": "剔除会破坏分布，应标记为无效但保留样本，分析时排除即可。接下来聊几个跟这个岗位有关的技术问题。如果两个模型在准确率上打平，你会加什么指标来打破僵局？",
+   "candidate": {
+    "say": "嗯……如果准确率一样的话，我可能会看裁判打分的平均分？就是那个一到五分的均值。因为准确率可能只是看对不对，但均分能反映回答的质量，比如推理是不是更完整。或者……也可以看看格式错误的比例？毕竟有些模型虽然答案对，但输出乱七八糟的。不过……除了这些，还有别的常用指标吗？那个，您稍等我一下哈，我想想再补充，麻烦您多等我一小会儿。",
+    "act": "answer",
+    "topic": "评测指标设计",
+    "level": "半会",
+    "pause": 37.0864863914458
+   },
+   "virtual_seconds": 92.4,
+   "elapsed_before": 222,
+   "latency_ms": 4670,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……如果准确率一样的话，我可能会看裁判打分的平均分？就是那个一到五分的均值。因为准确率可能只是看对不对，但均分能反映回答的质量，比如推理是不是更完整。或者……也可以看看格式错误的比例？毕竟有些模型虽然答案对，但输出乱七八糟的。不过……除了这些，还有别的常用指标吗？那个，您稍等我一下哈，我想想再补充，麻烦您多等我一小会儿。",
+    "followup_question": "如果两个模型均分也持平，但一个经常输出乱码，这算质量差吗？",
+    "next_action": "clarify",
+    "question_id": "opening:knowledge",
+    "next_question_id": "ec26f314487947349a07ae4f08d8de5d",
+    "engine": "openjiuwen",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第2问和第3问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "mode": "openjiuwen",
+     "model_calls": 1,
+     "input_tokens": 1831,
+     "output_tokens": 49
+    }
+   }
+  },
+  {
+   "n": 6,
+   "stage_id": "knowledge",
+   "question": "如果两个模型均分也持平，但一个经常输出乱码，这算质量差吗？",
+   "question_id": "ec26f314487947349a07ae4f08d8de5d",
+   "interviewer_said": "如果两个模型均分也持平，但一个经常输出乱码，这算质量差吗？",
+   "candidate": {
+    "say": "嗯……这个让我想一下啊。",
+    "act": "think",
+    "topic": "",
+    "level": "",
+    "pause": 4
+   },
+   "virtual_seconds": 12.8,
+   "elapsed_before": 323,
+   "latency_ms": 56,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "你慢慢想。",
+    "next_action": "wait",
+    "question_id": "ec26f314487947349a07ae4f08d8de5d",
+    "next_question_id": "ec26f314487947349a07ae4f08d8de5d",
+    "control": true,
+    "engine": "control",
+    "decision": {
+     "intent": "wait",
+     "tempo": {
+      "gear": "slow",
+      "why": "第2问和第3问都卡了一下",
+      "changed": false
+     }
+    },
+    "usage": {
+     "mode": "control"
+    }
+   }
+  },
+  {
+   "n": 7,
+   "stage_id": "knowledge",
+   "question": "如果两个模型均分也持平，但一个经常输出乱码，这算质量差吗？",
+   "question_id": "ec26f314487947349a07ae4f08d8de5d",
+   "interviewer_said": "你慢慢想。",
+   "candidate": {
+    "say": "嗯……那个，我想先确认一下哈。您说的这个“乱码”，是指那种完全无法解析的字符错误，还是说……就是格式不太规范，比如多了些奇怪的符号但还能读懂？因为这两种情况，我感觉处理方式可能不太一样。",
+    "act": "ask_term",
+    "topic": "数据清洗",
+    "level": "半会",
+    "pause": 32.46571046451058
+   },
+   "virtual_seconds": 56.7,
+   "elapsed_before": 337,
+   "latency_ms": 2528,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是完全无法解析的字符错误，导致程序直接报错或内容丢失的情况。刚才那题，你接着说。",
+    "next_action": "control",
+    "question_id": "ec26f314487947349a07ae4f08d8de5d",
+    "next_question_id": "ec26f314487947349a07ae4f08d8de5d",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第2问和第3问都卡了一下",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1794,
+     "output_tokens": 49
+    }
+   }
+  },
+  {
+   "n": 8,
+   "stage_id": "knowledge",
+   "question": "如果两个模型均分也持平，但一个经常输出乱码，这算质量差吗？",
+   "question_id": "ec26f314487947349a07ae4f08d8de5d",
+   "interviewer_said": "我问的是完全无法解析的字符错误，导致程序直接报错或内容丢失的情况。刚才那题，你接着说。",
+   "candidate": {
+    "say": "哦，如果是那种直接报错的乱码，那肯定算质量差呀。因为……虽然均分可能没拉低太多，但这部分数据其实是不可用的嘛。我在做那个看板的时候，如果遇到这种解析失败的，一般会先记下来。嗯……我觉得这应该属于数据清洗里要剔除或者单独标记的坏数据？毕竟它影响了模型的可用性，不能光看打分高低。",
+    "act": "answer",
+    "topic": "数据清洗",
+    "level": "半会",
+    "pause": 16.911366855490726
+   },
+   "virtual_seconds": 60.0,
+   "elapsed_before": 399,
+   "latency_ms": 4529,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，如果是那种直接报错的乱码，那肯定算质量差呀。因为……虽然均分可能没拉低太多，但这部分数据其实是不可用的嘛。我在做那个看板的时候，如果遇到这种解析失败的，一般会先记下来。嗯……我觉得这应该属于数据清洗里要剔除或者单独标记的坏数据？毕竟它影响了模型的可用性，不能光看打分高低。",
+    "followup_question": "对，解析失败确实要单独标记。你当时看板上是怎么区分‘乱码报错’和‘单纯答错’的？",
+    "next_action": "clarify",
+    "question_id": "ec26f314487947349a07ae4f08d8de5d",
+    "next_question_id": "5619fa750fad4488b1e65fc05552797a",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第2问和第3问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2984,
+     "output_tokens": 88
+    }
+   }
+  },
+  {
+   "n": 9,
+   "stage_id": "knowledge",
+   "question": "对，解析失败确实要单独标记。你当时看板上是怎么区分‘乱码报错’和‘单纯答错’的？",
+   "question_id": "5619fa750fad4488b1e65fc05552797a",
+   "interviewer_said": "对，解析失败确实要单独标记。你当时看板上是怎么区分‘乱码报错’和‘单纯答错’的？",
+   "candidate": {
+    "say": "嗯……那个，我想确认一下哈。您说的“单纯答错”，是指模型输出的内容是符合格式要求的、能被正常解析的文本，只是里面的事实或者逻辑不对？还是说也包括那种虽然没报错，但输出了一堆无关内容的情况呀？",
+    "act": "ask_term",
+    "topic": "数据清洗",
+    "level": "半会",
+    "pause": 38.68849320918723
+   },
+   "virtual_seconds": 70.4,
+   "elapsed_before": 469,
+   "latency_ms": 2272,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是内容符合格式、能正常解析，但事实或逻辑错误的情况。刚才那题，你接着说。",
+    "next_action": "control",
+    "question_id": "5619fa750fad4488b1e65fc05552797a",
+    "next_question_id": "5619fa750fad4488b1e65fc05552797a",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第2问和第3问都卡了一下",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1807,
+     "output_tokens": 50
+    }
+   }
+  },
+  {
+   "n": 10,
+   "stage_id": "knowledge",
+   "question": "对，解析失败确实要单独标记。你当时看板上是怎么区分‘乱码报错’和‘单纯答错’的？",
+   "question_id": "5619fa750fad4488b1e65fc05552797a",
+   "interviewer_said": "我问的是内容符合格式、能正常解析，但事实或逻辑错误的情况。刚才那题，你接着说。",
+   "candidate": {
+    "say": "哦，明白。那……解析报错的，我是靠代码里的 try-except 捕获异常来标记的。至于那种能解析但内容错的，嗯……当时主要是靠裁判模型打分，如果分特别低或者格式不对，我就……呃，这块具体怎么自动化区分‘错’和‘乱’，我有点拿不准。能不能给个提示，一般是怎么判断的呀？",
+    "act": "ask_hint",
+    "topic": "数据清洗",
+    "level": "半会",
+    "pause": 16.11826234331965
+   },
+   "virtual_seconds": 57.4,
+   "elapsed_before": 546,
+   "latency_ms": 4120,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，明白。那……解析报错的，我是靠代码里的 try-except 捕获异常来标记的。至于那种能解析但内容错的，嗯……当时主要是靠裁判模型打分，如果分特别低或者格式不对，我就……呃，这块具体怎么自动化区分‘错’和‘乱’，我有点拿不准。能不能给个提示，一般是怎么判断的呀？",
+    "followup_question": "我问的是内容符合格式、能正常解析，但事实或逻辑错误的情况。我是技术负责人，接下来聊聊你做过的项目。你当时有没有检查过裁判模型的偏见？怎么做的？",
+    "next_action": "advance",
+    "question_id": "5619fa750fad4488b1e65fc05552797a",
+    "next_question_id": "961f98ef05314e8aab420d68d5f20187",
+    "move_to": "resume",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "term",
+      "source": "general",
+      "last": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第2问和第3问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3351,
+     "output_tokens": 74
+    }
+   }
+  },
+  {
+   "n": 11,
+   "stage_id": "resume",
+   "question": "我问的是内容符合格式、能正常解析，但事实或逻辑错误的情况。我是技术负责人，接下来聊聊你做过的项目。你当时有没有检查过裁判模型的偏见？怎么做的？",
+   "question_id": "opening:resume",
+   "interviewer_said": "我问的是内容符合格式、能正常解析，但事实或逻辑错误的情况。我是技术负责人，接下来聊聊你做过的项目。你当时有没有检查过裁判模型的偏见？怎么做的？",
+   "candidate": {
+    "say": "嗯……检查偏见的话，我当时主要是换了一次题目里甲乙模型的顺序，然后发现裁判好像有点偏爱排在前面的那个。所以我理解就是，通过这种交换位置来看打分有没有系统性变化，就能发现偏见？我这样理解对吗？",
+    "act": "ask_check",
+    "topic": "裁判模型偏差",
+    "level": "半会",
+    "pause": 7.524649914388858
+   },
+   "virtual_seconds": 45.5,
+   "elapsed_before": 611,
+   "latency_ms": 4007,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……检查偏见的话，我当时主要是换了一次题目里甲乙模型的顺序，然后发现裁判好像有点偏爱排在前面的那个。所以我理解就是，通过这种交换位置来看打分有没有系统性变化，就能发现偏见？我这样理解对吗？",
+    "followup_question": "这样说得通，交换位置看系统性变化站得住。当时发现偏爱排在前面的模型后，你最后是怎么处理这批分数的？",
+    "next_action": "clarify",
+    "question_id": "opening:resume",
+    "next_question_id": "4ef8cab83933431fbebd606f7b39aa21",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第2问和第3问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3206,
+     "output_tokens": 74
+    }
+   }
+  },
+  {
+   "n": 12,
+   "stage_id": "resume",
+   "question": "这样说得通，交换位置看系统性变化站得住。当时发现偏爱排在前面的模型后，你最后是怎么处理这批分数的？",
+   "question_id": "4ef8cab83933431fbebd606f7b39aa21",
+   "interviewer_said": "这样说得通，交换位置看系统性变化站得住。当时发现偏爱排在前面的模型后，你最后是怎么处理这批分数的？",
+   "candidate": {
+    "say": "呃，当时发现这个问题后……我其实有点拿不准具体该怎么修正。因为没算过置信区间嘛，不太确定这个偏差是不是统计上显著的。我是应该直接把所有分数做个平均来抵消位置影响，还是说……嗯，这块具体的处理策略，能不能给点提示呀？",
+    "act": "ask_hint",
+    "topic": "裁判模型偏差",
+    "level": "半会",
+    "pause": 3.7100876549345485
+   },
+   "virtual_seconds": 40.3,
+   "elapsed_before": 666,
+   "latency_ms": 2691,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，当时发现这个问题后……我其实有点拿不准具体该怎么修正。因为没算过置信区间嘛，不太确定这个偏差是不是统计上显著的。我是应该直接把所有分数做个平均来抵消位置影响，还是说……嗯，这块具体的处理策略，能不能给点提示呀？",
+    "followup_question": "先看同一道题，裁判给甲乙的两次打分。位置互换后，这两组分数摆在一起，差值就是偏见的体现。拿到这些差值，你第一步会怎么算？",
+    "next_action": "clarify",
+    "question_id": "4ef8cab83933431fbebd606f7b39aa21",
+    "next_question_id": "737147a7bea94a549fbfc07ac2aac586",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第2问和第3问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2109,
+     "output_tokens": 60
+    }
+   }
+  },
+  {
+   "n": 13,
+   "stage_id": "resume",
+   "question": "先看同一道题，裁判给甲乙的两次打分。位置互换后，这两组分数摆在一起，差值就是偏见的体现。拿到这些差值，你第一步会怎么算？",
+   "question_id": "737147a7bea94a549fbfc07ac2aac586",
+   "interviewer_said": "先看同一道题，裁判给甲乙的两次打分。位置互换后，这两组分数摆在一起，差值就是偏见的体现。拿到这些差值，你第一步会怎么算？",
+   "candidate": {
+    "say": "嗯……拿到差值的话，第一步应该是算一下这些差值的平均值吧？看看整体上是偏向甲还是偏向乙。如果平均值离零比较远，可能就说明有偏差。然后……可能还得看看这些差值分布得散不分散，就是标准差之类的？我不太确定哈，是不是还得结合样本量来看这个均值有没有意义……",
+    "act": "answer",
+    "topic": "统计显著性",
+    "level": "半会",
+    "pause": 8.89699039727602
+   },
+   "virtual_seconds": 52.1,
+   "elapsed_before": 713,
+   "latency_ms": 3953,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……拿到差值的话，第一步应该是算一下这些差值的平均值吧？看看整体上是偏向甲还是偏向乙。如果平均值离零比较远，可能就说明有偏差。然后……可能还得看看这些差值分布得散不分散，就是标准差之类的？我不太确定哈，是不是还得结合样本量来看这个均值有没有意义……",
+    "followup_question": "你说的这一点通常站得住：计算均值是量化系统性偏差的标准首步，逻辑成立且直接回答了提问。回到当时做项目的过程，除了交换位置，有没有想过别的做法来验证裁判的公正性？",
+    "next_action": "clarify",
+    "question_id": "737147a7bea94a549fbfc07ac2aac586",
+    "next_question_id": "e849334dc85244efaee748bb0a623671",
+    "assisted": {
+     "level": 1
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第2问和第3问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3781,
+     "output_tokens": 78
+    }
+   }
+  },
+  {
+   "n": 14,
+   "stage_id": "resume",
+   "question": "你说的这一点通常站得住：计算均值是量化系统性偏差的标准首步，逻辑成立且直接回答了提问。回到当时做项目的过程，除了交换位置，有没有想过别的做法来验证裁判的公正性？",
+   "question_id": "e849334dc85244efaee748bb0a623671",
+   "interviewer_said": "你说的这一点通常站得住：计算均值是量化系统性偏差的标准首步，逻辑成立且直接回答了提问。回到当时做项目的过程，除了交换位置，有没有想过别的做法来验证裁判的公正性？",
+   "candidate": {
+    "say": "嗯……除了换顺序，当时其实还抽了五十条数据让人工去核对了一下。就是看裁判打的分和人工判断的一致性大概有多少，记得大概是八成左右吧。这应该也算一种验证？不过……除了这个和换顺序，好像没太想别的办法了，毕竟那时候主要精力都在出题和跑分上。",
+    "act": "answer",
+    "topic": "裁判模型偏差",
+    "level": "半会",
+    "pause": 4.8767611549599685
+   },
+   "virtual_seconds": 50.1,
+   "elapsed_before": 772,
+   "latency_ms": 2672,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……除了换顺序，当时其实还抽了五十条数据让人工去核对了一下。就是看裁判打的分和人工判断的一致性大概有多少，记得大概是八成左右吧。这应该也算一种验证？不过……除了这个和换顺序，好像没太想别的办法了，毕竟那时候主要精力都在出题和跑分上。",
+    "followup_question": "对，人工抽检能验证裁判打分的一致性。这五十条样本是怎么选出来的？",
+    "next_action": "clarify",
+    "question_id": "e849334dc85244efaee748bb0a623671",
+    "next_question_id": "2f9612676829411bb1753223edae0aa2",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第2问和第3问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4075,
+     "output_tokens": 114
+    }
+   }
+  },
+  {
+   "n": 15,
+   "stage_id": "resume",
+   "question": "对，人工抽检能验证裁判打分的一致性。这五十条样本是怎么选出来的？",
+   "question_id": "2f9612676829411bb1753223edae0aa2",
+   "interviewer_said": "对，人工抽检能验证裁判打分的一致性。这五十条样本是怎么选出来的？",
+   "candidate": {
+    "say": "呃，当时那三百道题不是分了事实、推理和格式三类嘛。我印象中……好像是尽量让这三类都覆盖到一些？不过具体是随机抽的还是按比例……这块我现在有点记不清当时的操作细节了。能不能给点提示，一般这种时候是按类别分层抽样比较好，还是直接随机就行呀？",
+    "act": "ask_hint",
+    "topic": "数据清洗",
+    "level": "半会",
+    "pause": 8.767922436206515
+   },
+   "virtual_seconds": 44.7,
+   "elapsed_before": 829,
+   "latency_ms": 2861,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，当时那三百道题不是分了事实、推理和格式三类嘛。我印象中……好像是尽量让这三类都覆盖到一些？不过具体是随机抽的还是按比例……这块我现在有点记不清当时的操作细节了。能不能给点提示，一般这种时候是按类别分层抽样比较好，还是直接随机就行呀？",
+    "followup_question": "覆盖三类是对的，能保证样本代表性。现在你手里有这五十条带标签的题和裁判打分。你会怎么对比这两组数据？",
+    "next_action": "clarify",
+    "question_id": "2f9612676829411bb1753223edae0aa2",
+    "next_question_id": "aca1bb532e2548cf931944bdb260d22d",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第2问和第3问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2206,
+     "output_tokens": 49
+    }
+   }
+  },
+  {
+   "n": 16,
+   "stage_id": "resume",
+   "question": "覆盖三类是对的，能保证样本代表性。现在你手里有这五十条带标签的题和裁判打分。你会怎么对比这两组数据？",
+   "question_id": "aca1bb532e2548cf931944bdb260d22d",
+   "interviewer_said": "覆盖三类是对的，能保证样本代表性。现在你手里有这五十条带标签的题和裁判打分。你会怎么对比这两组数据？",
+   "candidate": {
+    "say": "嗯，对比的话……我可能会先把裁判的打分和人工的标签对应起来。比如人工如果是二分类的“对错”，我就看裁判打高分的是不是也判对了。或者……算一下两者的一致性比例？不过具体是用卡方检验还是直接看准确率，这块我有点拿不准，能不能给点思路呀？",
+    "act": "ask_hint",
+    "topic": "数据清洗",
+    "level": "半会",
+    "pause": 4.6524547256369395
+   },
+   "virtual_seconds": 43.7,
+   "elapsed_before": 881,
+   "latency_ms": 2935,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，对比的话……我可能会先把裁判的打分和人工的标签对应起来。比如人工如果是二分类的“对错”，我就看裁判打高分的是不是也判对了。或者……算一下两者的一致性比例？不过具体是用卡方检验还是直接看准确率，这块我有点拿不准，能不能给点思路呀？",
+    "followup_question": "算一致性比例是对的，这就是准确率。卡方检验用来判断差异是否显著，这里只需看匹配程度。直接统计裁判高分与人工标签一致的样本数，除以总数即可得到验证结果。按这个思路，你手头这五十条数据先算什么？",
+    "next_action": "clarify",
+    "question_id": "aca1bb532e2548cf931944bdb260d22d",
+    "next_question_id": "0a618152eb344a9fa8f742892d93d876",
+    "assisted": {
+     "level": 1
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 3,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第2问和第3问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2228,
+     "output_tokens": 73
+    }
+   }
+  },
+  {
+   "n": 17,
+   "stage_id": "resume",
+   "question": "算一致性比例是对的，这就是准确率。卡方检验用来判断差异是否显著，这里只需看匹配程度。直接统计裁判高分与人工标签一致的样本数，除以总数即可得到验证结果。按这个思路，你手头这五十条数据先算什么？",
+   "question_id": "0a618152eb344a9fa8f742892d93d876",
+   "interviewer_said": "算一致性比例是对的，这就是准确率。卡方检验用来判断差异是否显著，这里只需看匹配程度。直接统计裁判高分与人工标签一致的样本数，除以总数即可得到验证结果。按这个思路，你手头这五十条数据先算什么？",
+   "candidate": {
+    "say": "嗯，就是……您说的这个‘裁判高分’具体是指多少分呀？因为之前那个模型打分是一到五分，我是把四分和五分都算作高分，还是说只算五分？这个界限我得先确认一下。",
+    "act": "ask_term",
+    "topic": "评测指标",
+    "level": "半会",
+    "pause": 3.802166414035142
+   },
+   "virtual_seconds": 41.8,
+   "elapsed_before": 931,
+   "latency_ms": 3284,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，就是……您说的这个‘裁判高分’具体是指多少分呀？因为之前那个模型打分是一到五分，我是把四分和五分都算作高分，还是说只算五分？这个界限我得先确认一下。",
+    "followup_question": "我问的是四分和五分都算高分。你先把这五十条里裁判打高分的样本挑出来，再跟人工标签比对。就刚才那一步，你接着说。",
+    "next_action": "clarify",
+    "question_id": "0a618152eb344a9fa8f742892d93d876",
+    "next_question_id": "999bd5bb4ed44984bb50ea682197ea89",
+    "assisted": {
+     "level": 3
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "which",
+      "source": "general",
+      "last": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第2问和第3问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1806,
+     "output_tokens": 71
+    }
+   }
+  },
+  {
+   "n": 18,
+   "stage_id": "resume",
+   "question": "我问的是四分和五分都算高分。你先把这五十条里裁判打高分的样本挑出来，再跟人工标签比对。就刚才那一步，你接着说。",
+   "question_id": "999bd5bb4ed44984bb50ea682197ea89",
+   "interviewer_said": "我问的是四分和五分都算高分。你先把这五十条里裁判打高分的样本挑出来，再跟人工标签比对。就刚才那一步，你接着说。",
+   "candidate": {
+    "say": "哦，那就是先把打4分和5分的筛出来，然后看这些里面人工判断也是对的有多少个……嗯，算出这个比例之后呢？我是直接拿这个比例当最终结果，还是说……得跟某种基准去比一下？这块我有点卡住了，能不能给点提示，接下来一般怎么分析呀？",
+    "act": "ask_hint",
+    "topic": "统计显著性",
+    "level": "半会",
+    "pause": 7.356500165742229
+   },
+   "virtual_seconds": 45.9,
+   "elapsed_before": 981,
+   "latency_ms": 2800,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，那就是先把打4分和5分的筛出来，然后看这些里面人工判断也是对的有多少个……嗯，算出这个比例之后呢？我是直接拿这个比例当最终结果，还是说……得跟某种基准去比一下？这块我有点卡住了，能不能给点提示，接下来一般怎么分析呀？",
+    "followup_question": "你算出的这个比例就是裁判在高分段的准确率。它直接反映了裁判对优质答案的识别能力，不需要再找其他基准对比，这个数值本身就能作为评估依据。接下来聊聊方案设计。如果要同时评测十家企业的私有数据，你会怎么设计流程？",
+    "next_action": "advance",
+    "question_id": "999bd5bb4ed44984bb50ea682197ea89",
+    "next_question_id": "b0940844cadc44189326288cf3f2810e",
+    "move_to": "design",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 0,
+      "asked": true,
+      "told": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第2问和第3问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1812,
+     "output_tokens": 56
+    }
+   }
+  },
+  {
+   "n": 19,
+   "stage_id": "design",
+   "question": "你算出的这个比例就是裁判在高分段的准确率。它直接反映了裁判对优质答案的识别能力，不需要再找其他基准对比，这个数值本身就能作为评估依据。接下来聊聊方案设计。如果要同时评测十家企业的私有数据，你会怎么设计流程？",
+   "question_id": "opening:design",
+   "interviewer_said": "你算出的这个比例就是裁判在高分段的准确率。它直接反映了裁判对优质答案的识别能力，不需要再找其他基准对比，这个数值本身就能作为评估依据。接下来聊聊方案设计。如果要同时评测十家企业的私有数据，你会怎么设计流程？",
+   "candidate": {
+    "say": "嗯，如果是十家企业的话……首先数据肯定是隔离的，不能混在一起。我可能会给每家企业单独建一个评测集？就是按照之前那个事实、推理、格式的分类，每家公司都出一套题。然后……用同一个裁判模型去跑，最后分别看它们的准确率。不过，这样会不会工作量太大？或者……是不是应该有个统一的基准题，让大家都能测一下？我不太确定哈，主要是担心每家出的题难度不一样，最后分数不好直接比。",
+    "act": "answer",
+    "topic": "评测集设计",
+    "level": "半会",
+    "pause": 26.418454942693465
+   },
+   "virtual_seconds": 92.0,
+   "elapsed_before": 1033,
+   "latency_ms": 4929,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，如果是十家企业的话……首先数据肯定是隔离的，不能混在一起。我可能会给每家企业单独建一个评测集？就是按照之前那个事实、推理、格式的分类，每家公司都出一套题。然后……用同一个裁判模型去跑，最后分别看它们的准确率。不过，这样会不会工作量太大？或者……是不是应该有个统一的基准题，让大家都能测一下？我不太确定哈，主要是担心每家出的题难度不一样，最后分数不好直接比。",
+    "followup_question": "如果十家企业共用一套裁判模型，你怎么防止A家的题目泄露给B家？",
+    "next_action": "clarify",
+    "question_id": "opening:design",
+    "next_question_id": "d59ef7704ac44137815d0d3d31c14c9e",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第2问和第3问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 2,
+     "input_tokens": 6555,
+     "output_tokens": 169
+    }
+   }
+  },
+  {
+   "n": 20,
+   "stage_id": "design",
+   "question": "如果十家企业共用一套裁判模型，你怎么防止A家的题目泄露给B家？",
+   "question_id": "d59ef7704ac44137815d0d3d31c14c9e",
+   "interviewer_said": "如果十家企业共用一套裁判模型，你怎么防止A家的题目泄露给B家？",
+   "candidate": {
+    "say": "嗯……防止泄露的话，我是不是理解成，要在技术层面上做隔离？比如给每家企业的数据加个ID标签，然后在代码里写死规则，让裁判模型只能读取对应ID的数据？就是靠这种逻辑判断来防止串题，我这样理解对吗？",
+    "act": "ask_check",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 6.605043432172547
+   },
+   "virtual_seconds": 37.1,
+   "elapsed_before": 1139,
+   "latency_ms": 3715,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……防止泄露的话，我是不是理解成，要在技术层面上做隔离？比如给每家企业的数据加个ID标签，然后在代码里写死规则，让裁判模型只能读取对应ID的数据？就是靠这种逻辑判断来防止串题，我这样理解对吗？",
+    "followup_question": "靠代码逻辑隔离站得住，但没解决数据混存时的读取权限控制。如果所有数据都存在同一个数据库表里，你怎么确保裁判模型在运行时绝对读不到其他ID的数据？",
+    "next_action": "clarify",
+    "question_id": "d59ef7704ac44137815d0d3d31c14c9e",
+    "next_question_id": "cc1460f7ce0d4d7d8c9c250ea75382d2",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第2问和第3问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4335,
+     "output_tokens": 85
+    }
+   }
+  },
+  {
+   "n": 21,
+   "stage_id": "design",
+   "question": "靠代码逻辑隔离站得住，但没解决数据混存时的读取权限控制。如果所有数据都存在同一个数据库表里，你怎么确保裁判模型在运行时绝对读不到其他ID的数据？",
+   "question_id": "cc1460f7ce0d4d7d8c9c250ea75382d2",
+   "interviewer_said": "靠代码逻辑隔离站得住，但没解决数据混存时的读取权限控制。如果所有数据都存在同一个数据库表里，你怎么确保裁判模型在运行时绝对读不到其他ID的数据？",
+   "candidate": {
+    "say": "嗯……这个涉及到数据库权限控制的话，我确实不太熟。之前做项目都是直接读csv或者简单的SQL查询，没怎么接触过这种多租户的数据隔离机制。如果是同一个表里，是不是得在查询的时候加什么特殊的过滤条件？或者是……有什么专门的中间件来处理？这块我有点空白，能不能给点提示，一般是怎么实现这种绝对隔离的呀？",
+    "act": "ask_hint",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 7.900528552967047
+   },
+   "virtual_seconds": 59.3,
+   "elapsed_before": 1183,
+   "latency_ms": 2915,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……这个涉及到数据库权限控制的话，我确实不太熟。之前做项目都是直接读csv或者简单的SQL查询，没怎么接触过这种多租户的数据隔离机制。如果是同一个表里，是不是得在查询的时候加什么特殊的过滤条件？或者是……有什么专门的中间件来处理？这块我有点空白，能不能给点提示，一般是怎么实现这种绝对隔离的呀？",
+    "followup_question": "加过滤条件是对的。每次查询时，必须把当前企业的ID作为强制筛选条件拼进去。这条企业ID该由谁来提供并传给数据库？",
+    "next_action": "clarify",
+    "question_id": "cc1460f7ce0d4d7d8c9c250ea75382d2",
+    "next_question_id": "018155228ecc42c99dcf837bca51997b",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 2,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第2问和第3问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2233,
+     "output_tokens": 52
+    }
+   }
+  },
+  {
+   "n": 22,
+   "stage_id": "design",
+   "question": "加过滤条件是对的。每次查询时，必须把当前企业的ID作为强制筛选条件拼进去。这条企业ID该由谁来提供并传给数据库？",
+   "question_id": "018155228ecc42c99dcf837bca51997b",
+   "interviewer_said": "加过滤条件是对的。每次查询时，必须把当前企业的ID作为强制筛选条件拼进去。这条企业ID该由谁来提供并传给数据库？",
+   "candidate": {
+    "say": "嗯……这个ID应该是调用方传过来的吧？就是评测任务启动的时候，由上层的应用逻辑确定当前是在测哪家企业，然后把ID传给查询函数。不过具体是由谁……比如是API网关还是业务代码来保证这个ID不被篡改，我就不太确定了哈。这块一般是怎么设计的呀？",
+    "act": "ask_hint",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 8.565045577630938
+   },
+   "virtual_seconds": 49.5,
+   "elapsed_before": 1250,
+   "latency_ms": 4003,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……这个ID应该是调用方传过来的吧？就是评测任务启动的时候，由上层的应用逻辑确定当前是在测哪家企业，然后把ID传给查询函数。不过具体是由谁……比如是API网关还是业务代码来保证这个ID不被篡改，我就不太确定了哈。这块一般是怎么设计的呀？",
+    "followup_question": "通常由业务代码在调用查询前，从当前会话或上下文中获取企业ID并传入。这样能确保ID与当前操作者绑定，避免被外部篡改，实现逻辑上的强制隔离。在你设计的评测流程里，这一步该放在哪？",
+    "next_action": "clarify",
+    "question_id": "018155228ecc42c99dcf837bca51997b",
+    "next_question_id": "14e7a59cef6f44b2aeb12db567bf5557",
+    "assisted": {
+     "level": 2
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 3,
+      "asked": false
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第2问和第3问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2144,
+     "output_tokens": 72
+    }
+   }
+  },
+  {
+   "n": 23,
+   "stage_id": "design",
+   "question": "通常由业务代码在调用查询前，从当前会话或上下文中获取企业ID并传入。这样能确保ID与当前操作者绑定，避免被外部篡改，实现逻辑上的强制隔离。在你设计的评测流程里，这一步该放在哪？",
+   "question_id": "14e7a59cef6f44b2aeb12db567bf5557",
+   "interviewer_said": "通常由业务代码在调用查询前，从当前会话或上下文中获取企业ID并传入。这样能确保ID与当前操作者绑定，避免被外部篡改，实现逻辑上的强制隔离。在你设计的评测流程里，这一步该放在哪？",
+   "candidate": {
+    "say": "嗯，明白了。就是业务代码那边拿到ID再传进去。不过……因为我对后端架构这块确实不太熟，不太确定您想听的是代码层面的具体实现位置，还是整个评测流程里的某个环节？这种题一般是从哪个角度来答比较好呀？",
+    "act": "ask_how",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 7.826933981237998
+   },
+   "virtual_seconds": 49.7,
+   "elapsed_before": 1307,
+   "latency_ms": 4119,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，明白了。就是业务代码那边拿到ID再传进去。不过……因为我对后端架构这块确实不太熟，不太确定您想听的是代码层面的具体实现位置，还是整个评测流程里的某个环节？这种题一般是从哪个角度来答比较好呀？",
+    "followup_question": "通常从调用链路看，业务层获取ID并透传，确保查询时强制带上该ID作为过滤条件。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。你之前帮课题组挑模型，现在想给企业做选型，最看重哪一点？",
+    "next_action": "advance",
+    "question_id": "14e7a59cef6f44b2aeb12db567bf5557",
+    "next_question_id": "7f3db9feb8944e40afe352792b16264b",
+    "move_to": "match",
+    "assisted": {
+     "level": 3
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "usual",
+      "source": "general",
+      "last": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第2问和第3问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5286,
+     "output_tokens": 82
+    }
+   }
+  },
+  {
+   "n": 24,
+   "stage_id": "match",
+   "question": "通常从调用链路看，业务层获取ID并透传，确保查询时强制带上该ID作为过滤条件。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。你之前帮课题组挑模型，现在想给企业做选型，最看重哪一点？",
+   "question_id": "opening:match",
+   "interviewer_said": "通常从调用链路看，业务层获取ID并透传，确保查询时强制带上该ID作为过滤条件。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。你之前帮课题组挑模型，现在想给企业做选型，最看重哪一点？",
+   "candidate": {
+    "say": "嗯……我觉得最看重的应该是稳定性吧。就是模型输出结果的一致性。之前做课题的时候，我发现有些模型虽然单次得分高，但稍微换个提示词或者调整一下甲乙顺序，分数波动就很大。对企业来说，可能更希望模型在不同场景下表现是可预期的，而不是偶尔惊艳但不稳定。所以我当时挑那个模型，也是因为它在三百道题里的方差相对比较小，表现比较稳。",
+    "act": "answer",
+    "topic": "评测指标",
+    "level": "会",
+    "pause": 8.118363827369393
+   },
+   "virtual_seconds": 66.4,
+   "elapsed_before": 1365,
+   "latency_ms": 2511,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……我觉得最看重的应该是稳定性吧。就是模型输出结果的一致性。之前做课题的时候，我发现有些模型虽然单次得分高，但稍微换个提示词或者调整一下甲乙顺序，分数波动就很大。对企业来说，可能更希望模型在不同场景下表现是可预期的，而不是偶尔惊艳但不稳定。所以我当时挑那个模型，也是因为它在三百道题里的方差相对比较小，表现比较稳。",
+    "followup_question": "你当时怎么判断这个方差小到了企业能接受的程度？",
+    "next_action": "clarify",
+    "question_id": "opening:match",
+    "next_question_id": "2cd9349d8ce942219adebac79b25dc6b",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第2问和第3问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5077,
+     "output_tokens": 41
+    }
+   }
+  },
+  {
+   "n": 25,
+   "stage_id": "match",
+   "question": "你当时怎么判断这个方差小到了企业能接受的程度？",
+   "question_id": "2cd9349d8ce942219adebac79b25dc6b",
+   "interviewer_said": "你当时怎么判断这个方差小到了企业能接受的程度？",
+   "candidate": {
+    "say": "呃……这个……其实当时主要是看那个平均分，然后对比了一下三个模型在事实、推理这些类别上的得分高低。至于说方差小到什么程度算“可接受”……我确实没去算过具体的置信区间或者做假设检验。就是直观感觉它波动没那么剧烈，比另外两个稳一些，就选了它。具体怎么量化这个“可接受”的阈值，我当时……没太深入考虑过哈。",
+    "act": "stuck",
+    "topic": "统计显著性",
+    "level": "不会",
+    "pause": 5.190099048016988
+   },
+   "virtual_seconds": 47.3,
+   "elapsed_before": 1438,
+   "latency_ms": 3337,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……这个……其实当时主要是看那个平均分，然后对比了一下三个模型在事实、推理这些类别上的得分高低。至于说方差小到什么程度算“可接受”……我确实没去算过具体的置信区间或者做假设检验。就是直观感觉它波动没那么剧烈，比另外两个稳一些，就选了它。具体怎么量化这个“可接受”的阈值，我当时……没太深入考虑过哈。",
+    "followup_question": "如果企业要求必须给出统计依据，你会优先补哪块能力？",
+    "next_action": "clarify",
+    "question_id": "2cd9349d8ce942219adebac79b25dc6b",
+    "next_question_id": "ac97ff38bd614755ae845f140806235d",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第2问和第3问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5321,
+     "output_tokens": 50
+    }
+   }
+  },
+  {
+   "n": 26,
+   "stage_id": "match",
+   "question": "如果企业要求必须给出统计依据，你会优先补哪块能力？",
+   "question_id": "ac97ff38bd614755ae845f140806235d",
+   "interviewer_said": "如果企业要求必须给出统计依据，你会优先补哪块能力？",
+   "candidate": {
+    "say": "嗯……应该是得补一下假设检验这块吧。就是不能光看平均分，得算算这个分差是不是显著的。不过具体是用t检验还是别的什么方法，结合我那个只有三百条数据的场景……我不太确定哈。您能稍微给个提示，这种情况下一般优先考虑哪种统计方法吗？",
+    "act": "ask_hint",
+    "topic": "统计显著性",
+    "level": "半会",
+    "pause": 3.913342683056841
+   },
+   "virtual_seconds": 36.9,
+   "elapsed_before": 1496,
+   "latency_ms": 3526,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……应该是得补一下假设检验这块吧。就是不能光看平均分，得算算这个分差是不是显著的。不过具体是用t检验还是别的什么方法，结合我那个只有三百条数据的场景……我不太确定哈。您能稍微给个提示，这种情况下一般优先考虑哪种统计方法吗？",
+    "followup_question": "先看两个模型在三百题上的平均分差。手里有这组分数，要判断差异是否显著，得先选个能处理这种数据的检验方法。面对这两组分数，你第一步会做什么？",
+    "next_action": "clarify",
+    "question_id": "ac97ff38bd614755ae845f140806235d",
+    "next_question_id": "a867b8430071474daa900539431cfae5",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第2问和第3问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2088,
+     "output_tokens": 62
+    }
+   }
+  },
+  {
+   "n": 27,
+   "stage_id": "match",
+   "question": "先看两个模型在三百题上的平均分差。手里有这组分数，要判断差异是否显著，得先选个能处理这种数据的检验方法。面对这两组分数，你第一步会做什么？",
+   "question_id": "a867b8430071474daa900539431cfae5",
+   "interviewer_said": "先看两个模型在三百题上的平均分差。手里有这组分数，要判断差异是否显著，得先选个能处理这种数据的检验方法。面对这两组分数，你第一步会做什么？",
+   "candidate": {
+    "say": "嗯……第一步应该是先看看这两组分数的分布情况吧。就是……用pandas画个直方图或者箱线图，看看它们是不是近似正态分布，还有方差齐不齐。因为如果数据分布差异太大，可能就不能直接用普通的t检验了……得先确认一下数据的基本特征，然后再决定选哪种具体的检验方法。",
+    "act": "answer",
+    "topic": "统计显著性",
+    "level": "半会",
+    "pause": 8.149336874071818
+   },
+   "virtual_seconds": 53.9,
+   "elapsed_before": 1546,
+   "latency_ms": 3314,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……第一步应该是先看看这两组分数的分布情况吧。就是……用pandas画个直方图或者箱线图，看看它们是不是近似正态分布，还有方差齐不齐。因为如果数据分布差异太大，可能就不能直接用普通的t检验了……得先确认一下数据的基本特征，然后再决定选哪种具体的检验方法。",
+    "followup_question": "好，这部分我听明白了。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+    "next_action": "advance",
+    "question_id": "a867b8430071474daa900539431cfae5",
+    "next_question_id": "40787161832a42bd85e8c4859a002a42",
+    "move_to": "questions",
+    "assisted": {
+     "level": 1
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第2问和第3问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5411,
+     "output_tokens": 76
+    }
+   }
+  },
+  {
+   "n": 28,
+   "stage_id": "questions",
+   "question": "好，这部分我听明白了。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "question_id": "opening:questions",
+   "interviewer_said": "好，这部分我听明白了。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "candidate": {
+    "say": "评测结果一般交给谁用？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 8.375443260277397
+   },
+   "virtual_seconds": 19.3,
+   "elapsed_before": 1611,
+   "latency_ms": 2513,
+   "attempts": 1,
+   "response": {
+    "answer": "评测结果一般交给谁用？",
+    "followup_question": "这点我不清楚。真去面试时，可以问负责交付的同事：最近一次评测报告发出后，客户那边具体是谁在对接使用？",
+    "next_action": "answer",
+    "question_id": "opening:questions",
+    "next_question_id": "1e4a4d8c49a040d998af9e394984c1b8",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第2问和第3问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2348,
+     "output_tokens": 93
+    }
+   }
+  },
+  {
+   "n": 29,
+   "stage_id": "questions",
+   "question": "这点我不清楚。真去面试时，可以问负责交付的同事：最近一次评测报告发出后，客户那边具体是谁在对接使用？",
+   "question_id": "1e4a4d8c49a040d998af9e394984c1b8",
+   "interviewer_said": "这点我不清楚。真去面试时，可以问负责交付的同事：最近一次评测报告发出后，客户那边具体是谁在对接使用？",
+   "candidate": {
+    "say": "团队多大？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 5.840511846310764
+   },
+   "virtual_seconds": 17.1,
+   "elapsed_before": 1635,
+   "latency_ms": 1713,
+   "attempts": 1,
+   "response": {
+    "answer": "团队多大？",
+    "followup_question": "这个我手上也没有信息，不好乱说。可以问哪些决定由这个岗位来做，哪些要跟别人商量。",
+    "next_action": "answer",
+    "question_id": "1e4a4d8c49a040d998af9e394984c1b8",
+    "next_question_id": "e2adb1bc3c0a4408bb37de5f8070b1c1",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第2问和第3问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2397,
+     "output_tokens": 98
+    }
+   }
+  },
+  {
+   "n": 30,
+   "stage_id": "questions",
+   "question": "这个我手上也没有信息，不好乱说。可以问哪些决定由这个岗位来做，哪些要跟别人商量。",
+   "question_id": "e2adb1bc3c0a4408bb37de5f8070b1c1",
+   "interviewer_said": "这个我手上也没有信息，不好乱说。可以问哪些决定由这个岗位来做，哪些要跟别人商量。",
+   "candidate": {
+    "say": "嗯，我没有别的问题了，谢谢老师。",
+    "act": "done",
+    "topic": "反问",
+    "level": "",
+    "pause": 6.183602998199681
+   },
+   "virtual_seconds": 18.2,
+   "elapsed_before": 1655,
+   "latency_ms": 1192,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，我没有别的问题了，谢谢老师。",
+    "followup_question": "今天就聊到这里，谢谢你的时间。",
+    "next_action": "finish",
+    "question_id": "e2adb1bc3c0a4408bb37de5f8070b1c1",
+    "next_question_id": "2bae32f2fa684f93957f0caa81703bc6",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "no_questions",
+     "tempo": {
+      "gear": "slow",
+      "why": "第2问和第3问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2446,
+     "output_tokens": 60
+    }
+   }
+  }
+ ]
+}

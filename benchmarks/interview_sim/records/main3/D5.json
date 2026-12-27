@@ -1,0 +1,1696 @@
+{
+ "person": "D5",
+ "name": "赵沐",
+ "seed": 117,
+ "stages": [
+  {
+   "id": "intro",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "knowledge",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "resume",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "design",
+   "title": null,
+   "minutes": 7,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "match",
+   "title": null,
+   "minutes": 5,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "questions",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  }
+ ],
+ "finished_reason": "candidate_done",
+ "errors": [],
+ "overall": "弱",
+ "closed": {
+  "elapsed_seconds": 1756,
+  "duration_minutes": 30
+ },
+ "assisted_turn_ids": [
+  "0420e2b7feec4fcbaaa83120ce8b862d",
+  "ce791516ad724a5780ab767ec428d432",
+  "55a38506f25243c6bfed14752e5794a6",
+  "fc2049e781184eb0a60afa9506a16d39",
+  "dd3ec6ba917c42ff9fe9b15fd1fa5293",
+  "4610b4515fda420e8575e2094f916850",
+  "832b066640c04803b09ed521536fac7d",
+  "11f8f038f6244234b8e08f8e19d516c3",
+  "43443511e51a4de1ab995b703a7263c7",
+  "5f5315314014452c8d16a52fddee3cac",
+  "a38988a6e5df4f31a47a97c4841436dc",
+  "93905d2f0a934452abc4b31cbeb8a7c9"
+ ],
+ "review": {
+  "turns": [
+   {
+    "turn_id": "6b434743f5e94627bfa51e55b631cebc",
+    "turn_ids": [
+     "6b434743f5e94627bfa51e55b631cebc"
+    ],
+    "grade": "clear",
+    "note": "你清晰列出了技术栈和项目流程，紧扣岗位需求。"
+   },
+   {
+    "turn_id": "7a0594bdba3843219cf635d462441fae",
+    "turn_ids": [
+     "7a0594bdba3843219cf635d462441fae"
+    ],
+    "grade": "partial",
+    "note": "你指出了超时处理，但未回应其他异常类型。"
+   },
+   {
+    "turn_id": "ce791516ad724a5780ab767ec428d432",
+    "turn_ids": [
+     "0420e2b7feec4fcbaaa83120ce8b862d",
+     "ce791516ad724a5780ab767ec428d432"
+    ],
+    "grade": "partial",
+    "note": "你回应了空内容的判断逻辑，但未说明如何处理报错情况。",
+    "assisted": {
+     "level": 2
+    }
+   },
+   {
+    "turn_id": "9d2326f661a047c887c96ac6e736eb46",
+    "turn_ids": [
+     "9d2326f661a047c887c96ac6e736eb46"
+    ],
+    "grade": "partial",
+    "note": "你给出了前端超时方案，但明确说后端没处理，缺了服务端应对策略。"
+   },
+   {
+    "turn_id": "dd3ec6ba917c42ff9fe9b15fd1fa5293",
+    "turn_ids": [
+     "21fae5037c884ac0ba79daf7723a30a8",
+     "55a38506f25243c6bfed14752e5794a6",
+     "fc2049e781184eb0a60afa9506a16d39",
+     "dd3ec6ba917c42ff9fe9b15fd1fa5293"
+    ],
+    "grade": "clear",
+    "note": "你最终给出了通过计算时间差并抛异常来切断任务的逻辑。",
+    "assisted": {
+     "level": 3
+    }
+   },
+   {
+    "turn_id": "b4bbbb07b88b48dd86a3fa943fad36f6",
+    "turn_ids": [
+     "ab7e33be5ae9420f892240c942df1718",
+     "b4bbbb07b88b48dd86a3fa943fad36f6"
+    ],
+    "grade": "clear",
+    "note": "你给出了具体的字段名和设计理由，回应了表结构的设计问题。"
+   },
+   {
+    "turn_id": "832b066640c04803b09ed521536fac7d",
+    "turn_ids": [
+     "b66b8aaee8bd4e85b7a91a920cc78259",
+     "4610b4515fda420e8575e2094f916850",
+     "832b066640c04803b09ed521536fac7d"
+    ],
+    "grade": "partial",
+    "note": "你指出了用id区分，但未回应原题问的页面展示项。",
+    "assisted": {
+     "level": 3
+    }
+   },
+   {
+    "turn_id": "43443511e51a4de1ab995b703a7263c7",
+    "turn_ids": [
+     "2dc245684cb34949b97bd958a2ff3475",
+     "11f8f038f6244234b8e08f8e19d516c3",
+     "43443511e51a4de1ab995b703a7263c7"
+    ],
+    "grade": "clear",
+    "note": "你给出了具体的轮询实现方案，回应了代码最先写哪一部分。",
+    "assisted": {
+     "level": 3
+    }
+   },
+   {
+    "turn_id": "a38988a6e5df4f31a47a97c4841436dc",
+    "turn_ids": [
+     "2a329aeee0cc467db554a1454749876c",
+     "5f5315314014452c8d16a52fddee3cac",
+     "a38988a6e5df4f31a47a97c4841436dc"
+    ],
+    "grade": "partial",
+    "note": "你说到了：“如果是我的话，可能觉得生成的文案准一点比较重要？”。",
+    "assisted": {
+     "level": 3
+    }
+   },
+   {
+    "turn_id": "93905d2f0a934452abc4b31cbeb8a7c9",
+    "turn_ids": [
+     "64fab4b731794f9095baf8973ad73cf3",
+     "93905d2f0a934452abc4b31cbeb8a7c9"
+    ],
+    "grade": "unsure",
+    "note": "你描述了现象但未给出处理失败记录的具体步骤。",
+    "assisted": {
+     "level": 1
+    }
+   },
+   {
+    "turn_id": "02184f4fd82043a69b22c18451ae6f27",
+    "turn_ids": [
+     "02184f4fd82043a69b22c18451ae6f27"
+    ],
+    "grade": "unsure",
+    "note": "你指出了重试的风险，但未给出控制重试次数的具体实现方案。"
+   },
+   {
+    "turn_id": "87576e4c76344b0abbb81dba640de240",
+    "turn_ids": [
+     "87576e4c76344b0abbb81dba640de240"
+    ],
+    "grade": "partial",
+    "note": "你指出了用户体验，但未回应题目要求的其他考量维度。"
+   }
+  ],
+  "conclusion": {
+   "level": "close",
+   "headline": "有机会过，但有几处会被追住",
+   "basis": "能评的12问里：4问讲清了，6问缺关键一步，2问没答出来。其中2问是提示后答出的，不算独立答对。同一道题答过几次的，合起来算一问。",
+   "counts": {
+    "clear": 4,
+    "partial": 6,
+    "missing": 0,
+    "unsure": 2,
+    "void": 0
+   }
+  }
+ },
+ "turns": [
+  {
+   "n": 1,
+   "stage_id": "intro",
+   "question": "你好，今天聊聊AI应用开发实习生这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "question_id": "opening:intro",
+   "interviewer_said": "你好，今天聊聊AI应用开发实习生这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "candidate": {
+    "say": "面试官好，我叫赵沐。是专科软件技术专业的大二学生。呃，我主要会Python和Vue的基础。之前在学校做过一个文案生成的小工具，是用Flask做后端，接了大模型的接口，然后用SQLite存历史记录，前端用Vue展示。班里同学试用过，反馈还行。我对这个流程比较熟悉，所以想来试试AI应用开发的实习。",
+    "act": "answer",
+    "topic": "自我介绍",
+    "level": "会",
+    "pause": 8.855214136432096
+   },
+   "virtual_seconds": 54.8,
+   "elapsed_before": 0,
+   "latency_ms": 1086,
+   "attempts": 1,
+   "response": {
+    "answer": "面试官好，我叫赵沐。是专科软件技术专业的大二学生。呃，我主要会Python和Vue的基础。之前在学校做过一个文案生成的小工具，是用Flask做后端，接了大模型的接口，然后用SQLite存历史记录，前端用Vue展示。班里同学试用过，反馈还行。我对这个流程比较熟悉，所以想来试试AI应用开发的实习。",
+    "followup_question": "你接模型接口时，主要处理哪些异常情况？",
+    "next_action": "clarify",
+    "question_id": "opening:intro",
+    "next_question_id": "6b434743f5e94627bfa51e55b631cebc",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2398,
+     "output_tokens": 53
+    }
+   }
+  },
+  {
+   "n": 2,
+   "stage_id": "intro",
+   "question": "你接模型接口时，主要处理哪些异常情况？",
+   "question_id": "6b434743f5e94627bfa51e55b631cebc",
+   "interviewer_said": "你接模型接口时，主要处理哪些异常情况？",
+   "candidate": {
+    "say": "嗯……这个让我想一下啊。",
+    "act": "think",
+    "topic": "",
+    "level": "",
+    "pause": 4
+   },
+   "virtual_seconds": 10.8,
+   "elapsed_before": 60,
+   "latency_ms": 21,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "你慢慢想。",
+    "next_action": "wait",
+    "question_id": "6b434743f5e94627bfa51e55b631cebc",
+    "next_question_id": "6b434743f5e94627bfa51e55b631cebc",
+    "control": true,
+    "engine": "control",
+    "decision": {
+     "intent": "wait",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     }
+    },
+    "usage": {
+     "mode": "control"
+    }
+   }
+  },
+  {
+   "n": 3,
+   "stage_id": "intro",
+   "question": "你接模型接口时，主要处理哪些异常情况？",
+   "question_id": "6b434743f5e94627bfa51e55b631cebc",
+   "interviewer_said": "你慢慢想。",
+   "candidate": {
+    "say": "呃，其实我主要……就是怕那个请求超时。因为有时候网不好，或者模型那边慢，我就直接在前端提示用户说‘请求超时，请重试’。其他的……比如返回的数据格式不对这种，我好像没怎么专门处理过。除了超时，一般还要关注哪些方面呀？",
+    "act": "ask_hint",
+    "topic": "错误处理",
+    "level": "半会",
+    "pause": 5.949685145592992
+   },
+   "virtual_seconds": 33.7,
+   "elapsed_before": 71,
+   "latency_ms": 3004,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，其实我主要……就是怕那个请求超时。因为有时候网不好，或者模型那边慢，我就直接在前端提示用户说‘请求超时，请重试’。其他的……比如返回的数据格式不对这种，我好像没怎么专门处理过。除了超时，一般还要关注哪些方面呀？",
+    "followup_question": "通常还需校验返回结构是否含有效内容，并捕获模型报错或鉴权失败，避免前端直接渲染错误堆栈。你接接口时，有没有处理过模型返回空内容或报错的情况？",
+    "next_action": "clarify",
+    "question_id": "6b434743f5e94627bfa51e55b631cebc",
+    "next_question_id": "7a0594bdba3843219cf635d462441fae",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "usual",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2483,
+     "output_tokens": 82
+    }
+   }
+  },
+  {
+   "n": 4,
+   "stage_id": "intro",
+   "question": "通常还需校验返回结构是否含有效内容，并捕获模型报错或鉴权失败，避免前端直接渲染错误堆栈。你接接口时，有没有处理过模型返回空内容或报错的情况？",
+   "question_id": "7a0594bdba3843219cf635d462441fae",
+   "interviewer_said": "通常还需校验返回结构是否含有效内容，并捕获模型报错或鉴权失败，避免前端直接渲染错误堆栈。你接接口时，有没有处理过模型返回空内容或报错的情况？",
+   "candidate": {
+    "say": "呃……这个我好像没怎么专门弄过。当时主要是照着教程写的，只要接口通了能返回文字就行。如果它返回是空的，或者报错了……我确实没太考虑过怎么捕获这些。您能稍微给点提示吗？比如一般是在代码里加什么判断呀？",
+    "act": "ask_hint",
+    "topic": "错误处理",
+    "level": "不会",
+    "pause": 4.736715017115648
+   },
+   "virtual_seconds": 43.5,
+   "elapsed_before": 111,
+   "latency_ms": 2863,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……这个我好像没怎么专门弄过。当时主要是照着教程写的，只要接口通了能返回文字就行。如果它返回是空的，或者报错了……我确实没太考虑过怎么捕获这些。您能稍微给点提示吗？比如一般是在代码里加什么判断呀？",
+    "followup_question": "模型返回空内容时，后端拿到的响应体里通常没有有效文本字段。这时需要检查返回的数据结构。拿到这个空的结果，代码里先做什么判断？",
+    "next_action": "clarify",
+    "question_id": "7a0594bdba3843219cf635d462441fae",
+    "next_question_id": "0420e2b7feec4fcbaaa83120ce8b862d",
+    "assisted": {
+     "level": 2
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1829,
+     "output_tokens": 55
+    }
+   }
+  },
+  {
+   "n": 5,
+   "stage_id": "intro",
+   "question": "模型返回空内容时，后端拿到的响应体里通常没有有效文本字段。这时需要检查返回的数据结构。拿到这个空的结果，代码里先做什么判断？",
+   "question_id": "0420e2b7feec4fcbaaa83120ce8b862d",
+   "interviewer_said": "模型返回空内容时，后端拿到的响应体里通常没有有效文本字段。这时需要检查返回的数据结构。拿到这个空的结果，代码里先做什么判断？",
+   "candidate": {
+    "say": "呃……拿到结果的话，我是不是应该先看那个返回的JSON里，有没有具体的文字内容？比如判断一下那个字段是不是空的，或者长度是不是0？如果没内容的话，就……就不存数据库？是这样判断吗？还是说要先看状态码什么的？我不太确定具体代码怎么写，能再给点提示吗？",
+    "act": "ask_hint",
+    "topic": "错误处理",
+    "level": "半会",
+    "pause": 3.2694919947434373
+   },
+   "virtual_seconds": 46.7,
+   "elapsed_before": 160,
+   "latency_ms": 2300,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……拿到结果的话，我是不是应该先看那个返回的JSON里，有没有具体的文字内容？比如判断一下那个字段是不是空的，或者长度是不是0？如果没内容的话，就……就不存数据库？是这样判断吗？还是说要先看状态码什么的？我不太确定具体代码怎么写，能再给点提示吗？",
+    "followup_question": "先看HTTP状态码是否为200，确认请求成功。再检查返回JSON里的文本字段，判断其是否为空或长度为零。接下来聊几个跟这个岗位有关的技术问题。如果接口返回慢，前端页面一直转圈，你会怎么处理？",
+    "next_action": "advance",
+    "question_id": "0420e2b7feec4fcbaaa83120ce8b862d",
+    "next_question_id": "ce791516ad724a5780ab767ec428d432",
+    "move_to": "knowledge",
+    "assisted": {
+     "level": 1
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 0,
+      "asked": true,
+      "told": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": true,
+      "turns": [
+       "0420e2b7feec4fcbaaa83120ce8b862d",
+       "ce791516ad724a5780ab767ec428d432"
+      ]
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1733,
+     "output_tokens": 63
+    }
+   }
+  },
+  {
+   "n": 6,
+   "stage_id": "knowledge",
+   "question": "先看HTTP状态码是否为200，确认请求成功。再检查返回JSON里的文本字段，判断其是否为空或长度为零。接下来聊几个跟这个岗位有关的技术问题。如果接口返回慢，前端页面一直转圈，你会怎么处理？",
+   "question_id": "opening:knowledge",
+   "interviewer_said": "先看HTTP状态码是否为200，确认请求成功。再检查返回JSON里的文本字段，判断其是否为空或长度为零。接下来聊几个跟这个岗位有关的技术问题。如果接口返回慢，前端页面一直转圈，你会怎么处理？",
+   "candidate": {
+    "say": "呃……这个我在项目里遇到过。就是有时候模型生成太慢了，前端那个加载的圈圈一直转，用户体验不太好。我当时的做法是……在前端设了一个超时时间，比如十秒？如果十秒还没返回，就弹个窗提示用户‘网络繁忙，请重试’。然后后端那边……我就没怎么处理了，主要是靠前端来拦截。这样处理可以吗？",
+    "act": "answer",
+    "topic": "错误处理",
+    "level": "半会",
+    "pause": 4.009232293960728
+   },
+   "virtual_seconds": 57.3,
+   "elapsed_before": 212,
+   "latency_ms": 3388,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……这个我在项目里遇到过。就是有时候模型生成太慢了，前端那个加载的圈圈一直转，用户体验不太好。我当时的做法是……在前端设了一个超时时间，比如十秒？如果十秒还没返回，就弹个窗提示用户‘网络繁忙，请重试’。然后后端那边……我就没怎么处理了，主要是靠前端来拦截。这样处理可以吗？",
+    "followup_question": "前端设超时能缓解等待焦虑，这步站得住。但后端不控制的话，请求其实还在跑。如果后端没做超时切断，这十秒里服务器资源会被一直占用吗？",
+    "next_action": "clarify",
+    "question_id": "opening:knowledge",
+    "next_question_id": "9d2326f661a047c887c96ac6e736eb46",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2761,
+     "output_tokens": 86
+    }
+   }
+  },
+  {
+   "n": 7,
+   "stage_id": "knowledge",
+   "question": "前端设超时能缓解等待焦虑，这步站得住。但后端不控制的话，请求其实还在跑。如果后端没做超时切断，这十秒里服务器资源会被一直占用吗？",
+   "question_id": "9d2326f661a047c887c96ac6e736eb46",
+   "interviewer_said": "前端设超时能缓解等待焦虑，这步站得住。但后端不控制的话，请求其实还在跑。如果后端没做超时切断，这十秒里服务器资源会被一直占用吗？",
+   "candidate": {
+    "say": "呃……这个‘后端超时切断’具体是指什么呀？是说我得在 Flask 代码里写个定时器，到了时间就强行把那个生成文字的函数给停掉吗？还是说……有别的意思？我不太懂这个‘切断’是怎么操作的。",
+    "act": "ask_term",
+    "topic": "并发与异步",
+    "level": "不会",
+    "pause": 4.996989472347262
+   },
+   "virtual_seconds": 40.8,
+   "elapsed_before": 277,
+   "latency_ms": 2516,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是后端主动断开连接。刚才那题，你接着说。",
+    "next_action": "control",
+    "question_id": "9d2326f661a047c887c96ac6e736eb46",
+    "next_question_id": "9d2326f661a047c887c96ac6e736eb46",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1767,
+     "output_tokens": 54
+    }
+   }
+  },
+  {
+   "n": 8,
+   "stage_id": "knowledge",
+   "question": "前端设超时能缓解等待焦虑，这步站得住。但后端不控制的话，请求其实还在跑。如果后端没做超时切断，这十秒里服务器资源会被一直占用吗？",
+   "question_id": "9d2326f661a047c887c96ac6e736eb46",
+   "interviewer_said": "我问的是后端主动断开连接。刚才那题，你接着说。",
+   "candidate": {
+    "say": "呃……这个我不太确定。资源应该会被占用吧？毕竟请求还在跑，CPU或者内存可能都没释放。但是具体怎么‘切断’，我完全没概念。就是……如果我想让后端也停下来，该怎么做呢？能不能给点提示？还有，以后我要是卡住了，您能不能主动给我一点思路呀，不然我真有点懵。",
+    "act": "ask_hint",
+    "topic": "并发与异步",
+    "level": "不会",
+    "pause": 18.23922507661438
+   },
+   "virtual_seconds": 54.1,
+   "elapsed_before": 324,
+   "latency_ms": 2674,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……这个我不太确定。资源应该会被占用吧？毕竟请求还在跑，CPU或者内存可能都没释放。但是具体怎么‘切断’，我完全没概念。就是……如果我想让后端也停下来，该怎么做呢？能不能给点提示？还有，以后我要是卡住了，您能不能主动给我一点思路呀，不然我真有点懵。",
+    "followup_question": "资源确实会被占用。切断的关键在于后端代码里有一个计时器，时间一到就强制结束任务。后端收到请求时，怎么记下这个开始的时间？",
+    "next_action": "clarify",
+    "question_id": "9d2326f661a047c887c96ac6e736eb46",
+    "next_question_id": "21fae5037c884ac0ba79daf7723a30a8",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2211,
+     "output_tokens": 53
+    }
+   }
+  },
+  {
+   "n": 9,
+   "stage_id": "knowledge",
+   "question": "资源确实会被占用。切断的关键在于后端代码里有一个计时器，时间一到就强制结束任务。后端收到请求时，怎么记下这个开始的时间？",
+   "question_id": "21fae5037c884ac0ba79daf7723a30a8",
+   "interviewer_said": "资源确实会被占用。切断的关键在于后端代码里有一个计时器，时间一到就强制结束任务。后端收到请求时，怎么记下这个开始的时间？",
+   "candidate": {
+    "say": "呃……记开始时间？是用 Python 里的 time 模块吗？比如 time.time() 获取当前时间戳，然后存到一个变量里？但是……这个时间和那个‘强制结束任务’怎么连起来呢？我好像没在 Flask 里写过这种定时器。就是……具体代码该怎么写才能让它到点就停？能再给点提示吗？",
+    "act": "ask_hint",
+    "topic": "并发与异步",
+    "level": "不会",
+    "pause": 8.109867447454505
+   },
+   "virtual_seconds": 55.1,
+   "elapsed_before": 384,
+   "latency_ms": 3000,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……记开始时间？是用 Python 里的 time 模块吗？比如 time.time() 获取当前时间戳，然后存到一个变量里？但是……这个时间和那个‘强制结束任务’怎么连起来呢？我好像没在 Flask 里写过这种定时器。就是……具体代码该怎么写才能让它到点就停？能再给点提示吗？",
+    "followup_question": "time.time() 是对的，记下开始时刻。不用写复杂定时器，每次循环或处理前，拿当前时间减去开始时间，算出已运行时长。若超过设定阈值，直接抛出异常或返回，代码就不再往下执行，资源随即释放。按这个思路，你代码里第一步先算什么？",
+    "next_action": "clarify",
+    "question_id": "21fae5037c884ac0ba79daf7723a30a8",
+    "next_question_id": "55a38506f25243c6bfed14752e5794a6",
+    "assisted": {
+     "level": 1
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 3,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2283,
+     "output_tokens": 85
+    }
+   }
+  },
+  {
+   "n": 10,
+   "stage_id": "knowledge",
+   "question": "time.time() 是对的，记下开始时刻。不用写复杂定时器，每次循环或处理前，拿当前时间减去开始时间，算出已运行时长。若超过设定阈值，直接抛出异常或返回，代码就不再往下执行，资源随即释放。按这个思路，你代码里第一步先算什么？",
+   "question_id": "55a38506f25243c6bfed14752e5794a6",
+   "interviewer_said": "time.time() 是对的，记下开始时刻。不用写复杂定时器，每次循环或处理前，拿当前时间减去开始时间，算出已运行时长。若超过设定阈值，直接抛出异常或返回，代码就不再往下执行，资源随即释放。按这个思路，你代码里第一步先算什么？",
+   "candidate": {
+    "say": "呃……第一步是算时间差吗？就是拿现在的 time.time() 减去刚才记的那个开始时间。但是……这种题一般怎么答呀？您是想听具体的代码写法，还是说逻辑上的步骤？我有点怕答偏了，能不能指点一下这题主要想听哪方面？",
+    "act": "ask_how",
+    "topic": "超时控制",
+    "level": "不会",
+    "pause": 4.631254633529307
+   },
+   "virtual_seconds": 53.9,
+   "elapsed_before": 445,
+   "latency_ms": 3057,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……第一步是算时间差吗？就是拿现在的 time.time() 减去刚才记的那个开始时间。但是……这种题一般怎么答呀？您是想听具体的代码写法，还是说逻辑上的步骤？我有点怕答偏了，能不能指点一下这题主要想听哪方面？",
+    "followup_question": "我问的是逻辑步骤。那一步你按这个意思往下讲就行。",
+    "next_action": "clarify",
+    "question_id": "55a38506f25243c6bfed14752e5794a6",
+    "next_question_id": "fc2049e781184eb0a60afa9506a16d39",
+    "assisted": {
+     "level": 3
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "which",
+      "source": "general",
+      "back": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3917,
+     "output_tokens": 64
+    }
+   }
+  },
+  {
+   "n": 11,
+   "stage_id": "knowledge",
+   "question": "我问的是逻辑步骤。那一步你按这个意思往下讲就行。",
+   "question_id": "fc2049e781184eb0a60afa9506a16d39",
+   "interviewer_said": "我问的是逻辑步骤。那一步你按这个意思往下讲就行。",
+   "candidate": {
+    "say": "哦，逻辑步骤啊。那就是……先算一下现在的时间和开始时间的差。呃，如果这个差值超过了设定的阈值，比如5秒，那就直接不让它继续往下跑了。在我的项目里，可能就是直接抛个异常，或者返回一个‘超时’的错误信息给前端。这样后面的代码就不执行了，资源也就释放了。是这样吗？",
+    "act": "answer",
+    "topic": "错误处理",
+    "level": "半会",
+    "pause": 4.894032282982947
+   },
+   "virtual_seconds": 41.9,
+   "elapsed_before": 505,
+   "latency_ms": 3299,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，逻辑步骤啊。那就是……先算一下现在的时间和开始时间的差。呃，如果这个差值超过了设定的阈值，比如5秒，那就直接不让它继续往下跑了。在我的项目里，可能就是直接抛个异常，或者返回一个‘超时’的错误信息给前端。这样后面的代码就不执行了，资源也就释放了。是这样吗？",
+    "followup_question": "这样说得通，算时间差并判断阈值这一步站得住。我是技术负责人，接下来聊聊你做过的项目。历史记录存进 SQLite 时，你是怎么设计表结构的？",
+    "next_action": "advance",
+    "question_id": "fc2049e781184eb0a60afa9506a16d39",
+    "next_question_id": "dd3ec6ba917c42ff9fe9b15fd1fa5293",
+    "move_to": "resume",
+    "assisted": {
+     "level": 3
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general",
+      "last": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3972,
+     "output_tokens": 81
+    }
+   }
+  },
+  {
+   "n": 12,
+   "stage_id": "resume",
+   "question": "这样说得通，算时间差并判断阈值这一步站得住。我是技术负责人，接下来聊聊你做过的项目。历史记录存进 SQLite 时，你是怎么设计表结构的？",
+   "question_id": "opening:resume",
+   "interviewer_said": "这样说得通，算时间差并判断阈值这一步站得住。我是技术负责人，接下来聊聊你做过的项目。历史记录存进 SQLite 时，你是怎么设计表结构的？",
+   "candidate": {
+    "say": "呃……表结构？就是……在 SQLite 里建的那个表吗？我是照着教程弄的，就存了生成的文字和时间。您说的‘设计’是指……要讲具体的字段名，还是说为什么要这么存呀？我有点不太确定您想听哪部分……",
+    "act": "ask_term",
+    "topic": "数据库存取",
+    "level": "半会",
+    "pause": 3.7203315349332726
+   },
+   "virtual_seconds": 41.5,
+   "elapsed_before": 560,
+   "latency_ms": 2875,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……表结构？就是……在 SQLite 里建的那个表吗？我是照着教程弄的，就存了生成的文字和时间。您说的‘设计’是指……要讲具体的字段名，还是说为什么要这么存呀？我有点不太确定您想听哪部分……",
+    "followup_question": "我问的是具体的字段名。刚才那题，你接着说。",
+    "next_action": "clarify",
+    "question_id": "opening:resume",
+    "next_question_id": "ab7e33be5ae9420f892240c942df1718",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "which",
+      "source": "general",
+      "back": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3695,
+     "output_tokens": 80
+    }
+   }
+  },
+  {
+   "n": 13,
+   "stage_id": "resume",
+   "question": "我问的是具体的字段名。刚才那题，你接着说。",
+   "question_id": "ab7e33be5ae9420f892240c942df1718",
+   "interviewer_said": "我问的是具体的字段名。刚才那题，你接着说。",
+   "candidate": {
+    "say": "哦，字段名啊。呃……我记得有一个 id，是自增的主键。然后……content，就是存那个模型返回的文字。还有一个 created_at，是存生成时间的。大概就这三个？因为当时只是照着教程做的，没想太复杂，就是能把历史记录列出来就行。",
+    "act": "answer",
+    "topic": "数据库存取",
+    "level": "半会",
+    "pause": 25.020435288380504
+   },
+   "virtual_seconds": 58.2,
+   "elapsed_before": 607,
+   "latency_ms": 3953,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，字段名啊。呃……我记得有一个 id，是自增的主键。然后……content，就是存那个模型返回的文字。还有一个 created_at，是存生成时间的。大概就这三个？因为当时只是照着教程做的，没想太复杂，就是能把历史记录列出来就行。",
+    "followup_question": "对，这三个字段够用了。既然目的是列出记录，当时列表页上除了文字和时间，还展示了哪一项信息？",
+    "next_action": "clarify",
+    "question_id": "ab7e33be5ae9420f892240c942df1718",
+    "next_question_id": "b4bbbb07b88b48dd86a3fa943fad36f6",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4503,
+     "output_tokens": 144
+    }
+   }
+  },
+  {
+   "n": 14,
+   "stage_id": "resume",
+   "question": "对，这三个字段够用了。既然目的是列出记录，当时列表页上除了文字和时间，还展示了哪一项信息？",
+   "question_id": "b4bbbb07b88b48dd86a3fa943fad36f6",
+   "interviewer_said": "对，这三个字段够用了。既然目的是列出记录，当时列表页上除了文字和时间，还展示了哪一项信息？",
+   "candidate": {
+    "say": "呃……除了文字和时间？那个……您说的‘哪一项信息’，是指页面上显示的额外标签吗？还是说……数据库里其实还有别的字段我没提到？我有点没太明白，当时页面上好像主要就是这两样……",
+    "act": "ask_term",
+    "topic": "项目细节",
+    "level": "不会",
+    "pause": 16.009642200074108
+   },
+   "virtual_seconds": 46.5,
+   "elapsed_before": 673,
+   "latency_ms": 2854,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是页面上显示的额外标签。你当时看到的列表里，除了文字和时间，还有别的展示项吗。刚才那题，你接着说。",
+    "next_action": "control",
+    "question_id": "b4bbbb07b88b48dd86a3fa943fad36f6",
+    "next_question_id": "b4bbbb07b88b48dd86a3fa943fad36f6",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1723,
+     "output_tokens": 49
+    }
+   }
+  },
+  {
+   "n": 15,
+   "stage_id": "resume",
+   "question": "对，这三个字段够用了。既然目的是列出记录，当时列表页上除了文字和时间，还展示了哪一项信息？",
+   "question_id": "b4bbbb07b88b48dd86a3fa943fad36f6",
+   "interviewer_said": "我问的是页面上显示的额外标签。你当时看到的列表里，除了文字和时间，还有别的展示项吗。刚才那题，你接着说。",
+   "candidate": {
+    "say": "呃……这个……我有点想不起来了。当时页面挺简单的，主要就是显示生成的文案和那个时间戳。除了这两个，好像……真的没别的了？是不是我漏看了什么？您能稍微给点提示吗，比如是在列表的哪个位置显示的？",
+    "act": "ask_hint",
+    "topic": "项目细节",
+    "level": "不会",
+    "pause": 35.74750997710616
+   },
+   "virtual_seconds": 69.9,
+   "elapsed_before": 725,
+   "latency_ms": 2662,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……这个……我有点想不起来了。当时页面挺简单的，主要就是显示生成的文案和那个时间戳。除了这两个，好像……真的没别的了？是不是我漏看了什么？您能稍微给点提示吗，比如是在列表的哪个位置显示的？",
+    "followup_question": "没漏看，列表页确实只展示文案和时间。既然只有这两项可见，用户想区分不同记录时，只能依靠其中一项。面对两条文案完全一样的记录，你靠什么来区分？",
+    "next_action": "clarify",
+    "question_id": "b4bbbb07b88b48dd86a3fa943fad36f6",
+    "next_question_id": "b66b8aaee8bd4e85b7a91a920cc78259",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2142,
+     "output_tokens": 63
+    }
+   }
+  },
+  {
+   "n": 16,
+   "stage_id": "resume",
+   "question": "没漏看，列表页确实只展示文案和时间。既然只有这两项可见，用户想区分不同记录时，只能依靠其中一项。面对两条文案完全一样的记录，你靠什么来区分？",
+   "question_id": "b66b8aaee8bd4e85b7a91a920cc78259",
+   "interviewer_said": "没漏看，列表页确实只展示文案和时间。既然只有这两项可见，用户想区分不同记录时，只能依靠其中一项。面对两条文案完全一样的记录，你靠什么来区分？",
+   "candidate": {
+    "say": "呃……区分？是指……用户在页面上看的时候，怎么知道这是两次不同的生成吗？还是说……在数据库里怎么判断它们不是同一条数据呀？我有点没太懂这个‘区分’具体是指哪方面的操作……",
+    "act": "ask_term",
+    "topic": "错误处理",
+    "level": "不会",
+    "pause": 7.411714282713202
+   },
+   "virtual_seconds": 42.7,
+   "elapsed_before": 801,
+   "latency_ms": 2169,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是用户在页面上看的时候。就刚才那一步，你接着说。",
+    "next_action": "control",
+    "question_id": "b66b8aaee8bd4e85b7a91a920cc78259",
+    "next_question_id": "b66b8aaee8bd4e85b7a91a920cc78259",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1728,
+     "output_tokens": 49
+    }
+   }
+  },
+  {
+   "n": 17,
+   "stage_id": "resume",
+   "question": "没漏看，列表页确实只展示文案和时间。既然只有这两项可见，用户想区分不同记录时，只能依靠其中一项。面对两条文案完全一样的记录，你靠什么来区分？",
+   "question_id": "b66b8aaee8bd4e85b7a91a920cc78259",
+   "interviewer_said": "我问的是用户在页面上看的时候。就刚才那一步，你接着说。",
+   "candidate": {
+    "say": "嗯……这个让我想一下啊。",
+    "act": "think",
+    "topic": "",
+    "level": "",
+    "pause": 4
+   },
+   "virtual_seconds": 12.4,
+   "elapsed_before": 848,
+   "latency_ms": 41,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "你慢慢想。",
+    "next_action": "wait",
+    "question_id": "b66b8aaee8bd4e85b7a91a920cc78259",
+    "next_question_id": "b66b8aaee8bd4e85b7a91a920cc78259",
+    "control": true,
+    "engine": "control",
+    "decision": {
+     "intent": "wait",
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     }
+    },
+    "usage": {
+     "mode": "control"
+    }
+   }
+  },
+  {
+   "n": 18,
+   "stage_id": "resume",
+   "question": "没漏看，列表页确实只展示文案和时间。既然只有这两项可见，用户想区分不同记录时，只能依靠其中一项。面对两条文案完全一样的记录，你靠什么来区分？",
+   "question_id": "b66b8aaee8bd4e85b7a91a920cc78259",
+   "interviewer_said": "你慢慢想。",
+   "candidate": {
+    "say": "呃……如果文案一模一样，那时间肯定是不一样的呀。因为每次生成的时间点不同嘛。所以……是靠时间来区分吗？但是……如果用户是在同一秒内点了两次，或者……我就是不太确定这种情况下该怎么处理比较好，您能稍微给点提示吗？",
+    "act": "ask_hint",
+    "topic": "错误处理",
+    "level": "不会",
+    "pause": 21.310816419242006
+   },
+   "virtual_seconds": 48.6,
+   "elapsed_before": 861,
+   "latency_ms": 2841,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……如果文案一模一样，那时间肯定是不一样的呀。因为每次生成的时间点不同嘛。所以……是靠时间来区分吗？但是……如果用户是在同一秒内点了两次，或者……我就是不太确定这种情况下该怎么处理比较好，您能稍微给点提示吗？",
+    "followup_question": "靠时间区分是对的。同一秒内点击，数据库自增主键id依然不同，这是最可靠的区分依据。列表页虽未展示id，但底层记录是唯一的。回到你的项目，你会怎么利用这个id？",
+    "next_action": "clarify",
+    "question_id": "b66b8aaee8bd4e85b7a91a920cc78259",
+    "next_question_id": "4610b4515fda420e8575e2094f916850",
+    "assisted": {
+     "level": 1
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 3,
+      "asked": true,
+      "last": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2134,
+     "output_tokens": 68
+    }
+   }
+  },
+  {
+   "n": 19,
+   "stage_id": "resume",
+   "question": "靠时间区分是对的。同一秒内点击，数据库自增主键id依然不同，这是最可靠的区分依据。列表页虽未展示id，但底层记录是唯一的。回到你的项目，你会怎么利用这个id？",
+   "question_id": "4610b4515fda420e8575e2094f916850",
+   "interviewer_said": "靠时间区分是对的。同一秒内点击，数据库自增主键id依然不同，这是最可靠的区分依据。列表页虽未展示id，但底层记录是唯一的。回到你的项目，你会怎么利用这个id？",
+   "candidate": {
+    "say": "呃……利用id的话，是不是就是在数据库建表的时候，把id设成那个……自增的主键？然后每次存数据的时候，不用管它，数据库自己就会给每条记录分配一个不一样的数字。这样哪怕文案和时间都一样，id也是唯一的。我这样理解对吗？",
+    "act": "ask_check",
+    "topic": "数据库主键",
+    "level": "半会",
+    "pause": 8.737383242908933
+   },
+   "virtual_seconds": 51.5,
+   "elapsed_before": 916,
+   "latency_ms": 3387,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……利用id的话，是不是就是在数据库建表的时候，把id设成那个……自增的主键？然后每次存数据的时候，不用管它，数据库自己就会给每条记录分配一个不一样的数字。这样哪怕文案和时间都一样，id也是唯一的。我这样理解对吗？",
+    "followup_question": "这样说得通，自增主键能确保每条记录唯一。接下来聊聊方案设计。如果要支持多人同时生成文案，你会怎么设计？",
+    "next_action": "advance",
+    "question_id": "4610b4515fda420e8575e2094f916850",
+    "next_question_id": "832b066640c04803b09ed521536fac7d",
+    "move_to": "design",
+    "assisted": {
+     "level": 3
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4544,
+     "output_tokens": 76
+    }
+   }
+  },
+  {
+   "n": 20,
+   "stage_id": "design",
+   "question": "这样说得通，自增主键能确保每条记录唯一。接下来聊聊方案设计。如果要支持多人同时生成文案，你会怎么设计？",
+   "question_id": "opening:design",
+   "interviewer_said": "这样说得通，自增主键能确保每条记录唯一。接下来聊聊方案设计。如果要支持多人同时生成文案，你会怎么设计？",
+   "candidate": {
+    "say": "呃……多人同时生成的话，就是好几个人一起点按钮对吧？这个我不太……之前我做的时候都是自己在本地试的，没想过很多人一起用的情况。是……需要用什么特殊的服务器配置吗？还是说代码里要加什么锁之类的？这块我完全没接触过，能不能给点提示，大概要从哪方面考虑呀？",
+    "act": "ask_hint",
+    "topic": "并发与异步",
+    "level": "不会",
+    "pause": 35.12025323462886
+   },
+   "virtual_seconds": 76.6,
+   "elapsed_before": 974,
+   "latency_ms": 2735,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……多人同时生成的话，就是好几个人一起点按钮对吧？这个我不太……之前我做的时候都是自己在本地试的，没想过很多人一起用的情况。是……需要用什么特殊的服务器配置吗？还是说代码里要加什么锁之类的？这块我完全没接触过，能不能给点提示，大概要从哪方面考虑呀？",
+    "followup_question": "不用改服务器配置。代码里加锁思路对，但先看数据库。多人同时点，数据库里会瞬间多出几条待处理的生成请求记录。看到这几条新记录，你打算怎么处理它们？",
+    "next_action": "clarify",
+    "question_id": "opening:design",
+    "next_question_id": "2dc245684cb34949b97bd958a2ff3475",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2143,
+     "output_tokens": 63
+    }
+   }
+  },
+  {
+   "n": 21,
+   "stage_id": "design",
+   "question": "不用改服务器配置。代码里加锁思路对，但先看数据库。多人同时点，数据库里会瞬间多出几条待处理的生成请求记录。看到这几条新记录，你打算怎么处理它们？",
+   "question_id": "2dc245684cb34949b97bd958a2ff3475",
+   "interviewer_said": "不用改服务器配置。代码里加锁思路对，但先看数据库。多人同时点，数据库里会瞬间多出几条待处理的生成请求记录。看到这几条新记录，你打算怎么处理它们？",
+   "candidate": {
+    "say": "呃……看到新记录的话，我可能……就是写个循环去查？把状态是“待处理”的找出来，然后挨个调接口？但是……如果人很多，这样会不会卡住啊？或者……是不是要搞什么队列之类的？这块我真没做过，不太清楚具体该怎么弄，您能再给点思路吗？",
+    "act": "ask_hint",
+    "topic": "并发与异步",
+    "level": "不会",
+    "pause": 5.680538188592976
+   },
+   "virtual_seconds": 47.8,
+   "elapsed_before": 1058,
+   "latency_ms": 3269,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……看到新记录的话，我可能……就是写个循环去查？把状态是“待处理”的找出来，然后挨个调接口？但是……如果人很多，这样会不会卡住啊？或者……是不是要搞什么队列之类的？这块我真没做过，不太清楚具体该怎么弄，您能再给点思路吗？",
+    "followup_question": "循环查确实会卡，队列思路是对的。做法是建一个后台任务，不断从数据库取出状态为待处理的记录，逐个调用模型接口生成文案，生成成功后把记录状态改为已完成。这样数据库只负责存，后台负责慢慢做，不会卡住。按这个做法，你的代码里最先要写哪一部分？",
+    "next_action": "clarify",
+    "question_id": "2dc245684cb34949b97bd958a2ff3475",
+    "next_question_id": "11f8f038f6244234b8e08f8e19d516c3",
+    "assisted": {
+     "level": 1
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 3,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2202,
+     "output_tokens": 92
+    }
+   }
+  },
+  {
+   "n": 22,
+   "stage_id": "design",
+   "question": "循环查确实会卡，队列思路是对的。做法是建一个后台任务，不断从数据库取出状态为待处理的记录，逐个调用模型接口生成文案，生成成功后把记录状态改为已完成。这样数据库只负责存，后台负责慢慢做，不会卡住。按这个做法，你的代码里最先要写哪一部分？",
+   "question_id": "11f8f038f6244234b8e08f8e19d516c3",
+   "interviewer_said": "循环查确实会卡，队列思路是对的。做法是建一个后台任务，不断从数据库取出状态为待处理的记录，逐个调用模型接口生成文案，生成成功后把记录状态改为已完成。这样数据库只负责存，后台负责慢慢做，不会卡住。按这个做法，你的代码里最先要写哪一部分？",
+   "candidate": {
+    "say": "呃，那最先写的……应该是那个后台任务吧？就是写个Python脚本，里面弄个死循环，一直去查数据库里状态是“待处理”的数据。查到之后，就调用模型接口，然后把结果存回去，再把状态改成完成。我这样理解对吗？",
+    "act": "ask_check",
+    "topic": "系统设计",
+    "level": "半会",
+    "pause": 7.162135506819801
+   },
+   "virtual_seconds": 55.6,
+   "elapsed_before": 1113,
+   "latency_ms": 3178,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，那最先写的……应该是那个后台任务吧？就是写个Python脚本，里面弄个死循环，一直去查数据库里状态是“待处理”的数据。查到之后，就调用模型接口，然后把结果存回去，再把状态改成完成。我这样理解对吗？",
+    "followup_question": "这样说得通，后台任务轮询待处理记录并更新状态这一步站得住。假设机器和预算都不能再加。回答质量、速度、能同时服务多少人，只能先保一样，你保哪个？",
+    "next_action": "clarify",
+    "question_id": "11f8f038f6244234b8e08f8e19d516c3",
+    "next_question_id": "43443511e51a4de1ab995b703a7263c7",
+    "assisted": {
+     "level": 3
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4745,
+     "output_tokens": 86
+    }
+   }
+  },
+  {
+   "n": 23,
+   "stage_id": "design",
+   "question": "这样说得通，后台任务轮询待处理记录并更新状态这一步站得住。假设机器和预算都不能再加。回答质量、速度、能同时服务多少人，只能先保一样，你保哪个？",
+   "question_id": "43443511e51a4de1ab995b703a7263c7",
+   "interviewer_said": "这样说得通，后台任务轮询待处理记录并更新状态这一步站得住。假设机器和预算都不能再加。回答质量、速度、能同时服务多少人，只能先保一样，你保哪个？",
+   "candidate": {
+    "say": "呃……这个……质量、速度还有人数，只能保一个吗？我有点懵。因为平时我自己试的时候，好像没太在意这些限制。如果是我的话，可能觉得生成的文案准一点比较重要？但是……如果保质量的话，是不是速度就会变慢？然后同时能服务的人也会变少？我不太确定在这种资源有限的情况下，通常是怎么权衡的。能不能给点提示，一般这种场景下，大家会优先保哪个呀？",
+    "act": "ask_hint",
+    "topic": "系统设计",
+    "level": "不会",
+    "pause": 18.404218359858856
+   },
+   "virtual_seconds": 73.6,
+   "elapsed_before": 1175,
+   "latency_ms": 2568,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……这个……质量、速度还有人数，只能保一个吗？我有点懵。因为平时我自己试的时候，好像没太在意这些限制。如果是我的话，可能觉得生成的文案准一点比较重要？但是……如果保质量的话，是不是速度就会变慢？然后同时能服务的人也会变少？我不太确定在这种资源有限的情况下，通常是怎么权衡的。能不能给点提示，一般这种场景下，大家会优先保哪个呀？",
+    "followup_question": "保质量确实会让单次生成变慢，进而导致同时能服务的人数减少。你的直觉是对的。现在资源固定，模型接口调用一次耗时不变。队列里积压的请求变多，你打算先处理哪一批？",
+    "next_action": "clarify",
+    "question_id": "43443511e51a4de1ab995b703a7263c7",
+    "next_question_id": "2a329aeee0cc467db554a1454749876c",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2341,
+     "output_tokens": 68
+    }
+   }
+  },
+  {
+   "n": 24,
+   "stage_id": "design",
+   "question": "保质量确实会让单次生成变慢，进而导致同时能服务的人数减少。你的直觉是对的。现在资源固定，模型接口调用一次耗时不变。队列里积压的请求变多，你打算先处理哪一批？",
+   "question_id": "2a329aeee0cc467db554a1454749876c",
+   "interviewer_said": "保质量确实会让单次生成变慢，进而导致同时能服务的人数减少。你的直觉是对的。现在资源固定，模型接口调用一次耗时不变。队列里积压的请求变多，你打算先处理哪一批？",
+   "candidate": {
+    "say": "呃……这个……积压的请求，是指都在数据库里等着对吧？我……我不太知道该怎么分批次。是按时间先后吗？就是谁先提交的先处理？还是说……有什么其他的排序方法？这块我真没概念，能不能给点提示，一般是怎么决定优先级的呀？",
+    "act": "ask_hint",
+    "topic": "系统设计",
+    "level": "不会",
+    "pause": 8.820876346514343
+   },
+   "virtual_seconds": 50.7,
+   "elapsed_before": 1255,
+   "latency_ms": 2777,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……这个……积压的请求，是指都在数据库里等着对吧？我……我不太知道该怎么分批次。是按时间先后吗？就是谁先提交的先处理？还是说……有什么其他的排序方法？这块我真没概念，能不能给点提示，一般是怎么决定优先级的呀？",
+    "followup_question": "按时间先后是对的，这叫先进先出。资源固定时，公平处理每个请求最稳妥，避免复杂排序消耗额外计算资源，导致整体吞吐量下降。那你写后台任务时，查询语句里加哪个排序条件？",
+    "next_action": "clarify",
+    "question_id": "2a329aeee0cc467db554a1454749876c",
+    "next_question_id": "5f5315314014452c8d16a52fddee3cac",
+    "assisted": {
+     "level": 1
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 3,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2287,
+     "output_tokens": 68
+    }
+   }
+  },
+  {
+   "n": 25,
+   "stage_id": "design",
+   "question": "按时间先后是对的，这叫先进先出。资源固定时，公平处理每个请求最稳妥，避免复杂排序消耗额外计算资源，导致整体吞吐量下降。那你写后台任务时，查询语句里加哪个排序条件？",
+   "question_id": "5f5315314014452c8d16a52fddee3cac",
+   "interviewer_said": "按时间先后是对的，这叫先进先出。资源固定时，公平处理每个请求最稳妥，避免复杂排序消耗额外计算资源，导致整体吞吐量下降。那你写后台任务时，查询语句里加哪个排序条件？",
+   "candidate": {
+    "say": "呃，按时间先后的话……是不是就在 SQL 语句后面加个 order by？然后字段名……应该是创建时间吧？比如 created_at 这种。就是让它按这个时间从小到大排，这样先提交的就在前面了。我这样写对吗？",
+    "act": "ask_check",
+    "topic": "数据库查询排序",
+    "level": "半会",
+    "pause": 36.69751931821803
+   },
+   "virtual_seconds": 78.9,
+   "elapsed_before": 1312,
+   "latency_ms": 3061,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，按时间先后的话……是不是就在 SQL 语句后面加个 order by？然后字段名……应该是创建时间吧？比如 created_at 这种。就是让它按这个时间从小到大排，这样先提交的就在前面了。我这样写对吗？",
+    "followup_question": "这样说得通，用创建时间排序符合先进先出的逻辑。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。在班里同学试用时，有没有遇到过因为等待太久而放弃的情况？",
+    "next_action": "advance",
+    "question_id": "5f5315314014452c8d16a52fddee3cac",
+    "next_question_id": "a38988a6e5df4f31a47a97c4841436dc",
+    "move_to": "match",
+    "assisted": {
+     "level": 3
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general",
+      "last": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5232,
+     "output_tokens": 76
+    }
+   }
+  },
+  {
+   "n": 26,
+   "stage_id": "match",
+   "question": "这样说得通，用创建时间排序符合先进先出的逻辑。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。在班里同学试用时，有没有遇到过因为等待太久而放弃的情况？",
+   "question_id": "opening:match",
+   "interviewer_said": "这样说得通，用创建时间排序符合先进先出的逻辑。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。在班里同学试用时，有没有遇到过因为等待太久而放弃的情况？",
+   "candidate": {
+    "say": "呃，有的。因为那个模型接口有时候响应挺慢的，特别是网不好的时候。我有次看后台日志，发现有个同学点了生成，等了大概十几秒没出来，他就直接关掉页面了。后来我就在页面上加了个提示，如果超时了就告诉用户“网络繁忙，请重试”，不然他们可能以为程序卡死了。不过……当时也没做太复杂的优化，就是简单提示一下。",
+    "act": "answer",
+    "topic": "项目经历",
+    "level": "会",
+    "pause": 6.155080239000145
+   },
+   "virtual_seconds": 58.5,
+   "elapsed_before": 1397,
+   "latency_ms": 2578,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，有的。因为那个模型接口有时候响应挺慢的，特别是网不好的时候。我有次看后台日志，发现有个同学点了生成，等了大概十几秒没出来，他就直接关掉页面了。后来我就在页面上加了个提示，如果超时了就告诉用户“网络繁忙，请重试”，不然他们可能以为程序卡死了。不过……当时也没做太复杂的优化，就是简单提示一下。",
+    "followup_question": "同学关掉页面时，后台任务可能还在跑。日志里能看到这条请求最终是成功了还是失败了。看到这种失败记录，你接下来会怎么做？",
+    "next_action": "clarify",
+    "question_id": "opening:match",
+    "next_question_id": "64fab4b731794f9095baf8973ad73cf3",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2223,
+     "output_tokens": 50
+    }
+   }
+  },
+  {
+   "n": 27,
+   "stage_id": "match",
+   "question": "同学关掉页面时，后台任务可能还在跑。日志里能看到这条请求最终是成功了还是失败了。看到这种失败记录，你接下来会怎么做？",
+   "question_id": "64fab4b731794f9095baf8973ad73cf3",
+   "interviewer_said": "同学关掉页面时，后台任务可能还在跑。日志里能看到这条请求最终是成功了还是失败了。看到这种失败记录，你接下来会怎么做？",
+   "candidate": {
+    "say": "呃……这个……看到失败记录的话，我可能……就是看看是不是接口那边的问题？但是具体要做什么操作，我有点拿不准。是想去重发，还是说直接删掉这条记录就行？这种题一般主要想听哪方面的处理思路呀？",
+    "act": "ask_how",
+    "topic": "错误处理",
+    "level": "不会",
+    "pause": 6.627253140827575
+   },
+   "virtual_seconds": 41.5,
+   "elapsed_before": 1462,
+   "latency_ms": 3682,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……这个……看到失败记录的话，我可能……就是看看是不是接口那边的问题？但是具体要做什么操作，我有点拿不准。是想去重发，还是说直接删掉这条记录就行？这种题一般主要想听哪方面的处理思路呀？",
+    "followup_question": "通常先看失败原因是否可恢复。若是网络抖动等临时问题，会尝试有限次重试；若是参数错误等永久问题，则记录日志并通知用户，不盲目重发。如果确认是模型接口偶尔不稳定，你会选择自动重试还是直接告诉用户失败了？",
+    "next_action": "clarify",
+    "question_id": "64fab4b731794f9095baf8973ad73cf3",
+    "next_question_id": "93905d2f0a934452abc4b31cbeb8a7c9",
+    "assisted": {
+     "level": 1
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "usual",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5394,
+     "output_tokens": 92
+    }
+   }
+  },
+  {
+   "n": 28,
+   "stage_id": "match",
+   "question": "通常先看失败原因是否可恢复。若是网络抖动等临时问题，会尝试有限次重试；若是参数错误等永久问题，则记录日志并通知用户，不盲目重发。如果确认是模型接口偶尔不稳定，你会选择自动重试还是直接告诉用户失败了？",
+   "question_id": "93905d2f0a934452abc4b31cbeb8a7c9",
+   "interviewer_said": "通常先看失败原因是否可恢复。若是网络抖动等临时问题，会尝试有限次重试；若是参数错误等永久问题，则记录日志并通知用户，不盲目重发。如果确认是模型接口偶尔不稳定，你会选择自动重试还是直接告诉用户失败了？",
+   "candidate": {
+    "say": "呃，既然是偶尔不稳定，那……自动重试是不是比较好？毕竟用户可能不想多点一次。但是……我又怕一直重试会让服务器更卡，或者一直转圈圈。这个‘有限次’具体是怎么控制的呀？我之前的代码里没写过这种逻辑，不太知道该怎么加进去。",
+    "act": "ask_hint",
+    "topic": "错误处理",
+    "level": "半会",
+    "pause": 3.1330416647436694
+   },
+   "virtual_seconds": 49.9,
+   "elapsed_before": 1510,
+   "latency_ms": 3306,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，既然是偶尔不稳定，那……自动重试是不是比较好？毕竟用户可能不想多点一次。但是……我又怕一直重试会让服务器更卡，或者一直转圈圈。这个‘有限次’具体是怎么控制的呀？我之前的代码里没写过这种逻辑，不太知道该怎么加进去。",
+    "followup_question": "通常设一个计数器，每次重试前加一，达到上限就停止。抛开技术实现，你选自动重试时最看重什么？",
+    "next_action": "clarify",
+    "question_id": "93905d2f0a934452abc4b31cbeb8a7c9",
+    "next_question_id": "02184f4fd82043a69b22c18451ae6f27",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "usual",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5936,
+     "output_tokens": 104
+    }
+   }
+  },
+  {
+   "n": 29,
+   "stage_id": "match",
+   "question": "通常设一个计数器，每次重试前加一，达到上限就停止。抛开技术实现，你选自动重试时最看重什么？",
+   "question_id": "02184f4fd82043a69b22c18451ae6f27",
+   "interviewer_said": "通常设一个计数器，每次重试前加一，达到上限就停止。抛开技术实现，你选自动重试时最看重什么？",
+   "candidate": {
+    "say": "呃……这个……抛开技术的话，我最看重的……是不是用户体验？就是别让用户等太久。但是……具体还要看重什么别的方面呢？我有点想不出来，能稍微给点提示吗？",
+    "act": "ask_hint",
+    "topic": "错误处理",
+    "level": "不会",
+    "pause": 6.482955414964757
+   },
+   "virtual_seconds": 34.0,
+   "elapsed_before": 1567,
+   "latency_ms": 2540,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……这个……抛开技术的话，我最看重的……是不是用户体验？就是别让用户等太久。但是……具体还要看重什么别的方面呢？我有点想不出来，能稍微给点提示吗？",
+    "followup_question": "看重用户体验没错。还要看系统资源，避免重试拖垮服务。结合你刚才说的超时案例，讲讲怎么平衡这两点。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+    "next_action": "advance",
+    "question_id": "02184f4fd82043a69b22c18451ae6f27",
+    "next_question_id": "87576e4c76344b0abbb81dba640de240",
+    "move_to": "questions",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 0,
+      "asked": true,
+      "told": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1777,
+     "output_tokens": 58
+    }
+   }
+  },
+  {
+   "n": 30,
+   "stage_id": "questions",
+   "question": "看重用户体验没错。还要看系统资源，避免重试拖垮服务。结合你刚才说的超时案例，讲讲怎么平衡这两点。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "question_id": "opening:questions",
+   "interviewer_said": "看重用户体验没错。还要看系统资源，避免重试拖垮服务。结合你刚才说的超时案例，讲讲怎么平衡这两点。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "candidate": {
+    "say": "零基础进去会不会跟不上？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 33.559910044456444
+   },
+   "virtual_seconds": 52.2,
+   "elapsed_before": 1606,
+   "latency_ms": 1923,
+   "attempts": 1,
+   "response": {
+    "answer": "零基础进去会不会跟不上？",
+    "followup_question": "这点我不清楚。真去面试时，建议问带教导师：‘新人前两周主要做什么任务？遇到不懂的接口问题，是直接问同事还是先查文档？’这样能摸清实际支持情况。",
+    "next_action": "answer",
+    "question_id": "opening:questions",
+    "next_question_id": "e17b9673b44444df8f2f37a4401e1b68",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2273,
+     "output_tokens": 108
+    }
+   }
+  },
+  {
+   "n": 31,
+   "stage_id": "questions",
+   "question": "这点我不清楚。真去面试时，建议问带教导师：‘新人前两周主要做什么任务？遇到不懂的接口问题，是直接问同事还是先查文档？’这样能摸清实际支持情况。",
+   "question_id": "e17b9673b44444df8f2f37a4401e1b68",
+   "interviewer_said": "这点我不清楚。真去面试时，建议问带教导师：‘新人前两周主要做什么任务？遇到不懂的接口问题，是直接问同事还是先查文档？’这样能摸清实际支持情况。",
+   "candidate": {
+    "say": "实习要求每周几天？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 26.744944903063264
+   },
+   "virtual_seconds": 43.2,
+   "elapsed_before": 1661,
+   "latency_ms": 1579,
+   "attempts": 1,
+   "response": {
+    "answer": "实习要求每周几天？",
+    "followup_question": "这个我手上也没有信息，不好乱说。可以请对方举个例子，上一个新人第一个月做了什么。",
+    "next_action": "answer",
+    "question_id": "e17b9673b44444df8f2f37a4401e1b68",
+    "next_question_id": "8660a08d999c4e398991b24a5145be3e",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2338,
+     "output_tokens": 108
+    }
+   }
+  },
+  {
+   "n": 32,
+   "stage_id": "questions",
+   "question": "这个我手上也没有信息，不好乱说。可以请对方举个例子，上一个新人第一个月做了什么。",
+   "question_id": "8660a08d999c4e398991b24a5145be3e",
+   "interviewer_said": "这个我手上也没有信息，不好乱说。可以请对方举个例子，上一个新人第一个月做了什么。",
+   "candidate": {
+    "say": "嗯，我没有别的问题了，谢谢老师。",
+    "act": "done",
+    "topic": "反问",
+    "level": "",
+    "pause": 37.137830680611245
+   },
+   "virtual_seconds": 49.1,
+   "elapsed_before": 1706,
+   "latency_ms": 1155,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，我没有别的问题了，谢谢老师。",
+    "followup_question": "今天就聊到这里，谢谢你的时间。",
+    "next_action": "finish",
+    "question_id": "8660a08d999c4e398991b24a5145be3e",
+    "next_question_id": "fd3731ebbc164f3a8415e1805ef274e7",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "no_questions",
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2384,
+     "output_tokens": 53
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,1524 @@
+{
+ "person": "D6",
+ "name": "孙樾",
+ "seed": 239,
+ "stages": [
+  {
+   "id": "intro",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "knowledge",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "resume",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "design",
+   "title": null,
+   "minutes": 7,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "match",
+   "title": null,
+   "minutes": 5,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "questions",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  }
+ ],
+ "finished_reason": "candidate_done",
+ "errors": [],
+ "overall": "弱",
+ "closed": {
+  "elapsed_seconds": 1691,
+  "duration_minutes": 30
+ },
+ "assisted_turn_ids": [
+  "007f69817ae84e3b8801f612fae1c1b5",
+  "42f7764623c44d288a6904e4fcb75717",
+  "25a1476db75f424a95ba0aeda2c0a136",
+  "67d3eca785844d79bef1e6230ca2bbea",
+  "afe83cebe04c41f7a26b51b050398402",
+  "9e267a16cac946a181480ddb9d4ede58",
+  "c8640788b82f4cf0804d599aca546bc3",
+  "1e28402b82bb4e51a8ac3315f3ee5217",
+  "5f1a631377514390bda58bc3ae34d88a"
+ ],
+ "review": null,
+ "turns": [
+  {
+   "n": 1,
+   "stage_id": "intro",
+   "question": "你好，今天聊聊算法工程师（大模型方向）这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "question_id": "opening:intro",
+   "interviewer_said": "你好，今天聊聊算法工程师（大模型方向）这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "candidate": {
+    "say": "我叫孙樾，自动化专业大四。主要做过一个说明书问答的微调项目。就是用Python和PyTorch，基于Transformers库跑的LoRA微调。我自己整理了一千多条从说明书里提取的问答数据，去重之后用来训练。最后结果就是回答格式比原来整齐了一些。其他的……嗯，主要是数据处理这块我参与比较多。",
+    "act": "answer",
+    "topic": "intro",
+    "level": "会",
+    "pause": 15.220755441477522
+   },
+   "virtual_seconds": 61.5,
+   "elapsed_before": 0,
+   "latency_ms": 1200,
+   "attempts": 1,
+   "response": {
+    "answer": "我叫孙樾，自动化专业大四。主要做过一个说明书问答的微调项目。就是用Python和PyTorch，基于Transformers库跑的LoRA微调。我自己整理了一千多条从说明书里提取的问答数据，去重之后用来训练。最后结果就是回答格式比原来整齐了一些。其他的……嗯，主要是数据处理这块我参与比较多。",
+    "followup_question": "岗位看重数据处理，你整理那千条数据时怎么判断质量？",
+    "next_action": "clarify",
+    "question_id": "opening:intro",
+    "next_question_id": "8a0e6ccd576a44d5a4685660fbe9a7ce",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2388,
+     "output_tokens": 56
+    }
+   }
+  },
+  {
+   "n": 2,
+   "stage_id": "intro",
+   "question": "岗位看重数据处理，你整理那千条数据时怎么判断质量？",
+   "question_id": "8a0e6ccd576a44d5a4685660fbe9a7ce",
+   "interviewer_said": "岗位看重数据处理，你整理那千条数据时怎么判断质量？",
+   "candidate": {
+    "say": "嗯……主要是看有没有重复的，这个我用代码跑了一遍去重。然后就是人工看，把那种明显答非所问的，或者问题本身就不完整的给删了。因为是从说明书里摘的嘛，有时候一段话里其实没有明确的问题，我就没要。至于更深层的质量判断……比如语义上的准确性，这块我确实没太细究，主要是保证格式和基本的对应关系是对的。",
+    "act": "answer",
+    "topic": "训练数据整理",
+    "level": "半会",
+    "pause": 6.954097135867027
+   },
+   "virtual_seconds": 48.5,
+   "elapsed_before": 67,
+   "latency_ms": 1633,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……主要是看有没有重复的，这个我用代码跑了一遍去重。然后就是人工看，把那种明显答非所问的，或者问题本身就不完整的给删了。因为是从说明书里摘的嘛，有时候一段话里其实没有明确的问题，我就没要。至于更深层的质量判断……比如语义上的准确性，这块我确实没太细究，主要是保证格式和基本的对应关系是对的。",
+    "followup_question": "好，你通过去重和人工剔除不完整问答来整理数据，这块先聊到这儿。接下来聊几个跟这个岗位有关的技术问题。如果微调后的模型在工业质检场景里输出乱码，你首先检查哪部分数据？",
+    "next_action": "advance",
+    "question_id": "8a0e6ccd576a44d5a4685660fbe9a7ce",
+    "next_question_id": "6141ade8009242bb8a76510ecfc8a538",
+    "move_to": "knowledge",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2737,
+     "output_tokens": 80
+    }
+   }
+  },
+  {
+   "n": 3,
+   "stage_id": "knowledge",
+   "question": "好，你通过去重和人工剔除不完整问答来整理数据，这块先聊到这儿。接下来聊几个跟这个岗位有关的技术问题。如果微调后的模型在工业质检场景里输出乱码，你首先检查哪部分数据？",
+   "question_id": "opening:knowledge",
+   "interviewer_said": "好，你通过去重和人工剔除不完整问答来整理数据，这块先聊到这儿。接下来聊几个跟这个岗位有关的技术问题。如果微调后的模型在工业质检场景里输出乱码，你首先检查哪部分数据？",
+   "candidate": {
+    "say": "乱码……嗯，这个我确实没遇到过。我跑那个LoRA的时候，输出虽然格式变整齐了，但内容都是正常的汉字，没出现过乱码的情况。如果是数据的问题……是不是检查有没有特殊的符号？或者……编码格式不对？这块我其实不太清楚具体该查哪部分，之前也没处理过这种报错。",
+    "act": "stuck",
+    "topic": "过拟合与评估",
+    "level": "不会",
+    "pause": 4.043505302876091
+   },
+   "virtual_seconds": 51.4,
+   "elapsed_before": 121,
+   "latency_ms": 2528,
+   "attempts": 1,
+   "response": {
+    "answer": "乱码……嗯，这个我确实没遇到过。我跑那个LoRA的时候，输出虽然格式变整齐了，但内容都是正常的汉字，没出现过乱码的情况。如果是数据的问题……是不是检查有没有特殊的符号？或者……编码格式不对？这块我其实不太清楚具体该查哪部分，之前也没处理过这种报错。",
+    "followup_question": "编码格式不对这个方向是对的。乱码通常就是字节和字符映射对不上，导致显示异常。你会拿哪两份文本去对比编码？",
+    "next_action": "clarify",
+    "question_id": "opening:knowledge",
+    "next_question_id": "0fb5763b2bf2481b9eab29c864ace84f",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 2,
+      "asked": false
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1966,
+     "output_tokens": 53
+    }
+   }
+  },
+  {
+   "n": 4,
+   "stage_id": "knowledge",
+   "question": "编码格式不对这个方向是对的。乱码通常就是字节和字符映射对不上，导致显示异常。你会拿哪两份文本去对比编码？",
+   "question_id": "0fb5763b2bf2481b9eab29c864ace84f",
+   "interviewer_said": "编码格式不对这个方向是对的。乱码通常就是字节和字符映射对不上，导致显示异常。你会拿哪两份文本去对比编码？",
+   "candidate": {
+    "say": "嗯……对比编码？是指原始的训练数据文件，和模型输出后的那个文本文件吗？就是看它们是不是都是UTF-8之类的？不过具体怎么对比，比如是用什么工具或者代码去看这个字节映射……这块我确实没操作过，不太清楚具体步骤。能稍微给点提示吗？",
+    "act": "ask_hint",
+    "topic": "显存与部署",
+    "level": "不会",
+    "pause": 4.439040283146916
+   },
+   "virtual_seconds": 43.1,
+   "elapsed_before": 178,
+   "latency_ms": 3142,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……对比编码？是指原始的训练数据文件，和模型输出后的那个文本文件吗？就是看它们是不是都是UTF-8之类的？不过具体怎么对比，比如是用什么工具或者代码去看这个字节映射……这块我确实没操作过，不太清楚具体步骤。能稍微给点提示吗？",
+    "followup_question": "对，就是原始数据和模型输出。乱码是因为字节被错误解析，对比两者编码能确认数据源头是否一致。若源头编码正确而输出乱码，则问题出在模型处理或解码环节，需检查推理时的解码设置。回到最初的问题，发现编码一致后你接着查哪？",
+    "next_action": "clarify",
+    "question_id": "0fb5763b2bf2481b9eab29c864ace84f",
+    "next_question_id": "007f69817ae84e3b8801f612fae1c1b5",
+    "assisted": {
+     "level": 2
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 3,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": true,
+      "turns": [
+       "0fb5763b2bf2481b9eab29c864ace84f",
+       "007f69817ae84e3b8801f612fae1c1b5"
+      ]
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1996,
+     "output_tokens": 85
+    }
+   }
+  },
+  {
+   "n": 5,
+   "stage_id": "knowledge",
+   "question": "对，就是原始数据和模型输出。乱码是因为字节被错误解析，对比两者编码能确认数据源头是否一致。若源头编码正确而输出乱码，则问题出在模型处理或解码环节，需检查推理时的解码设置。回到最初的问题，发现编码一致后你接着查哪？",
+   "question_id": "007f69817ae84e3b8801f612fae1c1b5",
+   "interviewer_said": "对，就是原始数据和模型输出。乱码是因为字节被错误解析，对比两者编码能确认数据源头是否一致。若源头编码正确而输出乱码，则问题出在模型处理或解码环节，需检查推理时的解码设置。回到最初的问题，发现编码一致后你接着查哪？",
+   "candidate": {
+    "say": "嗯……既然编码没问题，那就是模型那边的问题了。但我之前只跑过训练，没怎么管过推理或者解码设置这些。您说的“解码设置”具体是指哪块？是tokenizer那边的参数吗？这块我完全没接触过，能不能给点提示，比如一般要查哪个文件或者哪个参数？",
+    "act": "ask_hint",
+    "topic": "显存与部署",
+    "level": "不会",
+    "pause": 15.7871291662332
+   },
+   "virtual_seconds": 66.2,
+   "elapsed_before": 228,
+   "latency_ms": 2568,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……既然编码没问题，那就是模型那边的问题了。但我之前只跑过训练，没怎么管过推理或者解码设置这些。您说的“解码设置”具体是指哪块？是tokenizer那边的参数吗？这块我完全没接触过，能不能给点提示，比如一般要查哪个文件或者哪个参数？",
+    "followup_question": "解码设置指推理时生成文本的参数，如temperature和top_p，通常不在tokenizer里。回到刚才那一步：回到最初的问题，发现编码一致后你接着查哪？",
+    "next_action": "clarify",
+    "question_id": "007f69817ae84e3b8801f612fae1c1b5",
+    "next_question_id": "42f7764623c44d288a6904e4fcb75717",
+    "assisted": {
+     "level": 3
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "which",
+      "source": "general",
+      "back": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3460,
+     "output_tokens": 65
+    }
+   }
+  },
+  {
+   "n": 6,
+   "stage_id": "knowledge",
+   "question": "解码设置指推理时生成文本的参数，如temperature和top_p，通常不在tokenizer里。回到刚才那一步：回到最初的问题，发现编码一致后你接着查哪？",
+   "question_id": "42f7764623c44d288a6904e4fcb75717",
+   "interviewer_said": "解码设置指推理时生成文本的参数，如temperature和top_p，通常不在tokenizer里。回到刚才那一步：回到最初的问题，发现编码一致后你接着查哪？",
+   "candidate": {
+    "say": "嗯……您刚才提到“解码设置”，是指推理代码里的那些参数吗？但我之前跑LoRA的时候，主要是用Transformers库自带的生成接口，没怎么手动调过这些。您说的“接着查哪”，是指去检查推理脚本里的配置，还是说要看模型本身的什么文件？这块我有点没太跟上，具体是指哪个环节？",
+    "act": "ask_term",
+    "topic": "显存与部署",
+    "level": "不会",
+    "pause": 38.95310474960597
+   },
+   "virtual_seconds": 88.5,
+   "elapsed_before": 301,
+   "latency_ms": 2805,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……您刚才提到“解码设置”，是指推理代码里的那些参数吗？但我之前跑LoRA的时候，主要是用Transformers库自带的生成接口，没怎么手动调过这些。您说的“接着查哪”，是指去检查推理脚本里的配置，还是说要看模型本身的什么文件？这块我有点没太跟上，具体是指哪个环节？",
+    "followup_question": "我问的是推理脚本里的配置，比如生成时的参数设置。假如模型答错了一批题，你怎么分清是数据的问题，还是模型的问题？",
+    "next_action": "clarify",
+    "question_id": "42f7764623c44d288a6904e4fcb75717",
+    "next_question_id": "25a1476db75f424a95ba0aeda2c0a136",
+    "assisted": {
+     "level": 3
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3498,
+     "output_tokens": 79
+    }
+   }
+  },
+  {
+   "n": 7,
+   "stage_id": "knowledge",
+   "question": "我问的是推理脚本里的配置，比如生成时的参数设置。假如模型答错了一批题，你怎么分清是数据的问题，还是模型的问题？",
+   "question_id": "25a1476db75f424a95ba0aeda2c0a136",
+   "interviewer_said": "我问的是推理脚本里的配置，比如生成时的参数设置。假如模型答错了一批题，你怎么分清是数据的问题，还是模型的问题？",
+   "candidate": {
+    "say": "呃……这个我确实没太想过。之前那个项目里，数据是我整理的，评估是同学做的，我只负责跑通代码。如果模型答错了，我第一反应可能是觉得数据量不够或者格式不对，但具体怎么区分是数据本身的质量问题，还是模型没学好……这块我不太清楚有没有什么标准的排查步骤。能稍微给点提示吗？比如一般先看哪方面？",
+    "act": "ask_hint",
+    "topic": "过拟合与评估",
+    "level": "不会",
+    "pause": 17.018926237525864
+   },
+   "virtual_seconds": 63.5,
+   "elapsed_before": 396,
+   "latency_ms": 2279,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……这个我确实没太想过。之前那个项目里，数据是我整理的，评估是同学做的，我只负责跑通代码。如果模型答错了，我第一反应可能是觉得数据量不够或者格式不对，但具体怎么区分是数据本身的质量问题，还是模型没学好……这块我不太清楚有没有什么标准的排查步骤。能稍微给点提示吗？比如一般先看哪方面？",
+    "followup_question": "把模型答错的那道题，和训练集里最相似的一道题摆在一起。看这两段文字的内容是否一致。内容不一致时，你优先改哪边？",
+    "next_action": "clarify",
+    "question_id": "25a1476db75f424a95ba0aeda2c0a136",
+    "next_question_id": "8e82314d0b73488ba7023b73b98d9234",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2188,
+     "output_tokens": 55
+    }
+   }
+  },
+  {
+   "n": 8,
+   "stage_id": "knowledge",
+   "question": "把模型答错的那道题，和训练集里最相似的一道题摆在一起。看这两段文字的内容是否一致。内容不一致时，你优先改哪边？",
+   "question_id": "8e82314d0b73488ba7023b73b98d9234",
+   "interviewer_said": "把模型答错的那道题，和训练集里最相似的一道题摆在一起。看这两段文字的内容是否一致。内容不一致时，你优先改哪边？",
+   "candidate": {
+    "say": "嗯……您说的‘最相似的一道题’，是指用那种向量检索去算相似度找出来的吗？还是说就是人工在训练集里肉眼去找一个长得像的？因为我之前整理数据的时候没做过这种匹配，不太确定这个对比的具体标准是什么。",
+    "act": "ask_term",
+    "topic": "过拟合与评估",
+    "level": "不会",
+    "pause": 6.154552894547061
+   },
+   "virtual_seconds": 41.2,
+   "elapsed_before": 465,
+   "latency_ms": 2562,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "都行，只要能把相似题找出来。这一步是为了确认模型有没有见过类似内容。如果训练集里根本没有这道题的影子，那就是数据覆盖不足的问题。发现训练集里没这道题，你优先补数据还是调参数？",
+    "next_action": "clarify",
+    "question_id": "8e82314d0b73488ba7023b73b98d9234",
+    "next_question_id": "8e82314d0b73488ba7023b73b98d9234",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "hint",
+     "help": {
+      "level": 3,
+      "asked": false,
+      "last": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2108,
+     "output_tokens": 71
+    }
+   }
+  },
+  {
+   "n": 9,
+   "stage_id": "knowledge",
+   "question": "都行，只要能把相似题找出来。这一步是为了确认模型有没有见过类似内容。如果训练集里根本没有这道题的影子，那就是数据覆盖不足的问题。发现训练集里没这道题，你优先补数据还是调参数？",
+   "question_id": "8e82314d0b73488ba7023b73b98d9234",
+   "interviewer_said": "都行，只要能把相似题找出来。这一步是为了确认模型有没有见过类似内容。如果训练集里根本没有这道题的影子，那就是数据覆盖不足的问题。发现训练集里没这道题，你优先补数据还是调参数？",
+   "candidate": {
+    "say": "呃，那肯定是补数据吧。既然训练集里都没见过这道题的影子，模型肯定学不到啊。调参数感觉只是调整它怎么生成，但如果脑子里没这个知识，怎么调也没用。所以我第一反应就是去说明书里再找找相关的内容，整理成问答对加进去，让模型先‘见’到这个知识点。",
+    "act": "answer",
+    "topic": "过拟合与评估",
+    "level": "不会",
+    "pause": 3.976978522093721
+   },
+   "virtual_seconds": 50.9,
+   "elapsed_before": 512,
+   "latency_ms": 1775,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，那肯定是补数据吧。既然训练集里都没见过这道题的影子，模型肯定学不到啊。调参数感觉只是调整它怎么生成，但如果脑子里没这个知识，怎么调也没用。所以我第一反应就是去说明书里再找找相关的内容，整理成问答对加进去，让模型先‘见’到这个知识点。",
+    "followup_question": "嗯，刚聊完数据排查，这个我有数了。我是技术负责人，接下来聊聊你做过的项目。整理说明书数据时，你是怎么保证问题和答案对应准确的？",
+    "next_action": "advance",
+    "question_id": "8e82314d0b73488ba7023b73b98d9234",
+    "next_question_id": "67d3eca785844d79bef1e6230ca2bbea",
+    "move_to": "resume",
+    "assisted": {
+     "level": 3
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3529,
+     "output_tokens": 60
+    }
+   }
+  },
+  {
+   "n": 10,
+   "stage_id": "resume",
+   "question": "嗯，刚聊完数据排查，这个我有数了。我是技术负责人，接下来聊聊你做过的项目。整理说明书数据时，你是怎么保证问题和答案对应准确的？",
+   "question_id": "opening:resume",
+   "interviewer_said": "嗯，刚聊完数据排查，这个我有数了。我是技术负责人，接下来聊聊你做过的项目。整理说明书数据时，你是怎么保证问题和答案对应准确的？",
+   "candidate": {
+    "say": "嗯……您说的‘对应准确’，具体是指什么呀？是怕答案里的内容和说明书原文对不上，还是说担心问题问得太模糊，导致答案没法唯一确定？因为我当时主要是人工去读说明书，然后自己编的问答对。",
+    "act": "ask_term",
+    "topic": "训练数据整理",
+    "level": "半会",
+    "pause": 23.4911004039159
+   },
+   "virtual_seconds": 58.3,
+   "elapsed_before": 569,
+   "latency_ms": 3037,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是答案内容和说明书原文对不上。你人工编写时，怎么确保写进训练集的答案没偏离原文事实。刚才那题，你接着说。",
+    "next_action": "control",
+    "question_id": "opening:resume",
+    "next_question_id": "opening:resume",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1863,
+     "output_tokens": 55
+    }
+   }
+  },
+  {
+   "n": 11,
+   "stage_id": "resume",
+   "question": "嗯，刚聊完数据排查，这个我有数了。我是技术负责人，接下来聊聊你做过的项目。整理说明书数据时，你是怎么保证问题和答案对应准确的？",
+   "question_id": "opening:resume",
+   "interviewer_said": "我问的是答案内容和说明书原文对不上。你人工编写时，怎么确保写进训练集的答案没偏离原文事实。刚才那题，你接着说。",
+   "candidate": {
+    "say": "哦，就是……我主要是靠人工对照。我会把说明书里相关的段落截图或者复制下来，放在旁边。写完答案后，再读一遍原文，看看有没有写错数字或者步骤。因为只有一千多条嘛，我就一条条这么硬看的。不过……有时候原文表述比较绕，我可能会用自己的话概括一下，就怕改着改着意思偏了，这块确实没太好的办法，主要靠细心吧。",
+    "act": "answer",
+    "topic": "训练数据整理",
+    "level": "半会",
+    "pause": 8.07122860960503
+   },
+   "virtual_seconds": 56.1,
+   "elapsed_before": 633,
+   "latency_ms": 2670,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，就是……我主要是靠人工对照。我会把说明书里相关的段落截图或者复制下来，放在旁边。写完答案后，再读一遍原文，看看有没有写错数字或者步骤。因为只有一千多条嘛，我就一条条这么硬看的。不过……有时候原文表述比较绕，我可能会用自己的话概括一下，就怕改着改着意思偏了，这块确实没太好的办法，主要靠细心吧。",
+    "followup_question": "如果原文表述绕，你用自己的话概括时，怎么判断概括后的意思没有偏离原文事实？",
+    "next_action": "clarify",
+    "question_id": "opening:resume",
+    "next_question_id": "9a6b7fce85c842f3a4f729d1fe6354d5",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3522,
+     "output_tokens": 59
+    }
+   }
+  },
+  {
+   "n": 12,
+   "stage_id": "resume",
+   "question": "如果原文表述绕，你用自己的话概括时，怎么判断概括后的意思没有偏离原文事实？",
+   "question_id": "9a6b7fce85c842f3a4f729d1fe6354d5",
+   "interviewer_said": "如果原文表述绕，你用自己的话概括时，怎么判断概括后的意思没有偏离原文事实？",
+   "candidate": {
+    "say": "嗯……我当时主要是看关键步骤有没有漏。比如原文说‘先按A再按B’，我概括的时候如果只写了‘按B’，那肯定就不对了。所以我一般是把原文里的动作指令提取出来，跟我的答案比对一下顺序和对象。就是……只要核心动词和名词没变，我就觉得意思没偏。我这样理解对吗？",
+    "act": "ask_check",
+    "topic": "训练数据整理",
+    "level": "半会",
+    "pause": 7.478506433759967
+   },
+   "virtual_seconds": 46.1,
+   "elapsed_before": 696,
+   "latency_ms": 2750,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……我当时主要是看关键步骤有没有漏。比如原文说‘先按A再按B’，我概括的时候如果只写了‘按B’，那肯定就不对了。所以我一般是把原文里的动作指令提取出来，跟我的答案比对一下顺序和对象。就是……只要核心动词和名词没变，我就觉得意思没偏。我这样理解对吗？",
+    "followup_question": "这样说得通，提取动作指令比对顺序和对象站得住。当时有没有遇到过原文步骤很多、很难精简的情况？",
+    "next_action": "clarify",
+    "question_id": "9a6b7fce85c842f3a4f729d1fe6354d5",
+    "next_question_id": "9be2295ea43143278deaad5116561b51",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3800,
+     "output_tokens": 66
+    }
+   }
+  },
+  {
+   "n": 13,
+   "stage_id": "resume",
+   "question": "这样说得通，提取动作指令比对顺序和对象站得住。当时有没有遇到过原文步骤很多、很难精简的情况？",
+   "question_id": "9be2295ea43143278deaad5116561b51",
+   "interviewer_said": "这样说得通，提取动作指令比对顺序和对象站得住。当时有没有遇到过原文步骤很多、很难精简的情况？",
+   "candidate": {
+    "say": "嗯……遇到过。就是那种带很多前提条件的，比如“若环境潮湿则先干燥再安装”，这种我有时候就不知道怎么删减了。怕删多了模型学不到条件，不删又太长。当时我就……尽量保留那个“若……则……”的结构，把中间一些修饰性的形容词去掉了。其实心里也不太确定这样对不对，就是感觉核心逻辑还在就行。要是遇到特别复杂的，我可能就直接照抄原文了，怕改错。",
+    "act": "answer",
+    "topic": "训练数据整理",
+    "level": "半会",
+    "pause": 20.456586430543414
+   },
+   "virtual_seconds": 70.9,
+   "elapsed_before": 749,
+   "latency_ms": 2637,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……遇到过。就是那种带很多前提条件的，比如“若环境潮湿则先干燥再安装”，这种我有时候就不知道怎么删减了。怕删多了模型学不到条件，不删又太长。当时我就……尽量保留那个“若……则……”的结构，把中间一些修饰性的形容词去掉了。其实心里也不太确定这样对不对，就是感觉核心逻辑还在就行。要是遇到特别复杂的，我可能就直接照抄原文了，怕改错。",
+    "followup_question": "这样说得通，提取动作指令比对顺序和对象站得住。去掉形容词后，你怎么确认剩下的条件对安装结果没有影响？",
+    "next_action": "clarify",
+    "question_id": "9be2295ea43143278deaad5116561b51",
+    "next_question_id": "896b86631ea54a9f86e79ab4edb3cf67",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3946,
+     "output_tokens": 75
+    }
+   }
+  },
+  {
+   "n": 14,
+   "stage_id": "resume",
+   "question": "这样说得通，提取动作指令比对顺序和对象站得住。去掉形容词后，你怎么确认剩下的条件对安装结果没有影响？",
+   "question_id": "896b86631ea54a9f86e79ab4edb3cf67",
+   "interviewer_said": "这样说得通，提取动作指令比对顺序和对象站得住。去掉形容词后，你怎么确认剩下的条件对安装结果没有影响？",
+   "candidate": {
+    "say": "嗯……这个让我想一下啊。",
+    "act": "think",
+    "topic": "",
+    "level": "",
+    "pause": 4
+   },
+   "virtual_seconds": 17.0,
+   "elapsed_before": 827,
+   "latency_ms": 66,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "你慢慢想。",
+    "next_action": "wait",
+    "question_id": "896b86631ea54a9f86e79ab4edb3cf67",
+    "next_question_id": "896b86631ea54a9f86e79ab4edb3cf67",
+    "control": true,
+    "engine": "control",
+    "decision": {
+     "intent": "wait",
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     }
+    },
+    "usage": {
+     "mode": "control"
+    }
+   }
+  },
+  {
+   "n": 15,
+   "stage_id": "resume",
+   "question": "这样说得通，提取动作指令比对顺序和对象站得住。去掉形容词后，你怎么确认剩下的条件对安装结果没有影响？",
+   "question_id": "896b86631ea54a9f86e79ab4edb3cf67",
+   "interviewer_said": "你慢慢想。",
+   "candidate": {
+    "say": "嗯……其实我当时也没法百分之百确认。毕竟我也不是那个领域的专家，只能凭常识判断哪些词是废话。比如‘轻轻地’、‘小心地’这种，我觉得删了不影响结果。但如果是那种技术性的形容词，我就有点拿不准了。这块我确实没什么系统的方法，就是靠猜和小心。您一般是怎么处理这种边界情况的？有没有什么简单的判断标准可以推荐一下？",
+    "act": "ask_hint",
+    "topic": "训练数据整理",
+    "level": "不会",
+    "pause": 4.442206904486433
+   },
+   "virtual_seconds": 43.7,
+   "elapsed_before": 845,
+   "latency_ms": 2837,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……其实我当时也没法百分之百确认。毕竟我也不是那个领域的专家，只能凭常识判断哪些词是废话。比如‘轻轻地’、‘小心地’这种，我觉得删了不影响结果。但如果是那种技术性的形容词，我就有点拿不准了。这块我确实没什么系统的方法，就是靠猜和小心。您一般是怎么处理这种边界情况的？有没有什么简单的判断标准可以推荐一下？",
+    "followup_question": "我会保留所有涉及数值、条件分支和专有名词的形容词，只删去纯修饰语。这样能确保技术约束不丢失，同时减少噪声干扰模型学习核心逻辑。按这个标准，你刚才那段话里哪些词会先被留下？",
+    "next_action": "clarify",
+    "question_id": "896b86631ea54a9f86e79ab4edb3cf67",
+    "next_question_id": "730c427bfafa451fa869ebb55052ac72",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 3,
+      "asked": false
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2211,
+     "output_tokens": 73
+    }
+   }
+  },
+  {
+   "n": 16,
+   "stage_id": "resume",
+   "question": "我会保留所有涉及数值、条件分支和专有名词的形容词，只删去纯修饰语。这样能确保技术约束不丢失，同时减少噪声干扰模型学习核心逻辑。按这个标准，你刚才那段话里哪些词会先被留下？",
+   "question_id": "730c427bfafa451fa869ebb55052ac72",
+   "interviewer_said": "我会保留所有涉及数值、条件分支和专有名词的形容词，只删去纯修饰语。这样能确保技术约束不丢失，同时减少噪声干扰模型学习核心逻辑。按这个标准，你刚才那段话里哪些词会先被留下？",
+   "candidate": {
+    "say": "哦，按您说的这个标准……那‘潮湿’这个词肯定得留，因为它是个条件分支嘛，决定了要不要先干燥。还有‘安装’这个动作对象也得留。像刚才说的‘轻轻地’、‘小心地’这种纯修饰的就去掉。嗯……不过有些词我可能还是拿不准，比如‘专用的螺丝刀’里的‘专用’，这算专有名词相关的形容词吗？如果是的话也得留着？",
+    "act": "answer",
+    "topic": "训练数据整理",
+    "level": "半会",
+    "pause": 6.254292790034215
+   },
+   "virtual_seconds": 59.8,
+   "elapsed_before": 895,
+   "latency_ms": 3635,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，按您说的这个标准……那‘潮湿’这个词肯定得留，因为它是个条件分支嘛，决定了要不要先干燥。还有‘安装’这个动作对象也得留。像刚才说的‘轻轻地’、‘小心地’这种纯修饰的就去掉。嗯……不过有些词我可能还是拿不准，比如‘专用的螺丝刀’里的‘专用’，这算专有名词相关的形容词吗？如果是的话也得留着？",
+    "followup_question": "专用要留，它限定了工具规格，删了会导致模型推荐错误工具。接下来聊聊方案设计。工厂流水线要求毫秒级响应，你会怎么设计文档理解的推理服务？",
+    "next_action": "advance",
+    "question_id": "730c427bfafa451fa869ebb55052ac72",
+    "next_question_id": "afe83cebe04c41f7a26b51b050398402",
+    "move_to": "design",
+    "assisted": {
+     "level": 3
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "usual",
+      "source": "general",
+      "last": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4902,
+     "output_tokens": 85
+    }
+   }
+  },
+  {
+   "n": 17,
+   "stage_id": "design",
+   "question": "专用要留，它限定了工具规格，删了会导致模型推荐错误工具。接下来聊聊方案设计。工厂流水线要求毫秒级响应，你会怎么设计文档理解的推理服务？",
+   "question_id": "opening:design",
+   "interviewer_said": "专用要留，它限定了工具规格，删了会导致模型推荐错误工具。接下来聊聊方案设计。工厂流水线要求毫秒级响应，你会怎么设计文档理解的推理服务？",
+   "candidate": {
+    "say": "呃……毫秒级响应？这个要求挺高的。我之前的项目主要是跑通微调，没怎么接触过这种高并发的部署场景。对于推理服务的设计，我脑子里没什么具体的架构概念……就是知道可能要用GPU加速？但这块我真不太懂。您能稍微给点提示吗？比如是从模型优化角度，还是服务器配置角度来考虑？",
+    "act": "ask_hint",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 3.037886232754161
+   },
+   "virtual_seconds": 49.2,
+   "elapsed_before": 963,
+   "latency_ms": 3009,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……毫秒级响应？这个要求挺高的。我之前的项目主要是跑通微调，没怎么接触过这种高并发的部署场景。对于推理服务的设计，我脑子里没什么具体的架构概念……就是知道可能要用GPU加速？但这块我真不太懂。您能稍微给点提示吗？比如是从模型优化角度，还是服务器配置角度来考虑？",
+    "followup_question": "服务器配置解决不了模型计算慢的问题。毫秒级响应意味着文档一进来，系统里立刻就要有结果，不能排队等待。看到新文档进来，你第一步先做什么？",
+    "next_action": "clarify",
+    "question_id": "opening:design",
+    "next_question_id": "919d550078734d17ac4b267fdcfd00c0",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2293,
+     "output_tokens": 57
+    }
+   }
+  },
+  {
+   "n": 18,
+   "stage_id": "design",
+   "question": "服务器配置解决不了模型计算慢的问题。毫秒级响应意味着文档一进来，系统里立刻就要有结果，不能排队等待。看到新文档进来，你第一步先做什么？",
+   "question_id": "919d550078734d17ac4b267fdcfd00c0",
+   "interviewer_said": "服务器配置解决不了模型计算慢的问题。毫秒级响应意味着文档一进来，系统里立刻就要有结果，不能排队等待。看到新文档进来，你第一步先做什么？",
+   "candidate": {
+    "say": "呃……第一步？那肯定是接收文档吧。但是毫秒级的话，直接跑模型肯定来不及。我之前的项目都是离线跑的，没处理过这种实时流。这步是不是得先把文档转成文本？还是说有什么更快的预处理手段？这块我完全没概念，您能提示一下通常的第一步操作是什么吗？",
+    "act": "ask_hint",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 7.999026545499836
+   },
+   "virtual_seconds": 50.6,
+   "elapsed_before": 1019,
+   "latency_ms": 3750,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……第一步？那肯定是接收文档吧。但是毫秒级的话，直接跑模型肯定来不及。我之前的项目都是离线跑的，没处理过这种实时流。这步是不是得先把文档转成文本？还是说有什么更快的预处理手段？这块我完全没概念，您能提示一下通常的第一步操作是什么吗？",
+    "followup_question": "转文本是对的，这是让模型能读懂的前提。但光转文本不够快，因为大模型推理本身就很慢。要满足毫秒级，第一步其实是查缓存，看这篇文档以前有没有算过结果，有就直接返回，不用跑模型。你想想，查缓存这一步，该拿文档的什么信息去比对？",
+    "next_action": "clarify",
+    "question_id": "919d550078734d17ac4b267fdcfd00c0",
+    "next_question_id": "9e267a16cac946a181480ddb9d4ede58",
+    "assisted": {
+     "level": 1
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 3,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2285,
+     "output_tokens": 91
+    }
+   }
+  },
+  {
+   "n": 19,
+   "stage_id": "design",
+   "question": "转文本是对的，这是让模型能读懂的前提。但光转文本不够快，因为大模型推理本身就很慢。要满足毫秒级，第一步其实是查缓存，看这篇文档以前有没有算过结果，有就直接返回，不用跑模型。你想想，查缓存这一步，该拿文档的什么信息去比对？",
+   "question_id": "9e267a16cac946a181480ddb9d4ede58",
+   "interviewer_said": "转文本是对的，这是让模型能读懂的前提。但光转文本不够快，因为大模型推理本身就很慢。要满足毫秒级，第一步其实是查缓存，看这篇文档以前有没有算过结果，有就直接返回，不用跑模型。你想想，查缓存这一步，该拿文档的什么信息去比对？",
+   "candidate": {
+    "say": "呃……比对什么信息呢？如果是完全一样的文档，可能用文件名或者MD5值？但如果是内容稍微有点不一样的，比如改了个标点，这就不好办了。这块我真没接触过缓存策略，您能提示一下，一般是用文档的哪部分特征来做这个比对的吗？",
+    "act": "ask_hint",
+    "topic": "检索增强",
+    "level": "不会",
+    "pause": 4.654666686464552
+   },
+   "virtual_seconds": 53.2,
+   "elapsed_before": 1077,
+   "latency_ms": 3145,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……比对什么信息呢？如果是完全一样的文档，可能用文件名或者MD5值？但如果是内容稍微有点不一样的，比如改了个标点，这就不好办了。这块我真没接触过缓存策略，您能提示一下，一般是用文档的哪部分特征来做这个比对的吗？",
+    "followup_question": "MD5比对全量内容站得住，但计算耗时可能抵消缓存收益。如果为了省时间只取文档前一百字算哈希，会有什么风险？",
+    "next_action": "clarify",
+    "question_id": "9e267a16cac946a181480ddb9d4ede58",
+    "next_question_id": "c8640788b82f4cf0804d599aca546bc3",
+    "assisted": {
+     "level": 3
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5034,
+     "output_tokens": 66
+    }
+   }
+  },
+  {
+   "n": 20,
+   "stage_id": "design",
+   "question": "MD5比对全量内容站得住，但计算耗时可能抵消缓存收益。如果为了省时间只取文档前一百字算哈希，会有什么风险？",
+   "question_id": "c8640788b82f4cf0804d599aca546bc3",
+   "interviewer_said": "MD5比对全量内容站得住，但计算耗时可能抵消缓存收益。如果为了省时间只取文档前一百字算哈希，会有什么风险？",
+   "candidate": {
+    "say": "呃……如果只取前一百字，那要是两篇文档开头都一样，比如都是那种标准的“安全须知”，但后面内容完全不一样，这时候哈希值就撞了，缓存就会返回错误的结果。我这样理解对吗？",
+    "act": "ask_check",
+    "topic": "检索增强",
+    "level": "不会",
+    "pause": 5.348375477108428
+   },
+   "virtual_seconds": 36.4,
+   "elapsed_before": 1137,
+   "latency_ms": 3151,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……如果只取前一百字，那要是两篇文档开头都一样，比如都是那种标准的“安全须知”，但后面内容完全不一样，这时候哈希值就撞了，缓存就会返回错误的结果。我这样理解对吗？",
+    "followup_question": "这样说得通，哈希碰撞导致返回错误结果站得住。假设机器和预算都不能再加。回答质量、速度、能同时服务多少人，只能先保一样，你保哪个？",
+    "next_action": "clarify",
+    "question_id": "c8640788b82f4cf0804d599aca546bc3",
+    "next_question_id": "1e28402b82bb4e51a8ac3315f3ee5217",
+    "assisted": {
+     "level": 3
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5058,
+     "output_tokens": 82
+    }
+   }
+  },
+  {
+   "n": 21,
+   "stage_id": "design",
+   "question": "这样说得通，哈希碰撞导致返回错误结果站得住。假设机器和预算都不能再加。回答质量、速度、能同时服务多少人，只能先保一样，你保哪个？",
+   "question_id": "1e28402b82bb4e51a8ac3315f3ee5217",
+   "interviewer_said": "这样说得通，哈希碰撞导致返回错误结果站得住。假设机器和预算都不能再加。回答质量、速度、能同时服务多少人，只能先保一样，你保哪个？",
+   "candidate": {
+    "say": "呃……这个……保哪个呢？如果是我的话，可能……我觉得速度挺重要的，毕竟刚才一直在聊毫秒级响应。但是如果不保证质量，答错了也没意义啊。然后并发量的话，人多了服务器会崩吧……我有点拿不准，这种情况下通常是怎么权衡的？",
+    "act": "stuck",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 6.721031336280498
+   },
+   "virtual_seconds": 46.0,
+   "elapsed_before": 1180,
+   "latency_ms": 3457,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……这个……保哪个呢？如果是我的话，可能……我觉得速度挺重要的，毕竟刚才一直在聊毫秒级响应。但是如果不保证质量，答错了也没意义啊。然后并发量的话，人多了服务器会崩吧……我有点拿不准，这种情况下通常是怎么权衡的？",
+    "followup_question": "保速度。毫秒级响应是硬指标，慢了系统就不可用。质量靠缓存和校验兜底，并发高时直接拒绝多余请求，保住核心链路的快速响应。这是牺牲部分可用性换核心性能。按这个思路，文档进来后你第一步做什么？",
+    "next_action": "clarify",
+    "question_id": "1e28402b82bb4e51a8ac3315f3ee5217",
+    "next_question_id": "100938552cb64529ad51512c653fa38d",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 3,
+      "asked": false
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2052,
+     "output_tokens": 78
+    }
+   }
+  },
+  {
+   "n": 22,
+   "stage_id": "design",
+   "question": "保速度。毫秒级响应是硬指标，慢了系统就不可用。质量靠缓存和校验兜底，并发高时直接拒绝多余请求，保住核心链路的快速响应。这是牺牲部分可用性换核心性能。按这个思路，文档进来后你第一步做什么？",
+   "question_id": "100938552cb64529ad51512c653fa38d",
+   "interviewer_said": "保速度。毫秒级响应是硬指标，慢了系统就不可用。质量靠缓存和校验兜底，并发高时直接拒绝多余请求，保住核心链路的快速响应。这是牺牲部分可用性换核心性能。按这个思路，文档进来后你第一步做什么？",
+   "candidate": {
+    "say": "呃……那个，您说的“文档进来”，是指用户上传的原始文件，比如PDF或者Word这种？还是说已经是处理好的纯文本了？因为如果是原始文件的话，解析起来挺耗时的，这算在第一步里吗？",
+    "act": "ask_term",
+    "topic": "设计",
+    "level": "不会",
+    "pause": 15.82377952923569
+   },
+   "virtual_seconds": 56.2,
+   "elapsed_before": 1233,
+   "latency_ms": 2777,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是用户上传的原始文件，比如PDF或Word。回到刚才那一步：按这个思路，文档进来后你第一步做什么？",
+    "next_action": "control",
+    "question_id": "100938552cb64529ad51512c653fa38d",
+    "next_question_id": "100938552cb64529ad51512c653fa38d",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1822,
+     "output_tokens": 57
+    }
+   }
+  },
+  {
+   "n": 23,
+   "stage_id": "design",
+   "question": "保速度。毫秒级响应是硬指标，慢了系统就不可用。质量靠缓存和校验兜底，并发高时直接拒绝多余请求，保住核心链路的快速响应。这是牺牲部分可用性换核心性能。按这个思路，文档进来后你第一步做什么？",
+   "question_id": "100938552cb64529ad51512c653fa38d",
+   "interviewer_said": "我问的是用户上传的原始文件，比如PDF或Word。回到刚才那一步：按这个思路，文档进来后你第一步做什么？",
+   "candidate": {
+    "say": "呃……既然是保速度，那是不是得先快速判断一下这个文档以前有没有处理过？比如先算个哈希去查缓存？但如果是要解析PDF的话，感觉这一步就很慢……我有点理不清这第一步具体该干嘛，您能再给点提示吗？",
+    "act": "ask_hint",
+    "topic": "设计",
+    "level": "不会",
+    "pause": 7.6772562239678654
+   },
+   "virtual_seconds": 41.8,
+   "elapsed_before": 1295,
+   "latency_ms": 3489,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "先算哈希查缓存是对的，PDF解析慢可以只取文件元数据或前几页做比对。照这个做法，换你说说先做什么、再做什么。",
+    "next_action": "control",
+    "question_id": "100938552cb64529ad51512c653fa38d",
+    "next_question_id": "100938552cb64529ad51512c653fa38d",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "usual",
+      "source": "general",
+      "last": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5553,
+     "output_tokens": 90
+    }
+   }
+  },
+  {
+   "n": 24,
+   "stage_id": "design",
+   "question": "保速度。毫秒级响应是硬指标，慢了系统就不可用。质量靠缓存和校验兜底，并发高时直接拒绝多余请求，保住核心链路的快速响应。这是牺牲部分可用性换核心性能。按这个思路，文档进来后你第一步做什么？",
+   "question_id": "100938552cb64529ad51512c653fa38d",
+   "interviewer_said": "先算哈希查缓存是对的，PDF解析慢可以只取文件元数据或前几页做比对。照这个做法，换你说说先做什么、再做什么。",
+   "candidate": {
+    "say": "呃，那个……您说的“只取前几页做比对”，具体是指把这几页的内容转成文本再算哈希吗？还是说直接对文件的二进制数据截取一部分来算？因为PDF里有些元数据可能不影响内容，但会影响哈希值，这个界限怎么定呢？",
+    "act": "ask_term",
+    "topic": "设计",
+    "level": "不会",
+    "pause": 7.049877868504481
+   },
+   "virtual_seconds": 42.6,
+   "elapsed_before": 1344,
+   "latency_ms": 2770,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是直接截取文件二进制数据的前几页来算哈希。回到刚才那一步：按这个思路，文档进来后你第一步做什么？",
+    "next_action": "control",
+    "question_id": "100938552cb64529ad51512c653fa38d",
+    "next_question_id": "100938552cb64529ad51512c653fa38d",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1856,
+     "output_tokens": 65
+    }
+   }
+  },
+  {
+   "n": 25,
+   "stage_id": "design",
+   "question": "保速度。毫秒级响应是硬指标，慢了系统就不可用。质量靠缓存和校验兜底，并发高时直接拒绝多余请求，保住核心链路的快速响应。这是牺牲部分可用性换核心性能。按这个思路，文档进来后你第一步做什么？",
+   "question_id": "100938552cb64529ad51512c653fa38d",
+   "interviewer_said": "我问的是直接截取文件二进制数据的前几页来算哈希。回到刚才那一步：按这个思路，文档进来后你第一步做什么？",
+   "candidate": {
+    "say": "呃……那第一步就是……读取文件，然后截取开头的二进制数据？比如取前4KB或者多少字节，直接算个哈希值。然后拿着这个哈希去缓存里查……如果查到了就直接返回结果？但是……那个，怎么确定截取的长度够不够区分不同文档呢？万一两个不同的PDF开头一样怎么办……",
+    "act": "stuck",
+    "topic": "设计",
+    "level": "不会",
+    "pause": 4.405550087448218
+   },
+   "virtual_seconds": 45.9,
+   "elapsed_before": 1393,
+   "latency_ms": 4233,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……那第一步就是……读取文件，然后截取开头的二进制数据？比如取前4KB或者多少字节，直接算个哈希值。然后拿着这个哈希去缓存里查……如果查到了就直接返回结果？但是……那个，怎么确定截取的长度够不够区分不同文档呢？万一两个不同的PDF开头一样怎么办……",
+    "followup_question": "对，就是这个意思。先讲你打算怎么定这个长度，再讲撞了怎么办。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。你之前做的说明书问答，离工业现场挺近，为什么想往这边走？",
+    "next_action": "advance",
+    "question_id": "100938552cb64529ad51512c653fa38d",
+    "next_question_id": "5f1a631377514390bda58bc3ae34d88a",
+    "move_to": "match",
+    "assisted": {
+     "level": 3
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "usual",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5826,
+     "output_tokens": 113
+    }
+   }
+  },
+  {
+   "n": 26,
+   "stage_id": "match",
+   "question": "对，就是这个意思。先讲你打算怎么定这个长度，再讲撞了怎么办。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。你之前做的说明书问答，离工业现场挺近，为什么想往这边走？",
+   "question_id": "opening:match",
+   "interviewer_said": "对，就是这个意思。先讲你打算怎么定这个长度，再讲撞了怎么办。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。你之前做的说明书问答，离工业现场挺近，为什么想往这边走？",
+   "candidate": {
+    "say": "呃……那个，您说的“往这边走”，具体是指哪边呀？是继续做这种大模型微调的工作，还是说去搞那种更底层的、像刚才说的文档解析之类的工程实现？因为我之前主要就是在跑LoRA，不太确定您指的工业现场具体是偏算法应用还是偏系统开发。",
+    "act": "ask_term",
+    "topic": "职业动机",
+    "level": "半会",
+    "pause": 5.5164869721721095
+   },
+   "virtual_seconds": 50.3,
+   "elapsed_before": 1447,
+   "latency_ms": 2459,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是你个人的职业偏好。别管岗位具体做什么，就说你自己更想往算法应用还是系统开发方向走。",
+    "next_action": "control",
+    "question_id": "opening:match",
+    "next_question_id": "opening:match",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1845,
+     "output_tokens": 57
+    }
+   }
+  },
+  {
+   "n": 27,
+   "stage_id": "match",
+   "question": "对，就是这个意思。先讲你打算怎么定这个长度，再讲撞了怎么办。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。你之前做的说明书问答，离工业现场挺近，为什么想往这边走？",
+   "question_id": "opening:match",
+   "interviewer_said": "我问的是你个人的职业偏好。别管岗位具体做什么，就说你自己更想往算法应用还是系统开发方向走。",
+   "candidate": {
+    "say": "嗯……这个让我想一下啊。",
+    "act": "think",
+    "topic": "",
+    "level": "",
+    "pause": 4
+   },
+   "virtual_seconds": 16.0,
+   "elapsed_before": 1504,
+   "latency_ms": 72,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "你慢慢想。",
+    "next_action": "wait",
+    "question_id": "opening:match",
+    "next_question_id": "opening:match",
+    "control": true,
+    "engine": "control",
+    "decision": {
+     "intent": "wait",
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     }
+    },
+    "usage": {
+     "mode": "control"
+    }
+   }
+  },
+  {
+   "n": 28,
+   "stage_id": "match",
+   "question": "对，就是这个意思。先讲你打算怎么定这个长度，再讲撞了怎么办。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。你之前做的说明书问答，离工业现场挺近，为什么想往这边走？",
+   "question_id": "opening:match",
+   "interviewer_said": "你慢慢想。",
+   "candidate": {
+    "say": "呃，那个……您刚才说我的项目‘离工业现场挺近’，这个……具体是指哪方面呀？是因为我处理的是真实的说明书数据，还是说这种问答的形式比较贴近实际业务场景？我想确认一下您对这个‘近’的定义，怕我理解偏了。",
+    "act": "ask_term",
+    "topic": "职业动机",
+    "level": "半会",
+    "pause": 3.680135485670388
+   },
+   "virtual_seconds": 29.4,
+   "elapsed_before": 1520,
+   "latency_ms": 2438,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "都算。先挑你最想说的那样讲，再说说为什么是它。",
+    "next_action": "control",
+    "question_id": "opening:match",
+    "next_question_id": "opening:match",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1829,
+     "output_tokens": 54
+    }
+   }
+  },
+  {
+   "n": 29,
+   "stage_id": "match",
+   "question": "对，就是这个意思。先讲你打算怎么定这个长度，再讲撞了怎么办。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。你之前做的说明书问答，离工业现场挺近，为什么想往这边走？",
+   "question_id": "opening:match",
+   "interviewer_said": "都算。先挑你最想说的那样讲，再说说为什么是它。",
+   "candidate": {
+    "say": "嗯……那我选算法应用吧。主要是因为我做那个说明书微调的时候，虽然只是跑个LoRA，但看到模型回答格式变整齐了，能解决实际问题，挺有成就感的。我不太喜欢搞特别底层的系统开发，那个太复杂了，我目前Python和PyTorch也就刚入门，还是想先在大模型应用这块多积累点经验，看看怎么把模型调得更好用。",
+    "act": "answer",
+    "topic": "职业动机",
+    "level": "半会",
+    "pause": 4.271882842402579
+   },
+   "virtual_seconds": 45.9,
+   "elapsed_before": 1556,
+   "latency_ms": 2110,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……那我选算法应用吧。主要是因为我做那个说明书微调的时候，虽然只是跑个LoRA，但看到模型回答格式变整齐了，能解决实际问题，挺有成就感的。我不太喜欢搞特别底层的系统开发，那个太复杂了，我目前Python和PyTorch也就刚入门，还是想先在大模型应用这块多积累点经验，看看怎么把模型调得更好用。",
+    "followup_question": "好，微调让回答格式变整齐，这让你有成就感，我清楚了。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+    "next_action": "advance",
+    "question_id": "opening:match",
+    "next_question_id": "e91698c11a9049529129452fe96294d2",
+    "move_to": "questions",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5328,
+     "output_tokens": 75
+    }
+   }
+  },
+  {
+   "n": 30,
+   "stage_id": "questions",
+   "question": "好，微调让回答格式变整齐，这让你有成就感，我清楚了。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "question_id": "opening:questions",
+   "interviewer_said": "好，微调让回答格式变整齐，这让你有成就感，我清楚了。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "candidate": {
+    "say": "主要是训练还是部署？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 8.551789831686495
+   },
+   "virtual_seconds": 22.3,
+   "elapsed_before": 1609,
+   "latency_ms": 1817,
+   "attempts": 1,
+   "response": {
+    "answer": "主要是训练还是部署？",
+    "followup_question": "这点我不清楚。真去面试时，可以问带你的导师：‘入职前三个月，我主要是在数据清洗和微调上花时间多，还是更多参与模型部署上线？’这样能听到具体的分工比例。",
+    "next_action": "answer",
+    "question_id": "opening:questions",
+    "next_question_id": "800d0ecde6c440a7aa55ea5c6d2ec6b6",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2430,
+     "output_tokens": 108
+    }
+   }
+  },
+  {
+   "n": 31,
+   "stage_id": "questions",
+   "question": "这点我不清楚。真去面试时，可以问带你的导师：‘入职前三个月，我主要是在数据清洗和微调上花时间多，还是更多参与模型部署上线？’这样能听到具体的分工比例。",
+   "question_id": "800d0ecde6c440a7aa55ea5c6d2ec6b6",
+   "interviewer_said": "这点我不清楚。真去面试时，可以问带你的导师：‘入职前三个月，我主要是在数据清洗和微调上花时间多，还是更多参与模型部署上线？’这样能听到具体的分工比例。",
+   "candidate": {
+    "say": "用什么显卡资源？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 15.588672236684578
+   },
+   "virtual_seconds": 32.6,
+   "elapsed_before": 1634,
+   "latency_ms": 1702,
+   "attempts": 1,
+   "response": {
+    "answer": "用什么显卡资源？",
+    "followup_question": "这个我手上也没有信息，不好乱说。可以问哪些决定由这个岗位来做，哪些要跟别人商量。",
+    "next_action": "answer",
+    "question_id": "800d0ecde6c440a7aa55ea5c6d2ec6b6",
+    "next_question_id": "2c10612ae3784f3fa58915f690f12d50",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2495,
+     "output_tokens": 108
+    }
+   }
+  },
+  {
+   "n": 32,
+   "stage_id": "questions",
+   "question": "这个我手上也没有信息，不好乱说。可以问哪些决定由这个岗位来做，哪些要跟别人商量。",
+   "question_id": "2c10612ae3784f3fa58915f690f12d50",
+   "interviewer_said": "这个我手上也没有信息，不好乱说。可以问哪些决定由这个岗位来做，哪些要跟别人商量。",
+   "candidate": {
+    "say": "嗯，我没有别的问题了，谢谢老师。",
+    "act": "done",
+    "topic": "反问",
+    "level": "",
+    "pause": 4.047391336477769
+   },
+   "virtual_seconds": 16.0,
+   "elapsed_before": 1670,
+   "latency_ms": 1438,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，我没有别的问题了，谢谢老师。",
+    "followup_question": "今天就聊到这里，谢谢你的时间。",
+    "next_action": "finish",
+    "question_id": "2c10612ae3784f3fa58915f690f12d50",
+    "next_question_id": "6a41ff67854c410c8c0e5dfbd4b8aa90",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "no_questions",
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2544,
+     "output_tokens": 53
+    }
+   }
+  }
+ ]
+}

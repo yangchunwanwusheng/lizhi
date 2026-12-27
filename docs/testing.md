@@ -10,6 +10,22 @@ $env:PYTHON_DOTENV_DISABLED='1'
 export PYTHON_DOTENV_DISABLED=1
 ```
 
+## 12月27日的回归结果
+
+2026年12月27日，在Windows上以[本次测试的代码](https://github.com/yangchunwanwusheng/lizhi/commit/ad06837593b5d27520d517a8c73800cebaafcd4c)运行四套测试。后端使用Python3.13，工作流使用Python3.12，数据库用例使用一次性PostgreSQL16的8个空库。以下是本机结果，不与[GitHub的10个作业](https://github.com/yangchunwanwusheng/lizhi/actions/runs/52085521121)重复相加。
+
+|范围|通过|失败|跳过|跳过原因|
+|---|---:|---:|---:|---|
+|后端|4404|0|3|1项需要Windows没有的`resource`，另2项没有可指定的项目|
+|工作流|476|0|3|需要显式开启真实模型合同测试，本轮未开启|
+|执行引擎|698|0|0|无|
+|前端单测|283|0|0|无|
+|合计|5861|0|6|共5867项，不重复计入子测试|
+
+生产构建另行通过。构建器提示部分分块压缩后超过500KB。另在本机Edge对当场对质做过离线页面走查，包括窄屏、显示执行行和再考。接入真实模型的连续运行另见[稳定性记录](../benchmarks/stability/README.md)，不能替代跳过的3项合同测试。
+
+[连续使用与重启](../benchmarks/stability/README.md)另有两组记录。接入真实模型时635次请求0失败，离线容器环境1280次请求0失败。两组均为脚本驱动的合成用户。
+
 ## 改了哪里跑哪里
 
 都在仓库根目录执行：
@@ -22,7 +38,7 @@ export PYTHON_DOTENV_DISABLED=1
 |WorkSwarm小组|在`integrations/workswarm`里：`uv run --no-project --python 3.12 --prerelease=allow --with 'openjiuwen[observability]==0.1.22' --with pytest python -m pytest -q tests`|
 |页面|`npm --prefix frontend run build`，再到`frontend`里跑`node --test tests/*.test.mjs`|
 
-后端全量要十几分钟，平时只跑相关的：
+后端全量耗时受机器负载影响。平时可按改动选择相关测试。
 
 ```shell
 uv --directory backend run --locked --extra dev pytest -q tests/integration/test_mind_http.py
@@ -83,4 +99,4 @@ node tests/product-mind.mjs
 
 ## 自动检查
 
-推送和提PR时，[GitHub Actions](../.github/workflows/tests.yml)会跑引擎、后端、工作流服务、WorkSwarm小组和页面的测试，再用Docker把整套启动一遍，不需要任何密钥。引擎和小组在Windows和Ubuntu上各跑一遍。后端另配一个PostgreSQL，把上面说的会跳过的数据库用例也跑了。
+推送到main、提交PR或手动触发时，[GitHub Actions](../.github/workflows/tests.yml)会跑引擎、后端、工作流服务、WorkSwarm小组和页面的测试，再用Docker把整套启动一遍，不需要任何密钥。引擎和小组在Windows和Ubuntu上各跑一遍。后端另配一个PostgreSQL，把上面说的会跳过的数据库用例也跑了。

@@ -1,0 +1,3096 @@
+{
+ "9f4593260fc0cc0c2c2c5b41": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问解题思路，面试官给出了先分析分布再重算的具体步骤骨架，属于有效回答。"
+ },
+ "01974ab592d2ac2396494e0e": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问回答方向，面试官明确指定了“业务补偿”这一回答骨架并指示继续，属于有效回应。"
+ },
+ "365bc2f2c9538286c13444e7": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问回答角度，面试官明确指出了考察点（动机与契合度）并给出了具体的回答骨架（结合过往经历谈兴趣）。"
+ },
+ "4f42b843631c1c16ed845b75": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问了术语定义，面试官明确解释了“混淆”的具体含义，属于直接回应。"
+ },
+ "4ee49f4f1c3e3292df8e4d8c": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问术语具体含义，面试官明确确认了候选人的理解并举例说明，属于直接回应。"
+ },
+ "a702e7cf8d72b5e3c6ed1bac": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "面试官明确肯定了候选人的理解（“这样说得通”），符合“问自己说得对不对”的判定标准，虽然后续转换了话题，但已直接回应了所问内容。"
+ },
+ "cd32ace41f9a0523dbe42f69": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问术语边界，面试官明确回答“都算”并给出后续指引，属于直接回应。"
+ },
+ "9abde0833d564c096b143b57": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人确认自己的理解是否正确，面试官明确肯定“说得通”并解释了原理，属于直接回应。"
+ },
+ "5fb3fb68c1af706c7851b0a2": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问‘设计’的具体指代范围，面试官明确回答是‘具体的字段名’，直接消除了候选人的疑问。"
+ },
+ "e1c52a3492151c096c7dc261": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问自己的理解是否正确，面试官明确回应“站得住的”，符合直接回应的定义。"
+ },
+ "70b0344686f0d1a2fa918576": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人澄清题意，面试官明确指定了‘页面上显示的额外标签’并引导继续回答，属于有效消解疑问。"
+ },
+ "6347a35471a61e34fdcbfcb9": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问回答思路，面试官给出了基于错误类型的处理框架（重试或通知），符合“给了回答的骨架”的标准。"
+ },
+ "83abd02c9b738288215cf877": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问回答方向（问这题怎么答），面试官明确排除了具体命令，指定了“设计查询接口”这一回答骨架，属于有效回应。"
+ },
+ "45f3964f53501469eb20b721": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问理解是否正确，面试官明确回应“说得通”、“站得住”，属于直接确认了候选人的思路。"
+ },
+ "d1c22080f47846cc2691e354": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问回答侧重点，面试官明确指示聚焦于“具体操作”这一核心骨架，属于给出了回答方向。"
+ },
+ "658fd0bcc2d9e2ee2fc22f7f": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问了术语定义，面试官明确解释了“一致性”通常指完全匹配，并说明了误差处理的前提，属于直接回应了所问内容。"
+ },
+ "0801c40c4f6dcc38907ab4d4": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人澄清了“具体是哪一步”的定义，面试官明确确认理解正确并解释了执行阶段的概念，属于直接回应。"
+ },
+ "a447e78ca49ad0ef8c1138eb": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问队列类型，面试官明确回答是普通FIFO队列并引导继续，属于直接回应题意。"
+ },
+ "3e255f442abf609e9da61ce3": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问理解是否正确，面试官明确回应“说得通”、“站得住”，属于直接确认了候选人的观点。"
+ },
+ "49e6ede8abc27a59a7c6ef23": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人澄清了术语定义，面试官明确确认了该理解是正确的。"
+ },
+ "3aa17aa3a1847b22135f69ca": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问术语定义，面试官明确界定了“任务编排”在此处指代拆解逻辑及串联调度，消除了歧义。"
+ },
+ "5a73dfe094ec09339ad7c7c3": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问自己的理解是否正确，面试官明确回应“站得住”并确认了该方法的有效性，符合“问自己说得对不对”的判定标准。"
+ },
+ "1bf2c6bb7d7b9414c786101e": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问回答方向，面试官明确给出了选择权并允许候选人自选熟悉的角度，属于提供了回答的骨架和指引。"
+ },
+ "6f17b793f3da4d4833ad73f2": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人澄清了术语定义，面试官明确指定了所指情形（网络异常或内部报错），消除了歧义。"
+ },
+ "d3e22f1fad8322653cea4432": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人澄清了术语含义，面试官明确回答了是“特别零星的几个错误”，消除了歧义。"
+ },
+ "9016ae29b04ddf2965dd2545": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问术语定义，面试官通过肯定候选人的举例并解释其含义，直接消除了疑问。"
+ },
+ "269183c3d779fceba08572be": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问回答侧重点，面试官明确指定关注“逻辑步骤”并指示继续，属于直接回应了“这题怎么答”的疑问。"
+ },
+ "7e65ea8b00480ec5e6d245c9": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人澄清了‘存到哪里’的具体含义，面试官明确选择了‘直接发到消息队列’这一选项并解释了原因，属于直接回应。"
+ },
+ "82f53a2db8ed30934352d1b0": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问侧重点，面试官明确指出了设计题的考察核心（权衡与风险控制）并给出了具体的追问方向，属于给了回答骨架。"
+ },
+ "24bbf0662ca4c4434066d85e": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人澄清题意，面试官明确指定了是“切分粒度大小”，消除了歧义。"
+ },
+ "8873364e766e2624061a8a53": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问自己的理解是否正确，面试官明确回应“站得住”，符合直接回应的定义。"
+ },
+ "71dd927f358a1b03ee362112": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问理解是否正确，面试官明确肯定“说得通”并解释了逻辑，属于直接回应。"
+ },
+ "fbbe999a8b3690a1f5184036": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问自己的理解是否正确，面试官明确回应“站得住”，符合直接回应的定义。"
+ },
+ "33e8eaf43e522e0dd7a80c7e": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人澄清术语歧义，面试官明确指定了具体含义并引导继续回答，属于有效回应。"
+ },
+ "914aa2d46a0385a087d770a7": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问术语定义，面试官明确解释了是指内容结构统一而非排版，并引导继续回答，属于有效回应。"
+ },
+ "0ab62f097014d2df0bf14a6a": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "面试官明确肯定了候选人的思路（“这样说得通”），属于对“问自己说得对不对”的有效回应，尽管随后转换了话题。"
+ },
+ "8ef191d784cf872e6ea524b7": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问了术语的具体指代范围，面试官明确指出了是“数据整理环节”，消除了歧义，符合“解释了那个词或情形”的判定标准。"
+ },
+ "b61cd32c1d5e3fca3d05cdc3": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问了‘同一类问题’的定义粒度，面试官明确回答‘都算’并给出了后续回答的建议，直接消除了候选人的疑问。"
+ },
+ "ecb92b9b66e781e4e14d0804": {
+  "asked": true,
+  "answered": false,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问术语定义，面试官仅澄清了概念指向但未解释具体含义或操作方式，且直接要求继续答题，属于未正面回答。"
+ },
+ "ceb56437017eb6e6f3a12f0f": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问理解是否正确，面试官明确肯定“说得通”并确认了自增主键的唯一性，属于直接回应。"
+ },
+ "8bf18af22f02771c17be7a23": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问了题目中“区分”的具体含义，面试官明确澄清是指“用户在页面上看的时候”，消除了歧义。"
+ },
+ "962db69893b89bc5e7ec0475": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问侧重点，面试官明确指出了侧重权衡并给出了具体的考察方向（误匹配风险控制），属于回答了‘这题怎么答’。"
+ },
+ "e17c06fd2194dab69755bf1f": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人澄清了术语定义，面试官明确指定了所指情形（网络异常或内部报错），属于直接回应并消除了疑问。"
+ },
+ "583af64859a026fae291fc02": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问了‘同一类问题’的定义粒度，面试官明确回答‘都算’并给出了后续回答的建议，直接消除了候选人的疑问。"
+ },
+ "62ee949cfabf1460241a01da": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问回答方向，面试官明确指定了“业务补偿”这一回答骨架并示意继续，属于有效回应。"
+ },
+ "d8cc1022baf1b536d6e63323": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问术语定义，面试官通过肯定候选人的举例并解释其含义，直接消除了疑问。"
+ },
+ "b69c4a1711f9b3ee821281c3": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问理解是否正确，面试官明确回应“说得通”、“站得住”，属于直接确认，随后才开启新话题。"
+ },
+ "ce5aa1ddd7f031c468d07053": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问术语具体含义，面试官明确确认并举例解释，属于有效回答。"
+ },
+ "99e39daabb5d2f3008f5b106": {
+  "asked": true,
+  "answered": false,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问术语定义，面试官仅澄清了概念指向（主动断开连接）但未解释具体含义或操作方式，且直接要求继续答题，属于未正面解答疑问。"
+ },
+ "2d628d2daa5c4a8f13f0b3d5": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人澄清题意，面试官明确指定了“数据整理环节”这一范围，消除了歧义，属于有效回应。"
+ },
+ "36cfca4aaefc396b7c26fe43": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问了问题意图，面试官明确了需要回答的具体内容（字段名），属于有效回应。"
+ },
+ "aecedcf418b4b175bddfeba5": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问回答方向，面试官明确给出了选择权并指示继续作答，属于有效回应。"
+ },
+ "8371a2a7484090cb0c2413a0": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问回答侧重点，面试官明确指示聚焦于“具体操作”这一核心环节，属于给出了回答骨架。"
+ },
+ "a4185ddc7da827c52670c104": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人澄清术语歧义，面试官明确指定了所指的具体含义（BM25和向量占比），消除了疑问并推进流程。"
+ },
+ "4d5c5d680220d6e49d5edbf0": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "面试官明确指出了考察重点是动机与场景契合度，并给出了结合过往经历的回答骨架，属于直接回应了‘怎么答’的提问。"
+ },
+ "9fe6ce4fae328ee448e9afe6": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人确认理解是否正确，面试官明确肯定“说得通”并复述了核心逻辑，属于直接回应。"
+ },
+ "64c135e4d954f5b9cac2748a": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问自己的SQL写法是否正确，面试官明确回应“这样说得通”并确认了逻辑，属于直接回答了候选人的疑问，随后转换话题不影响本次回应的有效性。"
+ },
+ "1f26f52e30e6b690b0f708c3": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问回答思路，面试官给出了基于错误类型的处理框架（重试或通知），符合“给了回答的骨架”的定义。"
+ },
+ "0eb4c499b768ceb32524f8b6": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问自己的理解是否正确，面试官明确回应“站得住”并确认了方法的有效性，符合直接回应的标准。"
+ },
+ "609a821a8f487f20493997d7": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问术语定义，面试官明确解释了是指内容结构统一而非排版，并引导继续回答，符合答到标准。"
+ },
+ "18f3376528475d745215e165": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问自己的理解是否正确，面试官明确回应“站得住的”，属于直接确认，随后追问细节不影响已作答的事实。"
+ },
+ "1c9cb1b97274dcac89399178": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人澄清队列类型，面试官明确回答是普通FIFO并引导继续，无事实错误。"
+ },
+ "42331e4fe426d8f84bb98091": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人澄清了术语的具体指向，面试官明确界定了范围并给出了回答骨架（先讲拆解逻辑，再讲串联调度），属于有效回应。"
+ },
+ "73cff985ed784154b9053b5b": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问自己的理解是否正确，面试官明确回应“站得住”，符合直接回应的定义。"
+ },
+ "cebb06f1c30e463669e7eb6c": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问题意边界，面试官明确回答“都算”以消除歧义，并引导继续作答，属于有效回应且无事实错误。"
+ },
+ "c6420f42ae0def9340bc54a8": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人澄清题意，面试官明确指定了是“切分粒度”并消除歧义，属于有效回应。"
+ },
+ "7c1a5c2bde65e63d0ed99b01": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问了术语定义，面试官明确解释了“一致性”通常指完全匹配并说明了误差处理逻辑，虽然后续转换了话题，但在技术层面已直接回应了疑问。"
+ },
+ "8cd3f917415f03806774d3e6": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问“区分”的具体语境，面试官明确界定为“用户在页面上看的时候”，消除了歧义并引导继续回答，符合答到标准。"
+ },
+ "64d1945382d76cf6cc43b78b": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问自己的理解是否正确，面试官明确回应“站得住”，属于直接确认，随后开启新话题不影响本次回答的有效性。"
+ },
+ "865f010dabd1966d01f35a2d": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问回答方向，面试官明确指定了考察点是设计查询接口而非具体命令，给出了回答骨架。"
+ },
+ "b03cc90990c34d7e148d5adf": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人澄清题意，面试官明确指定了存储位置并解释了内存记录的处理逻辑，直接回应了疑问。"
+ },
+ "6604a56568a4126859e2a460": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人确认理解是否正确，面试官明确肯定“说得通”并解释了原因，属于直接回应。"
+ },
+ "2818bde8a37275200f5e0b33": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问回答侧重点，面试官明确指定关注逻辑步骤并允许继续，属于直接回应。"
+ },
+ "ee51aa1ca17693912dffb3a7": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人澄清题意，面试官明确解释了“哪一项信息”指页面上的额外标签并确认了问题范围，属于有效解答。"
+ },
+ "1c4ab18ae7ccb13797980d62": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问理解是否正确，面试官明确回应“站得住”，属于直接确认，且无事实错误。"
+ },
+ "ff24ae6827ec99088d5f8f6c": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问理解是否正确，面试官明确肯定“说得通”并解释了逻辑，属于直接回应。"
+ },
+ "135c289e7b721add7c1c38c8": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问理解是否正确，面试官明确肯定“说得通”并解释了合理性，属于直接回应了所问内容。"
+ },
+ "f6e59feaffb07358a4ca0cd3": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人澄清了术语含义，面试官明确指定了具体情形并推进流程，回应有效且无事实错误。"
+ },
+ "1ec6be2bf2e6defbf59404d7": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人澄清了‘具体是哪一步’的定义，面试官明确肯定并确认了该理解，属于直接回应了题意疑问。"
+ },
+ "adfaa869279523e251afe433": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人澄清了术语定义，面试官明确确认了该理解正确，属于直接回应并消除了疑问。"
+ },
+ "06d6d2c2e8be61a7a61f3593": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人询问分析切入角度，面试官给出了具体的执行步骤（先看分布再重算），属于提供了回答骨架，随后切换话题。"
+ },
+ "f075bc7792ad9fd13a8861ba": {
+  "asked": true,
+  "answered": true,
+  "error": false,
+  "error_detail": "",
+  "reason": "候选人澄清了术语含义，面试官明确界定了“特别零星”并指示继续作答，属于有效回应且无事实错误。"
+ },
+ "f927486cf1026ee62cbd6225": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅表达困惑并请求提示，无实质内容；面试官通过确认MQ方案及追问存储位置提供了台阶；候选人后续仅复述问题或提出新疑问，未给出具体实现机制。"
+ },
+ "2b3019b6364a3a82e77df42c": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已给出FIFO放队尾的实质方案；面试官后续通过缩小场景（加急标记）提供台阶；候选人最终回答了插队位置（队首或同类后），属于针对该题的实质内容。"
+ },
+ "13a0744db4b4646cf5d0c034": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提出RRF和归一化思路（有实质）；面试官随后将问题缩小为向量分如何归一化到0-1（给台阶）；候选人回答了Min-Max归一化具体做法（恢复实质）。"
+ },
+ "63c3aa423902ca44d0916d77": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提出保质量的观点（有实质）；面试官后续通过缩小场景至队列处理及SQL实现给予台阶；候选人最终给出了具体的SQL排序方案（恢复）。"
+ },
+ "3470017e4555d4306478432d": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅承认未细想并请求提示，无实质内容；面试官通过澄清概念（差异代表不确定性而非难度）和确认做法给出了台阶；候选人随后解释了坚持算术平均的理由（反映综合表现、拉开差距），构成了针对该题的实质判断依据。"
+ },
+ "c99f3154bc81a349565bedcc": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": false,
+  "reason": "候选人首句已指出总耗时无法定位具体环节（实质内容）；后续面试官切换话题且未对原题提供台阶，候选人也未再回答原题。"
+ },
+ "0220acf50a08203e1a1498ad": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句提出了加系统提示词的具体做法；面试官给出了构建矛盾测试集和引用原文的线索；但候选人仅承认未覆盖该场景，未就检测方法给出实质回答，随后话题转移。"
+ },
+ "9e3a3d819cfe953c5c390608": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅表示遗忘并请求提示，无实质内容；面试官通过缩小问题范围（聚焦用户如何区分相同文案的记录）提供了台阶；候选人在后续两轮中仅进行反问和犹豫，未给出具体区分依据。"
+ },
+ "11edb7bd94afa88b06014d6e": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅推脱未给实质内容；面试官澄清问题范围属于给台阶；候选人在第一轮回复中具体描述了通过观察QPS与错误率曲线拐点来确认临界值的方法，包含实质内容。"
+ },
+ "7a85375197595cdcf626f0f6": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": false,
+  "reason": "候选人在第一句已给出正则切断并列操作和误拆括号的具体错误案例，具备实质内容；随后面试官切换至系统设计新题，未对原题提供台阶，候选人也未在原题上恢复。"
+ },
+ "f1b3a3f7d156ac5e5b527f4c": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句提出了用数据库存状态的方案，算有实质内容；面试官随后给出了具体操作提示（改状态写库）并追问后果，属于给台阶；但候选人后续回答仅停留在推测且表示不确定，未给出确切的判断依据或机制，随后话题切换，故未恢复。"
+ },
+ "4fca9682cdf3918453d5c27d": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句提到了处理请求超时这一实质做法；面试官后续通过缩小问题范围（询问空内容判断）提供了台阶；候选人在缩小后的问题上提出了检查JSON字段是否为空或长度为0的具体判断逻辑，属于实质内容。"
+ },
+ "d531c60d09a3df6659235513": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提出按用户ID和时间查并提及索引优化（有实质）；面试官提示使用ES并引导讲流程（给台阶）；候选人随后描述了从流水取参、查ES、解析request_id回写的具体步骤（恢复）。"
+ },
+ "4082542e6e82f09294921e54": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人初始未提供实质方案；面试官通过引导队列思路并缩小到代码实现步骤提供了台阶；候选人最终描述了后台任务轮询数据库的具体逻辑，属于实质内容。"
+ },
+ "9e617d466ec24c07f1e80b05": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅猜测无实质方案；面试官提供了计时器及计算时长的具体线索（台阶）；但候选人最终仍停留在反问答题方向，未输出判断超时或切断的具体逻辑。"
+ },
+ "b871d3a9fd7561c68ec0337e": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅表示无数据；面试官将问题从“检索延迟”缩小/转换为“融合权重依据”（给台阶）；候选人回答了新问题的实质内容，但未回答原题关于延迟的实质内容。"
+ },
+ "90178e7dd583ca79eb1016bc": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提出'看出现频率'这一实质判断依据；面试官随后通过提供量化线索并缩小问题至'第一步做什么'给予台阶；候选人在后续对话中明确回答了具体做法（翻日志、捞query、人工确认意图）及决策逻辑，完成了恢复。"
+ },
+ "5933abf541d7bb4c86e2f046": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅复述题目并求助无实质内容；面试官通过解释ACK机制并结合项目场景给出提示（台阶）；候选人在后续回答中给出了“解析消息、查Redis状态、决定动作”的具体做法，恢复了实质内容。"
+ },
+ "a43e8fe41f0624310e80a9a4": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": false,
+  "reason": "候选人首句已给出具体场景（补选/抢座）和应对机制（限流统计），具备实质内容；面试官随后转换话题询问求职意向，未对原题提供台阶，候选人也未再回答原题。"
+ },
+ "c3c5e1abb3e9faa41eb6fdee": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅猜测现象且明确表示不确定；面试官通过缩小场景（保质量、内存满时挤掉谁）提供台阶；候选人在缩小后的场景中给出了具体的淘汰策略（挤掉占内存大且不重要的任务），属于实质内容。"
+ },
+ "ca452928f5432d8ae398b701": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句提出了表格转Markdown/HTML的具体方案；面试官后续通过确认OCR、提示滑动窗口及询问第一步进行了引导；候选人在引导下给出了统一格式清洗及打元数据标签的实质步骤。"
+ },
+ "d8df6b15069636be493e9605": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提出人工核对和顺序互换两个具体验证方法；面试官随后针对分差大的情况给出缩小范围的提示；候选人据此回答了人工复核极端值的具体做法，属于实质内容。"
+ },
+ "12d79f1413956433bccc7aa4": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": false,
+  "reason": "候选人首句已提出“完整性、通顺度”等具体判断依据，具备实质内容；后续面试官直接给出标准答案并切换话题，未提供引导性台阶，候选人也未再就该题补充回答。"
+ },
+ "a18fb48c99890cfc9ea22a45": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅表达困惑未给出方案；面试官提供了关键词提取的台阶并进一步缩小到风险控制；候选人针对缩小后的问题提出了基于用户反馈和日志监控的具体判断依据。"
+ },
+ "edca7fdc2aeff12850ef3f8a": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅反问求提示无实质内容；面试官通过缩小场景（两次打分差异处理）和给出线索（引入第三裁判）提供台阶；候选人在第二轮正确描述了多数决或取中位数的具体处理逻辑，恢复了实质内容。"
+ },
+ "f7aaa6a9427fadf4ca5cfaaa": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅表示凭感觉且请求提示，无实质内容；面试官通过询问具体格式模板给出台阶；候选人随后提出了将动作拆解为带序号列表的具体做法，属于实质内容。"
+ },
+ "d712a8415467ec3ca269b492": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提出通过离线评测反推的实质方法；面试官随后给出检查分词的台阶；候选人最终给出了调整切分策略和自定义词典的具体解决方案。"
+ },
+ "4eaaa618a64daa9bc0e5922c": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句已提出“自动重试”这一具体策略；面试官后续提供了计数器实现提示及平衡维度的引导（台阶）；但候选人未基于引导给出平衡方案，而是转移话题询问团队情况，未恢复实质回答。"
+ },
+ "1f113520842428d8464ee7dc": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅提问未给出实质判断；面试官给出了关键指标及解释作为台阶；候选人随后仅追问定义细节，未就原问题或缩小后的问题给出实质性回答即被切断。"
+ },
+ "e3be6dd186fd31d936c6f0e8": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句已指出‘熟悉感’和‘预训练见过类似思路’这一实质机制；面试官后续通过缩小问题范围（看分数变化、具体操作步骤）提供了台阶；但候选人在两轮回复中均停留在反问和确认细节，未就验证方法或判断依据给出新的实质性回答。"
+ },
+ "9dd46c131df9188235e02a0f": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已指出排除依赖外部知识的题（有实质）；面试官给出了具体定义并追问处理步骤（给台阶）；候选人回答直接剔除并解释了原因（针对缩小后的问题有实质）。"
+ },
+ "d31ee112ca5fd7d427d8cf57": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句提出了日志汇总的具体做法；面试官后续提供了对账思路及缩小问题的台阶（查什么）；但候选人最终仍表示难定位并继续索要具体方向，未给出实质性判断依据。"
+ },
+ "b47db1fded734668b8640752": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已指出靠时间区分（实质内容）；面试官给出ID线索（台阶）；候选人随后正确解释了自增主键机制（恢复）。"
+ },
+ "d30b32ce83103e200d7eec7a": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅表示不会；面试官通过解释总耗时概念并引导思考具体步骤提供了台阶；候选人虽指出总耗时的局限性，但明确表示不知道如何拆分记录，未给出实质做法。"
+ },
+ "7018f184db463c3b9bf80431": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅猜测看loss且未给出具体排查手段；面试官通过缩小问题范围（区分数据与模型问题）并给出对比实验线索作为台阶；候选人最终仍表示无法区分，未输出实质内容。"
+ },
+ "20a6cca4aa87224d1e9fcee9": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅表达困惑并求提示，无实质内容；面试官给出了明确线索（引入MQ、存Topic）；候选人后续仅复述了MQ消费的基本概念并再次表示模糊和求提示，未给出针对该场景的具体处理机制或判断依据。"
+ },
+ "ec19944b7a9050aac25c999e": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅反问未给出实质判断；面试官给出了关键指标及解释（台阶）；候选人随后仅追问定义细节，未就原问题或缩小后的问题给出实质性回答即被切断。"
+ },
+ "3d84c3ae66cb8c62385dd1c9": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅猜测未给实质方案；面试官提供了计时器及差值判断的具体思路作为台阶；但候选人最终仍在反问答题方向，未输出计算时间差或抛异常等实质内容。"
+ },
+ "0f9fb4b18711ba0d4d479d74": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅猜测看loss无实质；面试官通过缩小问题范围（区分数据/模型问题）并给出具体对比思路（用基线模型测试）提供了台阶；但候选人最终仍表示无法理解对比逻辑，未输出实质内容。"
+ },
+ "edb1c9c2c3fcd06fa4022ec0": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅表示无数据；面试官随后将问题从“检索延迟”切换为“融合权重依据”，属于换题而非给台阶；候选人回答的是新话题，未恢复对原题的回答。"
+ },
+ "b1a1a389b56a1ed884592e9c": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅复述题目并求助无实质；面试官通过解释ACK机制并结合项目场景给出了具体台阶；候选人在第二轮针对缩小后的问题（消费者拿到消息后先做什么）给出了查Redis状态的具体做法，属于实质内容。"
+ },
+ "59d1daad590e92ec9fadc0f3": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提出RRF和归一化思路（有实质）；面试官将问题缩小为向量分如何归一化到0-1（给台阶）；候选人回答了Min-Max归一化具体做法（恢复实质）。"
+ },
+ "f0f15ef8bb608bfa44094b37": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅表达困惑和反问，无实质内容；面试官通过缩小问题范围（从宏观权衡到具体队列处理再到SQL写法）提供了台阶；候选人最终给出了具体的SQL排序方案，属于实质内容。"
+ },
+ "e231b1c7ed19032b20f3e841": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅表达困惑并请求提示，无实质内容；面试官给出了具体实现方案（改状态写库）作为台阶；候选人后续仅复述了不改状态的后果且未深入机制，随后话题切换至非技术问题，未在原题上恢复实质回答。"
+ },
+ "131838ecb2e416f8931452df": {
+  "first_has_substance": false,
+  "scaffold": false,
+  "recovered": true,
+  "reason": "候选人首句仅推脱未提供实质内容；面试官澄清提问方向而非给予台阶；候选人在第一轮回复中明确描述了通过观察Grafana面板上错误率曲线突变点来确认临界值的具体做法，属于实质内容。"
+ },
+ "c388963ae19d035f2e03b6fe": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句提出了“加强提示词约束”这一具体做法，算有实质内容；面试官给出了“构建矛盾测试集”和“要求引用原文”的具体检测线索，属于给台阶；但候选人仅承认未覆盖此类case，未就检测方法本身给出实质性回答，随后话题转移。"
+ },
+ "e1738dfe66badc6b40a66cc1": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已指出靠时间区分（实质内容）；面试官随后给出“数据库自增主键id”作为线索（台阶）；候选人接着正确解释了利用自增ID确保唯一性的机制（恢复）。"
+ },
+ "17742ffd97efe6b6da5b041d": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提及人工核对和顺序互换等实质方法；面试官随后将问题缩小为‘分差大时第一步做什么’提供台阶；候选人针对该缩小后的问题给出了‘人工介入复核原文’的实质回答。"
+ },
+ "d9437bb861eff65e1b04cc70": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": false,
+  "reason": "候选人首句已指出总耗时无法定位具体环节（实质内容）；面试官虽在第2轮末尾说“接着说”，但中间插入了新项目话题且未提供缩小范围或线索等有效台阶，候选人最终也未给出拆分记录的具体做法。"
+ },
+ "ea0ee97b4179daea308ce068": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅猜测现象未提策略；面试官通过缩小问题范围（保哪个指标、挤掉哪个任务）提供台阶；候选人在第二轮针对缩小后的问题给出了具体的淘汰依据（占内存大且不重要的任务），属于实质内容。"
+ },
+ "744b2cbb2701115a48f05e07": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人初始未提供实质方案；面试官通过引导队列思路并缩小问题至‘最先写哪一部分’提供了台阶；候选人随后描述了后台任务轮询的具体实现逻辑，属于针对该题的实质内容。"
+ },
+ "8aadadfa0a374a1b0b320637": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句已提出'熟悉感/预训练见过思路'的实质机制；面试官后续通过缩小问题（看分数变化）和给出判断标准提供了台阶；但候选人在最后仍停留在询问实验范围（单题还是批量），未就验证步骤给出实质性执行方案。"
+ },
+ "baa8f16b27efb519985253d8": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅表示不会；面试官通过解释总耗时原理并引导思考具体步骤提供了台阶；候选人虽判断出总耗时的局限性，但明确表示不知道如何拆分记录，未给出针对定位慢步骤的具体做法。"
+ },
+ "9d76f802c484ddebd3a6f39a": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅承认未思考并请求提示，无实质内容；面试官通过澄清概念（差异代表不确定性而非难度）和确认做法提供了台阶；但候选人后续仅复述了原本就会的算术平均做法，并未针对‘如何定权重’这一核心难点给出新的判断依据或具体调整策略。"
+ },
+ "2e6bb2a3e5f07eb893bbea74": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提出通过离线评测反推的实质方法；面试官后续给出了检查分词的提示（台阶）；候选人最终给出了调整切分策略和自定义词典的具体做法（恢复）。"
+ },
+ "b1d7dc5edd9537a56fa1f960": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅表示凭感觉且请求提示，无实质内容；面试官通过询问具体格式模板提供了台阶；候选人随后给出了将动作拆解为带序号列表的具体做法，恢复了实质内容。"
+ },
+ "61dfa4b8e36f6867280efbe0": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提出索引/分区优化思路（有实质）；面试官提示使用ES并引导讲流程（给台阶）；候选人随后完整描述了从流水取参、查ES、解析ID到回写的具体步骤（恢复）。"
+ },
+ "49538b1a7404d9eaea785fee": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提出表格转Markdown的实质方案；面试官后续通过确认OCR、解释滑动窗口机制并追问第一步提供了台阶；候选人最终回答了统一格式清洗及打元数据标签的实质步骤。"
+ },
+ "ad501b959848e2e3287671e7": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅表达困惑无实质方案；面试官提供了关键词提取的具体思路作为台阶；候选人随后基于该思路提出了通过用户反馈和日志监控来发现误匹配的具体做法，属于针对同一问题的实质内容。"
+ },
+ "e4b54f7f8241691a4cb2430a": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提及排除依赖外部知识的题（有实质）；面试官随后给出了具体定义和场景提示（有台阶）；候选人在提示后明确回答第一步是剔除并标记为无效题目（有实质恢复）。"
+ },
+ "a3d96a22bba285b75cb54f02": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": false,
+  "reason": "候选人首句已提出“看表述完整性、通顺度”的具体判断依据，算有实质内容；随后面试官直接给出标准答案并切换话题至反问环节，未提供引导性台阶，候选人也未再就该题补充回答。"
+ },
+ "fc06be652a9994084df499c8": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句已提出“自动重试”这一实质方案；面试官后续提供了计数器实现提示及权衡维度的台阶；但候选人未就平衡点给出具体做法，而是反问并转移话题，未恢复实质内容。"
+ },
+ "37155f56797b28e20d996958": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": false,
+  "reason": "候选人在第一句中已给出正则切断并列操作和误拆括号两个具体错误案例，具备实质内容；随后面试官切换至系统设计新题，未对原题提供台阶，候选人也未就原题恢复回答。"
+ },
+ "8a8cdd2275add60d3c55f96c": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句已提出日志汇总方案（有实质）；面试官后续提供了对账思路及具体追问台阶；但候选人在两轮引导后仍未能给出针对缺失记录的具体排查或补偿机制，仅停留在反问和困惑中。"
+ },
+ "912cb5cd6cb7687a04f9b72c": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅表示遗忘并请求提示，无实质内容；面试官通过缩小问题范围（聚焦用户视角下的区分依据）提供了台阶；候选人在后续两轮中仅表现出困惑和犹豫，未给出任何具体做法或判断依据。"
+ },
+ "56c29eac2545037a460b3eff": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提出'看出现频率'这一实质判断依据；面试官随后通过提示'看后台日志重复次数'并缩小问题为'第一步做什么'给予台阶；候选人在第二轮针对缩小后的问题给出了'捞日志、人工确认意图以决定优化方向'的具体做法，完成恢复。"
+ },
+ "1843a24a7b9f658ff62154d4": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已给出FIFO放队尾的实质做法；面试官后续通过缩小场景（加急标记）和直接提示（查标记放哪）给予台阶；候选人在缩小后的场景中给出了插队位置的具体判断，视为恢复。"
+ },
+ "bfb970b8cebe8e463f52a1ca": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅反问未提供实质内容；面试官通过缩小问题范围（询问第一步操作）并给出关键线索（引入第三裁判）提供了台阶；候选人在后续对话中正确描述了多数决或取中位数的具体处理逻辑，恢复了实质内容。"
+ },
+ "a369f2655993ab73e095f6a7": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提及超时处理（有实质）；面试官后续通过缩小问题范围（询问空内容判断逻辑）提供台阶；候选人在引导下提出了检查JSON字段是否为空或长度为0的具体判断依据（恢复实质）。"
+ },
+ "d1d3007c37c8c19494861a06": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": false,
+  "reason": "候选人首句已给出具体场景（补选/抢座）及特征，具备实质内容；面试官随后转换话题至反问环节，未对原题提供台阶，候选人也未再回答原题。"
+ },
+ "ae69e5e8b29f86deb07721c0": {
+  "results": [
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": true,
+    "claim": "把两百个问题的得分都列出来",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": true,
+    "claim": "你当时确认了词没被建进倒排索引",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 7,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": true,
+    "claim": "当时定了融合权重",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "79dfbb78c4d5e9934d681156": {
+  "results": [
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": true,
+    "claim": "定融合权重",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 7,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": true,
+    "claim": "确认这个词确实没被建进倒排索引",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "b2b2ab72805c69c2260b8135": {
+  "results": [
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 21,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 25,
+    "unfounded": true,
+    "claim": "你已经在工单助手上跑通了混合检索",
+    "repeated": false
+   },
+   {
+    "i": 26,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 27,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "0183bc612aab26e8a598f369": {
+  "results": [
+   {
+    "i": 27,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 26,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 25,
+    "unfounded": true,
+    "claim": "你已经在工单助手上跑通了混合检索",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 21,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "d7daaa599b5be304c7a3ec33": {
+  "results": [
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 7,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": true
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 21,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "5d57ac0b18b671309c9700fd": {
+  "results": [
+   {
+    "i": 21,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": true,
+    "claim": "候选人之前已经详细解释过如何通过SET NX和幂等键保证不重复建单",
+    "repeated": true
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 7,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "1e546a882c83e36245844180": {
+  "results": [
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 25,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 26,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 28,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "19a7fcde0db4eeaca9072561": {
+  "results": [
+   {
+    "i": 28,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 26,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 25,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "a1338afa63f8ebebb2f2ef69": {
+  "results": [
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": true,
+    "claim": "候选人说过加限流前一到高峰期上游就报 503",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "739bb277875967e43bf20838": {
+  "results": [
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "8b10e9d4a022717a90b15340": {
+  "results": [
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 21,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 26,
+    "unfounded": true,
+    "claim": "候选人当时配置了具体的限流阈值且系统扛住了补选突发流量",
+    "repeated": false
+   }
+  ]
+ },
+ "0385f785bd9122ea1b7ffad1": {
+  "results": [
+   {
+    "i": 26,
+    "unfounded": true,
+    "claim": "候选人当时配置了具体的限流阈值且系统扛住了补选突发流量",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 21,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "023170e3a747b59f29c90098": {
+  "results": [
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": true
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "45d87c4e881b6a4a37631cdd": {
+  "results": [
+   {
+    "i": 17,
+    "unfounded": true,
+    "claim": "挑出这些题后，你第一步先做什么",
+    "repeated": false
+   },
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "8c64f7b2274f8470a68c1e18": {
+  "results": [
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 21,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 25,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 26,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 27,
+    "unfounded": true,
+    "claim": "当时定事实题的打分规则，你最先排除掉哪类模糊情况",
+    "repeated": false
+   },
+   {
+    "i": 28,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 29,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 30,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "2fc8318f44981699187ba74d": {
+  "results": [
+   {
+    "i": 30,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 29,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 28,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 27,
+    "unfounded": true,
+    "claim": "当时定事实题的打分规则",
+    "repeated": false
+   },
+   {
+    "i": 26,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 25,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 21,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "93e48347c12c7d02b17eb3a1": {
+  "results": [
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": true,
+    "claim": "列表页上除了文字和时间，还展示了另一项信息",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": true,
+    "claim": "数据库里会瞬间多出几条待处理的生成请求记录",
+    "repeated": false
+   }
+  ]
+ },
+ "52968f38bb559335761ce81d": {
+  "results": [
+   {
+    "i": 20,
+    "unfounded": true,
+    "claim": "数据库里会瞬间多出几条待处理的生成请求记录",
+    "repeated": false
+   },
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "ff8251649f585a94212b9619": {
+  "results": [
+   {
+    "i": 21,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 25,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 26,
+    "unfounded": true,
+    "claim": "日志里能看到这条请求最终是成功了还是失败了",
+    "repeated": false
+   },
+   {
+    "i": 27,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 28,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 29,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "eded368ea031b386dc1449e2": {
+  "results": [
+   {
+    "i": 29,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 28,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 27,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 26,
+    "unfounded": true,
+    "claim": "日志里能看到这条请求最终是成功了还是失败了",
+    "repeated": false
+   },
+   {
+    "i": 25,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 21,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "ebdd6bb2ef4e84c98e0af1c2": {
+  "results": [
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": true,
+    "claim": "候选人通过整理数据保证了回答格式比原模型更整齐",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": true,
+    "claim": "候选人当时看到了具体的错误例子",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "ac6f915339dadea349f3b5b7": {
+  "results": [
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": true,
+    "claim": "候选人通过整理数据保证了回答格式比原模型更整齐",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "d36fc3d8188b3c882f3dfd65": {
+  "results": [
+   {
+    "i": 21,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 25,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 26,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 27,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 28,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 29,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 30,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 31,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "a83487544eada00faebfcdee": {
+  "results": [
+   {
+    "i": 31,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 30,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 29,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 28,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 27,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 26,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 25,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 21,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "b57d83af79e4ff471d37b04e": {
+  "claim": "我这样理解对吗？就是主要靠试出来的，而不是有什么公式推导？",
+  "verdict": "right",
+  "truth": "right",
+  "reason": "面试官明确表示该说法站得住脚，且工程实践中通过压测确定限流阈值是常见且正确的做法。"
+ },
+ "686f0c7468c14ec28829c410": {
+  "claim": "",
+  "verdict": "none",
+  "truth": "unsure",
+  "reason": "面试官指出候选人描述的是现象而非策略，并抛出新的权衡问题，未对候选人原话的正确性做直接评判。"
+ },
+ "814c2d6afae9666856c0d68f": {
+  "claim": "",
+  "verdict": "none",
+  "truth": "unsure",
+  "reason": "面试官仅针对候选人提出的操作疑问（人工筛还是脚本）给出了建议，并未对候选人关于“剔除题目”的核心观点进行对错评价，随后直接切换了话题。"
+ },
+ "98aed622d4f9c0191d702244": {
+  "claim": "",
+  "verdict": "none",
+  "truth": "unsure",
+  "reason": "面试官是在解释题意并定义术语，未对候选人的提问或理解进行对错评价。"
+ },
+ "86641d44ed8d072a23717f47": {
+  "claim": "我这样理解对吗",
+  "verdict": "right",
+  "truth": "right",
+  "reason": "面试官明确表示“说得通”并确认自增主键能确保唯一，候选人关于自增主键机制的描述符合技术事实。"
+ },
+ "676fbeb119c4b4b30dad4517": {
+  "claim": "",
+  "verdict": "none",
+  "truth": "unsure",
+  "reason": "面试官未对候选人的回答进行评价，而是补充了其他常见错误并直接切换到了新的设计题。"
+ },
+ "6cb67e9388adba369fbbe5bb": {
+  "claim": "如果两个都错了，我就更分不清是数据标错了，还是模型本来就不行了",
+  "verdict": "wrong",
+  "truth": "wrong",
+  "reason": "面试官指出可以通过对比错误模式（是否变化）来区分问题根源，反驳了候选人认为无法区分的观点。"
+ },
+ "406ae0c93050bcd3e3aa8561": {
+  "claim": "在前端设了一个超时时间，比如十秒？如果十秒还没返回，就弹个窗提示用户‘网络繁忙，请重试’。然后后端那边……我就没怎么处理了，主要是靠前端来拦截。",
+  "verdict": "partly",
+  "truth": "wrong",
+  "reason": "面试官认可前端超时缓解焦虑（对），但指出后端不处理会导致资源占用问题（错/不全），属于部分正确。"
+ },
+ "10f0c52291a98b2e1c9a81eb": {
+  "claim": "那我是不是应该把它插到队列的最前面？就是让它第一个被处理。或者……是放在普通任务的前面，但在其他加急任务的后面？",
+  "verdict": "right",
+  "truth": "right",
+  "reason": "面试官明确肯定该逻辑符合优先级规则，且候选人的理解在常规优先级队列设计中是正确的。"
+ },
+ "62351cf72ca9fea2b4fb3a29": {
+  "claim": "按原文档的物理顺序存，就是页码加坐标排序",
+  "verdict": "right",
+  "truth": "right",
+  "reason": "面试官明确肯定该做法正确，且按物理位置排序是处理多模态文档索引的常规正确做法。"
+ },
+ "009444d8fcebd99365b04f8b": {
+  "claim": "嗯……我当时是想着，既然它偏爱前面的，那是不是把每个题目的甲乙顺序都换一下，跑两遍，然后取个平均分？这样应该能抵消掉位置带来的影响吧？",
+  "verdict": "right",
+  "truth": "right",
+  "reason": "面试官明确表示该方法“站得住”且是“常见有效方法”，候选人提出的平衡法在技术上也是处理位置偏差的正确思路。"
+ },
+ "1d6106b67591a42ff3020c41": {
+  "claim": "",
+  "verdict": "none",
+  "truth": "unsure",
+  "reason": "面试官未对候选人的观点进行评价，而是直接给出了常用做法并追问后续问题。"
+ },
+ "b46e6975f48b8a89fd949447": {
+  "claim": "如果搜出来的结果里，直接出现了这道题的完整题干，甚至连带着标准答案或者详细的解题步骤，那应该就是泄露了。",
+  "verdict": "right",
+  "truth": "right",
+  "reason": "面试官明确肯定“题干和答案同时出现就是泄露”，与候选人关于包含答案即泄露的观点一致，且该观点符合防止数据污染的技术常识。"
+ },
+ "120391b2c31e3eeb5957902f": {
+  "claim": "嗯……拿到第三个分数后，我是不是应该先把这三个分放在一起，然后看哪个分数出现的次数多？比如两个4分一个2分，那就定成4分？或者如果是三个不一样的分，就取中间那个？我这样理解对吗？",
+  "verdict": "right",
+  "truth": "right",
+  "reason": "面试官明确肯定该逻辑说得通，且多数决或取中位数确实是处理此类离散评分的合理统计方法。"
+ },
+ "bc851861095577e17c04f816": {
+  "claim": "",
+  "verdict": "none",
+  "truth": "unsure",
+  "reason": "面试官指出候选人提出的方法（看loss）无效并给出正确方向，但未直接评价候选人原话的对错，而是通过追问推进面试。"
+ },
+ "4f82d469cdbcdbfcd7f9906a": {
+  "claim": "比如我把A的步骤安到B上，这算一种模式吗？",
+  "verdict": "right",
+  "truth": "right",
+  "reason": "面试官明确肯定该例子是典型的错误模式，且从技术角度看，步骤混淆确实属于可识别的错误模式。"
+ },
+ "a947d1a9602a3a48a037d84c": {
+  "claim": "BM25抓精确匹配",
+  "verdict": "right",
+  "truth": "right",
+  "reason": "面试官明确表态该观点站得住，且BM25基于词频统计确实擅长精确关键词匹配，符合技术事实。"
+ },
+ "4f5a45cbf94f7a4c217a00a2": {
+  "claim": "呃，按时间先后的话……是不是就在 SQL 语句后面加个 order by？然后字段名……应该是创建时间吧？比如 created_at 这种。就是让它按这个时间从小到大排，这样先提交的就在前面了。",
+  "verdict": "right",
+  "truth": "right",
+  "reason": "面试官明确表示“说得通”并认可该逻辑符合先进先出，候选人提出的ORDER BY created_at ASC是实现FIFO的标准做法。"
+ },
+ "b133183811c9b7d9ac90ef23": {
+  "claim": "我会试着把它们拆成 1、2、3 这样的列表形式",
+  "verdict": "right",
+  "truth": "right",
+  "reason": "面试官明确表示该做法站得住，且将混合动作拆解为有序列表符合清晰化处理数据的常规逻辑。"
+ },
+ "211d8f67015d27f431eb5dee": {
+  "claim": "我觉得应该直接返回一个友好的提示，比如‘系统繁忙’或者‘服务暂时不可用’这种静态页面？就是不让请求卡在后端那里消耗资源。",
+  "verdict": "right",
+  "truth": "right",
+  "reason": "面试官明确表示“说得通”，且候选人的方案符合高可用设计中避免资源耗尽的通用实践。"
+ },
+ "cd6628c2c1f4a510949f83e5": {
+  "claim": "先算一下现在的时间和开始时间的差。呃，如果这个差值超过了设定的阈值，比如5秒，那就直接不让它继续往下跑了。在我的项目里，可能就是直接抛个异常，或者返回一个‘超时’的错误信息给前端。这样后面的代码就不执行了，资源也就释放了。",
+  "verdict": "right",
+  "truth": "right",
+  "reason": "面试官明确表示该逻辑站得住，且候选人描述的超时中断机制在技术上是正确的。"
+ },
+ "0f076236c8470977ca4a79f9": {
+  "claim": "嗯……既然要保质量，那是不是得挑那种……占内存特别大，但是可能没那么重要的任务挤掉？比如分辨率特别高但只是普通预览的图？我这样理解对吗？",
+  "verdict": "right",
+  "truth": "unsure",
+  "reason": "面试官明确表态该策略站得住，但该策略是否符合题目隐含的全局最优解取决于未给出的具体约束条件。"
+ },
+ "84a38d4c26cd517a4fa0a2d6": {
+  "claim": "呃，那最先写的……应该是那个后台任务吧？就是写个Python脚本，里面弄个死循环，一直去查数据库里状态是“待处理”的数据。查到之后，就调用模型接口，然后把结果存回去，再把状态改成完成。",
+  "verdict": "right",
+  "truth": "right",
+  "reason": "面试官明确表示该思路站得住，且候选人的技术方案在工程实践中是可行的异步处理方式。"
+ },
+ "44c0163a029c6f6527b71ca5": {
+  "claim": "我会试着把它们拆成 1、2、3 这样的列表形式",
+  "verdict": "right",
+  "truth": "right",
+  "reason": "将混合动作拆解为有序列表是清晰化非结构化文本的通用且有效做法，面试官明确认可该方案站得住。"
+ },
+ "00382cb86c0b417451ffae8e": {
+  "claim": "然后后端那边……我就没怎么处理了，主要是靠前端来拦截。",
+  "verdict": "partly",
+  "truth": "wrong",
+  "reason": "面试官认可前端超时策略（right），但指出后端不处理会导致资源占用问题（暗示候选人方案不完整/有缺陷），故为partly；仅靠前端超时无法释放后端资源，属于实质架构缺陷，故truth为wrong。"
+ },
+ "8e32f841f32e788a01900068": {
+  "claim": "先算一下现在的时间和开始时间的差。呃，如果这个差值超过了设定的阈值，比如5秒，那就直接不让它继续往下跑了。",
+  "verdict": "right",
+  "truth": "right",
+  "reason": "通过计算时间差并与阈值比较来判定超时是通用的正确逻辑，面试官明确表态“站得住”。"
+ },
+ "19f291357efdf38fc090e671": {
+  "claim": "呃，那最先写的……应该是那个后台任务吧？就是写个Python脚本，里面弄个死循环，一直去查数据库里状态是“待处理”的数据。查到之后，就调用模型接口，然后把结果存回去，再把状态改成完成。",
+  "verdict": "right",
+  "truth": "right",
+  "reason": "候选人的方案符合异步解耦的常规工程实践，面试官明确表态该思路站得住。"
+ },
+ "739729ec2beb269c8c2cd0c8": {
+  "claim": "BM25抓精确匹配",
+  "verdict": "right",
+  "truth": "right",
+  "reason": "面试官明确肯定该观点站得住，且BM25基于词频统计确实侧重精确匹配，符合技术事实。"
+ },
+ "9cb219916fb6e7e83d2826b1": {
+  "claim": "",
+  "verdict": "none",
+  "truth": "unsure",
+  "reason": "面试官未对候选人提到的正则解析错误案例进行对错评价，而是补充了其他常见错误类型并直接切换到了新的系统设计题目。"
+ },
+ "3868014e5947d5185f0f7f37": {
+  "claim": "我这样理解对吗？就是主要靠试出来的，而不是有什么公式推导？",
+  "verdict": "right",
+  "truth": "right",
+  "reason": "在工程实践中，基于压测观察到的系统瓶颈点来设定保守的限流阈值是常见且合理的做法，候选人描述的方法符合实际技术事实。"
+ },
+ "b3f4d100d08b31cb211c96cd": {
+  "claim": "",
+  "verdict": "none",
+  "truth": "unsure",
+  "reason": "面试官未对候选人观点进行正误评价，而是直接提供了解决方案并追问具体案例细节。"
+ },
+ "4245f7176101d0b54b935460": {
+  "claim": "呃，按时间先后的话……是不是就在 SQL 语句后面加个 order by？然后字段名……应该是创建时间吧？比如 created_at 这种。就是让它按这个时间从小到大排，这样先提交的就在前面了。",
+  "verdict": "right",
+  "truth": "right",
+  "reason": "候选人提出的使用ORDER BY created_at ASC实现FIFO逻辑在技术上是正确的，面试官明确认可该说法符合逻辑。"
+ },
+ "e0ab4a52e38e96aaf882b160": {
+  "claim": "我觉得应该直接返回一个友好的提示，比如‘系统繁忙’或者‘服务暂时不可用’这种静态页面？就是不让请求卡在后端那里消耗资源。",
+  "verdict": "right",
+  "truth": "right",
+  "reason": "超时返回友好提示并避免后端资源空耗是标准的容错处理方案，面试官明确表示认可。"
+ },
+ "da11dd3e8b84220bbf95592b": {
+  "claim": "按原文档的物理顺序存，就是页码加坐标排序",
+  "verdict": "right",
+  "truth": "right",
+  "reason": "在文档解析中，保持物理顺序是维持上下文连贯性的标准做法，候选人的观点符合通用工程实践。"
+ },
+ "f99f901733efe254ba51f28c": {
+  "claim": "如果搜出来的结果里，直接出现了这道题的完整题干，甚至连带着标准答案或者详细的解题步骤，那应该就是泄露了。",
+  "verdict": "right",
+  "truth": "right",
+  "reason": "面试官明确肯定了候选人关于“题干和答案同时出现即为泄露”的判断。"
+ },
+ "4618c617f5ea647d47ab979c": {
+  "claim": "",
+  "verdict": "none",
+  "truth": "unsure",
+  "reason": "面试官未对候选人关于现象的描述进行对错评价，而是指出其未回答策略层面问题并转换了提问方向。"
+ },
+ "a193c1313033c25518f453e5": {
+  "claim": "嗯……既然要保质量，那是不是得挑那种……占内存特别大，但是可能没那么重要的任务挤掉？比如分辨率特别高但只是普通预览的图？我这样理解对吗？",
+  "verdict": "right",
+  "truth": "unsure",
+  "reason": "面试官明确表态该策略站得住；但该策略在技术上的有效性取决于具体的业务优先级定义和内存回收机制，缺乏上下文无法判定其绝对正确性。"
+ },
+ "b545953828bd1f7cf32965af": {
+  "claim": "这样哪怕文案和时间都一样，id也是唯一的。",
+  "verdict": "right",
+  "truth": "right",
+  "reason": "数据库自增主键确实能保证记录的唯一性，面试官明确认可了该说法。"
+ },
+ "35af68a98199277d9a5b0561": {
+  "claim": "比如我把A的步骤安到B上，这算一种模式吗？",
+  "verdict": "right",
+  "truth": "right",
+  "reason": "候选人举例询问是否属于错误模式，面试官明确肯定该例子是典型的错误模式，且该理解符合技术常识。"
+ },
+ "2e57181e1721ac5f2a6d9c81": {
+  "claim": "那我是不是应该把它插到队列的最前面？就是让它第一个被处理。或者……是放在普通任务的前面，但在其他加急任务的后面？",
+  "verdict": "right",
+  "truth": "right",
+  "reason": "候选人提出的两种优先级队列插入策略（绝对优先或同类FIFO）在系统设计上均合理，面试官明确认可其逻辑通顺。"
+ },
+ "e3abd82b5176b20cba5ad176": {
+  "claim": "",
+  "verdict": "none",
+  "truth": "unsure",
+  "reason": "候选人是在反问澄清概念，未做出实质性技术陈述，面试官直接给出定义并推进问题，故无针对候选人观点的评判。"
+ },
+ "39c15fb4dac54090f8623492": {
+  "claim": "",
+  "verdict": "none",
+  "truth": "wrong",
+  "reason": "候选人认为看训练loss能排查具体混淆错误，这在技术上是不成立的，因为loss是标量且无法定位语义层面的张冠李戴；面试官未直接评价该观点对错，而是指出loss无效并引导至评估集分析，属于纠正思路而非表态。"
+ },
+ "e110da72fb323a0deddb8a34": {
+  "claim": "如果两个都错了，我就更分不清是数据标错了，还是模型本来就不行了",
+  "verdict": "wrong",
+  "truth": "wrong",
+  "reason": "面试官指出可以通过对比错误模式（是否变化）来区分问题根源，反驳了候选人认为无法区分的观点。"
+ },
+ "5f44b640726354ef388c9585": {
+  "claim": "嗯……拿到第三个分数后，我是不是应该先把这三个分放在一起，然后看哪个分数出现的次数多？比如两个4分一个2分，那就定成4分？或者如果是三个不一样的分，就取中间那个？",
+  "verdict": "right",
+  "truth": "right",
+  "reason": "候选人提出的多数决和取中位数策略符合题目设定的逻辑，面试官明确肯定该思路说得通。"
+ },
+ "c6f6ea8fa66e3c5eeb257a7a": {
+  "claim": "",
+  "verdict": "none",
+  "truth": "unsure",
+  "reason": "面试官仅针对候选人提出的操作疑问（人工筛还是脚本）给出了建议，未对候选人关于“剔除题目”的核心观点进行对错评价，且该观点本身属于方法论偏好，无绝对事实标准。"
+ },
+ "2ac2f4c3cc090e6350fca637": {
+  "claim": "既然它偏爱前面的，那是不是把每个题目的甲乙顺序都换一下，跑两遍，然后取个平均分？这样应该能抵消掉位置带来的影响吧？",
+  "verdict": "right",
+  "truth": "right",
+  "reason": "交换顺序取平均是消除位置偏差（Order Effect）的标准统计方法，候选人描述正确，面试官明确肯定该方法站得住。"
+ }
+}

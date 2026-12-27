@@ -1,0 +1,1609 @@
+{
+ "person": "D5",
+ "name": "赵沐",
+ "seed": 587,
+ "stages": [
+  {
+   "id": "intro",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "knowledge",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "resume",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "design",
+   "title": null,
+   "minutes": 7,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "match",
+   "title": null,
+   "minutes": 5,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "questions",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  }
+ ],
+ "finished_reason": "candidate_done",
+ "errors": [],
+ "overall": "弱",
+ "closed": {
+  "elapsed_seconds": 1693,
+  "duration_minutes": 30
+ },
+ "assisted_turn_ids": [
+  "656460f64b734d2099af6801d5e55192",
+  "f9bc0413d69b45d58f52f989cc77cbbd",
+  "8c54208175964266979af98a9aec46c8",
+  "f69ba5302dec404dae2bf8b7fb66a222"
+ ],
+ "review": {
+  "turns": [
+   {
+    "turn_id": "41ca686bb25a4213a3d1d2da13d2e4d4",
+    "turn_ids": [
+     "41ca686bb25a4213a3d1d2da13d2e4d4"
+    ],
+    "grade": "clear",
+    "note": "你清晰列出了技术栈和项目核心链路。"
+   },
+   {
+    "turn_id": "c8b3314477834ca68d5dfe86738e5c34",
+    "turn_ids": [
+     "c8b3314477834ca68d5dfe86738e5c34"
+    ],
+    "grade": "partial",
+    "note": "你说了重试但未回应超时或网络不通的具体处理办法。"
+   },
+   {
+    "turn_id": "e46bb800350146c4a2adfcf01277d58c",
+    "turn_ids": [
+     "e46bb800350146c4a2adfcf01277d58c"
+    ],
+    "grade": "partial",
+    "note": "你给出了前端交互方案，但未说明后端如何处理慢请求。"
+   },
+   {
+    "turn_id": "a3e45488805b41548be16787ddd7abda",
+    "turn_ids": [
+     "89e6d3cfd9b543b19435594adaf2412e",
+     "a3e45488805b41548be16787ddd7abda"
+    ],
+    "grade": "clear",
+    "note": "你指出了JS运行环境独立性，也诚实地表达了对连接状态的疑虑。"
+   },
+   {
+    "turn_id": "656460f64b734d2099af6801d5e55192",
+    "turn_ids": [
+     "fa772751f55c4d8f895856eec84ac43e",
+     "7eebcf8f756c4191a554682a9674b9ba",
+     "656460f64b734d2099af6801d5e55192"
+    ],
+    "grade": "unsure",
+    "note": "你未给出具体告知方案，仅停留在猜测和求助阶段。",
+    "assisted": {
+     "level": 3
+    }
+   },
+   {
+    "turn_id": "304129111ad048a6a1baf1c4e560d558",
+    "turn_ids": [
+     "304129111ad048a6a1baf1c4e560d558"
+    ],
+    "grade": "clear",
+    "note": "你给出了具体的表字段和查询方式。"
+   },
+   {
+    "turn_id": "57ee5294886e4e3f967facec2d523d0a",
+    "turn_ids": [
+     "57ee5294886e4e3f967facec2d523d0a"
+    ],
+    "grade": "clear",
+    "note": "你如实说明了未存储提示词的现状。"
+   },
+   {
+    "turn_id": "8023f8c159d54db9856a1f8db819fb19",
+    "turn_ids": [
+     "8023f8c159d54db9856a1f8db819fb19"
+    ],
+    "grade": "clear",
+    "note": "你给出了具体反馈现象和修改提示词的解决办法。"
+   },
+   {
+    "turn_id": "34715955725942c382e7b7c83e0a1091",
+    "turn_ids": [
+     "34715955725942c382e7b7c83e0a1091"
+    ],
+    "grade": "partial",
+    "note": "你说了改动依据和结果，但没讲如何验证改动方向有效。"
+   },
+   {
+    "turn_id": "f9bc0413d69b45d58f52f989cc77cbbd",
+    "turn_ids": [
+     "82d7c62985134daba936ef4f3a429be6",
+     "f9bc0413d69b45d58f52f989cc77cbbd"
+    ],
+    "grade": "partial",
+    "note": "你提出了替换思路但未列出具体要替换的词。",
+    "assisted": {
+     "level": 3
+    }
+   },
+   {
+    "turn_id": "8c54208175964266979af98a9aec46c8",
+    "turn_ids": [
+     "f9e061b5d92f4633b8114ab038556f59",
+     "8c54208175964266979af98a9aec46c8"
+    ],
+    "grade": "missing",
+    "note": "你只讲了单次请求的处理步骤，没回应多人并发的设计需求。",
+    "assisted": {
+     "level": 3
+    }
+   },
+   {
+    "turn_id": "71c7b5dea09a4489bed73e3add706d73",
+    "turn_ids": [
+     "71c7b5dea09a4489bed73e3add706d73"
+    ],
+    "grade": "unsure",
+    "note": "你承认不清楚并发写入的具体后果。"
+   },
+   {
+    "turn_id": "7b3f28c519db4a1780031310540f888b",
+    "turn_ids": [
+     "7b3f28c519db4a1780031310540f888b"
+    ],
+    "grade": "clear",
+    "note": "你讲清了从玩具到产品的动机是求规范。"
+   },
+   {
+    "turn_id": "f69ba5302dec404dae2bf8b7fb66a222",
+    "turn_ids": [
+     "bc7ae4d35e414cd386296d7d9df0d2a0",
+     "f69ba5302dec404dae2bf8b7fb66a222"
+    ],
+    "grade": "unsure",
+    "note": "你承认不知如何处理分歧，未给出具体做法。",
+    "assisted": {
+     "level": 1
+    }
+   }
+  ],
+  "conclusion": {
+   "level": "close",
+   "headline": "有机会过，但有几处会被追住",
+   "basis": "能评的14问里：6问讲清了，4问缺关键一步，1问没答到，3问没答出来。同一道题答过几次的，合起来算一问。",
+   "counts": {
+    "clear": 6,
+    "partial": 4,
+    "missing": 1,
+    "unsure": 3,
+    "void": 0
+   }
+  }
+ },
+ "turns": [
+  {
+   "n": 1,
+   "stage_id": "intro",
+   "question": "你好，今天聊聊AI应用开发实习生这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "question_id": "opening:intro",
+   "interviewer_said": "你好，今天聊聊AI应用开发实习生这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "candidate": {
+    "say": "面试官好，我叫赵沐。呃，我是专科软件技术专业的大二学生。主要会Python和Vue的基础。之前做过一个文案生成的小工具，是用Flask做的后端，接了那个……大模型的接口，然后前端用Vue写了个页面。就是用户输入提示词，我调用接口把生成的文字存到SQLite数据库里，然后在页面上展示历史记录。班里同学有试用过。其他的……呃，暂时就这些。",
+    "act": "answer",
+    "topic": "自我介绍",
+    "level": "半会",
+    "pause": 5.436480363154348
+   },
+   "virtual_seconds": 56.6,
+   "elapsed_before": 0,
+   "latency_ms": 1429,
+   "attempts": 1,
+   "response": {
+    "answer": "面试官好，我叫赵沐。呃，我是专科软件技术专业的大二学生。主要会Python和Vue的基础。之前做过一个文案生成的小工具，是用Flask做的后端，接了那个……大模型的接口，然后前端用Vue写了个页面。就是用户输入提示词，我调用接口把生成的文字存到SQLite数据库里，然后在页面上展示历史记录。班里同学有试用过。其他的……呃，暂时就这些。",
+    "followup_question": "接大模型接口时，如果返回超时或报错，你会怎么处理？",
+    "next_action": "clarify",
+    "question_id": "opening:intro",
+    "next_question_id": "41ca686bb25a4213a3d1d2da13d2e4d4",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3118,
+     "output_tokens": 72
+    }
+   }
+  },
+  {
+   "n": 2,
+   "stage_id": "intro",
+   "question": "接大模型接口时，如果返回超时或报错，你会怎么处理？",
+   "question_id": "41ca686bb25a4213a3d1d2da13d2e4d4",
+   "interviewer_said": "接大模型接口时，如果返回超时或报错，你会怎么处理？",
+   "candidate": {
+    "say": "呃，这个……我在项目里是直接捕获异常，然后给前端返回一个固定的提示，让用户重试。就是……try except那种。但是如果是超时特别久，或者网络一直不通，我好像没太细想怎么优化。除了提示重试，还有别的常见做法吗？",
+    "act": "ask_hint",
+    "topic": "错误处理",
+    "level": "半会",
+    "pause": 8.002527196081003
+   },
+   "virtual_seconds": 39.5,
+   "elapsed_before": 63,
+   "latency_ms": 2658,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，这个……我在项目里是直接捕获异常，然后给前端返回一个固定的提示，让用户重试。就是……try except那种。但是如果是超时特别久，或者网络一直不通，我好像没太细想怎么优化。除了提示重试，还有别的常见做法吗？",
+    "followup_question": "这一句我现在拿不准，不随口说对。先记下，复盘时再对一遍。接下来聊几个跟这个岗位有关的技术问题。如果接口返回慢，前端页面一直转圈，你打算怎么处理？",
+    "next_action": "advance",
+    "question_id": "41ca686bb25a4213a3d1d2da13d2e4d4",
+    "next_question_id": "c8b3314477834ca68d5dfe86738e5c34",
+    "move_to": "knowledge",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "none"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2813,
+     "output_tokens": 77
+    }
+   }
+  },
+  {
+   "n": 3,
+   "stage_id": "knowledge",
+   "question": "这一句我现在拿不准，不随口说对。先记下，复盘时再对一遍。接下来聊几个跟这个岗位有关的技术问题。如果接口返回慢，前端页面一直转圈，你打算怎么处理？",
+   "question_id": "opening:knowledge",
+   "interviewer_said": "这一句我现在拿不准，不随口说对。先记下，复盘时再对一遍。接下来聊几个跟这个岗位有关的技术问题。如果接口返回慢，前端页面一直转圈，你打算怎么处理？",
+   "candidate": {
+    "say": "呃，这个……我在做那个文案工具的时候也遇到过。就是前端那边，我会加一个加载的动画，或者显示‘正在生成中’，让用户知道程序没卡死。如果时间太长，比如超过十几秒，我就……就在页面上弹个窗，提示用户‘请求超时，请重试’。然后后端那边……我好像就是直接返回错误信息了。具体的优化……比如异步什么的，我不太懂。这样处理行吗？",
+    "act": "answer",
+    "topic": "错误处理",
+    "level": "半会",
+    "pause": 5.470414083119714
+   },
+   "virtual_seconds": 59.1,
+   "elapsed_before": 110,
+   "latency_ms": 3184,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，这个……我在做那个文案工具的时候也遇到过。就是前端那边，我会加一个加载的动画，或者显示‘正在生成中’，让用户知道程序没卡死。如果时间太长，比如超过十几秒，我就……就在页面上弹个窗，提示用户‘请求超时，请重试’。然后后端那边……我好像就是直接返回错误信息了。具体的优化……比如异步什么的，我不太懂。这样处理行吗？",
+    "followup_question": "这样说得通。加加载动画和超时弹窗是站得住的。如果后端没设超时直接卡住，前端这十几秒的计时器还能正常触发吗？",
+    "next_action": "clarify",
+    "question_id": "opening:knowledge",
+    "next_question_id": "e46bb800350146c4a2adfcf01277d58c",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2761,
+     "output_tokens": 76
+    }
+   }
+  },
+  {
+   "n": 4,
+   "stage_id": "knowledge",
+   "question": "这样说得通。加加载动画和超时弹窗是站得住的。如果后端没设超时直接卡住，前端这十几秒的计时器还能正常触发吗？",
+   "question_id": "e46bb800350146c4a2adfcf01277d58c",
+   "interviewer_said": "这样说得通。加加载动画和超时弹窗是站得住的。如果后端没设超时直接卡住，前端这十几秒的计时器还能正常触发吗？",
+   "candidate": {
+    "say": "呃……这个‘后端没设超时直接卡住’，是指服务器那边一直不返回数据，还是说连接直接断了呀？因为我在Flask里好像没专门配过超时时间，就是等着接口回结果。如果它一直不回，前端那个计时器……是靠浏览器自己算的吗？",
+    "act": "ask_term",
+    "topic": "并发与异步",
+    "level": "不会",
+    "pause": 7.982606808163993
+   },
+   "virtual_seconds": 44.6,
+   "elapsed_before": 178,
+   "latency_ms": 3781,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……这个‘后端没设超时直接卡住’，是指服务器那边一直不返回数据，还是说连接直接断了呀？因为我在Flask里好像没专门配过超时时间，就是等着接口回结果。如果它一直不回，前端那个计时器……是靠浏览器自己算的吗？",
+    "followup_question": "我问的是服务器一直不返回数据。刚才那题，你接着说。",
+    "next_action": "clarify",
+    "question_id": "e46bb800350146c4a2adfcf01277d58c",
+    "next_question_id": "89e6d3cfd9b543b19435594adaf2412e",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "which",
+      "source": "general",
+      "back": true
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2977,
+     "output_tokens": 88
+    }
+   }
+  },
+  {
+   "n": 5,
+   "stage_id": "knowledge",
+   "question": "我问的是服务器一直不返回数据。刚才那题，你接着说。",
+   "question_id": "89e6d3cfd9b543b19435594adaf2412e",
+   "interviewer_said": "我问的是服务器一直不返回数据。刚才那题，你接着说。",
+   "candidate": {
+    "say": "呃……如果服务器一直不回，前端那个计时器……应该是能触发的吧？因为它是浏览器那边的JS在跑，跟后端卡不卡没关系。就是……我在Vue里设个setTimeout，到了时间就弹窗提示超时。但是……如果后端一直占着连接不放，浏览器会不会觉得还在加载中，就不执行我的超时逻辑了？这个……我不太确定。",
+    "act": "answer",
+    "topic": "错误处理",
+    "level": "半会",
+    "pause": 37.35510651084462
+   },
+   "virtual_seconds": 78.4,
+   "elapsed_before": 231,
+   "latency_ms": 3045,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……如果服务器一直不回，前端那个计时器……应该是能触发的吧？因为它是浏览器那边的JS在跑，跟后端卡不卡没关系。就是……我在Vue里设个setTimeout，到了时间就弹窗提示超时。但是……如果后端一直占着连接不放，浏览器会不会觉得还在加载中，就不执行我的超时逻辑了？这个……我不太确定。",
+    "followup_question": "JS计时器不受连接占用影响，会正常触发。假如结果只出来一半就断了，接口该怎么告诉调用方？",
+    "next_action": "clarify",
+    "question_id": "89e6d3cfd9b543b19435594adaf2412e",
+    "next_question_id": "a3e45488805b41548be16787ddd7abda",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2735,
+     "output_tokens": 68
+    }
+   }
+  },
+  {
+   "n": 6,
+   "stage_id": "knowledge",
+   "question": "JS计时器不受连接占用影响，会正常触发。假如结果只出来一半就断了，接口该怎么告诉调用方？",
+   "question_id": "a3e45488805b41548be16787ddd7abda",
+   "interviewer_said": "JS计时器不受连接占用影响，会正常触发。假如结果只出来一半就断了，接口该怎么告诉调用方？",
+   "candidate": {
+    "say": "呃……‘结果只出来一半’，这个是指……数据传了一半网断了？还是说模型生成的文案没写完就停了呀？我不太确定您指的是哪种情况。",
+    "act": "ask_term",
+    "topic": "错误处理",
+    "level": "不会",
+    "pause": 8.779492313927753
+   },
+   "virtual_seconds": 32.8,
+   "elapsed_before": 317,
+   "latency_ms": 2422,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是模型生成的文案没写完就停了。比如生到一半接口报错，或者流式传输中断。好，你继续说刚才那题。",
+    "next_action": "control",
+    "question_id": "a3e45488805b41548be16787ddd7abda",
+    "next_question_id": "a3e45488805b41548be16787ddd7abda",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1714,
+     "output_tokens": 50
+    }
+   }
+  },
+  {
+   "n": 7,
+   "stage_id": "knowledge",
+   "question": "JS计时器不受连接占用影响，会正常触发。假如结果只出来一半就断了，接口该怎么告诉调用方？",
+   "question_id": "a3e45488805b41548be16787ddd7abda",
+   "interviewer_said": "我问的是模型生成的文案没写完就停了。比如生到一半接口报错，或者流式传输中断。好，你继续说刚才那题。",
+   "candidate": {
+    "say": "呃……这个……如果生到一半断了，接口那边……我好像没专门处理过这种情况。在我的项目里，要么是成功拿到全文，要么就是直接报错或者超时了。如果是那种……写到一半突然停了，我也不知道该怎么告诉前端。是……是需要返回一个特殊的错误码吗？还是说……",
+    "act": "stuck",
+    "topic": "错误处理",
+    "level": "不会",
+    "pause": 5.593457673326162
+   },
+   "virtual_seconds": 45.1,
+   "elapsed_before": 356,
+   "latency_ms": 3876,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……这个……如果生到一半断了，接口那边……我好像没专门处理过这种情况。在我的项目里，要么是成功拿到全文，要么就是直接报错或者超时了。如果是那种……写到一半突然停了，我也不知道该怎么告诉前端。是……是需要返回一个特殊的错误码吗？还是说……",
+    "followup_question": "你项目里没遇到过，那如果真发生了，后端会返回什么给前端？",
+    "next_action": "clarify",
+    "question_id": "a3e45488805b41548be16787ddd7abda",
+    "next_question_id": "fa772751f55c4d8f895856eec84ac43e",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3380,
+     "output_tokens": 126
+    }
+   }
+  },
+  {
+   "n": 8,
+   "stage_id": "knowledge",
+   "question": "你项目里没遇到过，那如果真发生了，后端会返回什么给前端？",
+   "question_id": "fa772751f55c4d8f895856eec84ac43e",
+   "interviewer_said": "你项目里没遇到过，那如果真发生了，后端会返回什么给前端？",
+   "candidate": {
+    "say": "呃……这个……如果真发生了，我可能……就直接把接口报的那个错，原样返回给前端？就是……比如500或者什么连接错误。但我不知道……这种情况下，是不是应该有个专门的标志位，告诉前端“这是没写完”而不是“完全失败”？这块……我不太清楚该怎么设计，能……能给点提示吗？",
+    "act": "ask_hint",
+    "topic": "错误处理",
+    "level": "不会",
+    "pause": 37.68119574504732
+   },
+   "virtual_seconds": 75.8,
+   "elapsed_before": 409,
+   "latency_ms": 2775,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……这个……如果真发生了，我可能……就直接把接口报的那个错，原样返回给前端？就是……比如500或者什么连接错误。但我不知道……这种情况下，是不是应该有个专门的标志位，告诉前端“这是没写完”而不是“完全失败”？这块……我不太清楚该怎么设计，能……能给点提示吗？",
+    "followup_question": "原样返回500错误不够，前端无法区分是彻底失败还是生成中断。确实需要专门的状态码或标志位，明确告知前端这是部分完成的数据，而非系统故障。换你来说一遍，你会先做哪一步？",
+    "next_action": "clarify",
+    "question_id": "fa772751f55c4d8f895856eec84ac43e",
+    "next_question_id": "7eebcf8f756c4191a554682a9674b9ba",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 3,
+      "asked": true,
+      "last": true
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2187,
+     "output_tokens": 73
+    }
+   }
+  },
+  {
+   "n": 9,
+   "stage_id": "knowledge",
+   "question": "原样返回500错误不够，前端无法区分是彻底失败还是生成中断。确实需要专门的状态码或标志位，明确告知前端这是部分完成的数据，而非系统故障。换你来说一遍，你会先做哪一步？",
+   "question_id": "7eebcf8f756c4191a554682a9674b9ba",
+   "interviewer_said": "原样返回500错误不够，前端无法区分是彻底失败还是生成中断。确实需要专门的状态码或标志位，明确告知前端这是部分完成的数据，而非系统故障。换你来说一遍，你会先做哪一步？",
+   "candidate": {
+    "say": "呃……那个……您说的‘标志位’，是指……在返回的 JSON 数据里加一个字段吗？比如加个 is_complete 之类的？还是说……是要改 HTTP 的状态码？我不太确定具体是哪种形式……",
+    "act": "ask_term",
+    "topic": "错误处理",
+    "level": "不会",
+    "pause": 7.211312496357057
+   },
+   "virtual_seconds": 47.3,
+   "elapsed_before": 492,
+   "latency_ms": 2958,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是在JSON里加字段。就刚才那一步，你接着说。",
+    "next_action": "control",
+    "question_id": "7eebcf8f756c4191a554682a9674b9ba",
+    "next_question_id": "7eebcf8f756c4191a554682a9674b9ba",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1776,
+     "output_tokens": 58
+    }
+   }
+  },
+  {
+   "n": 10,
+   "stage_id": "knowledge",
+   "question": "原样返回500错误不够，前端无法区分是彻底失败还是生成中断。确实需要专门的状态码或标志位，明确告知前端这是部分完成的数据，而非系统故障。换你来说一遍，你会先做哪一步？",
+   "question_id": "7eebcf8f756c4191a554682a9674b9ba",
+   "interviewer_said": "我问的是在JSON里加字段。就刚才那一步，你接着说。",
+   "candidate": {
+    "say": "呃……那，那我就在返回的 JSON 里加个字段？比如叫 status 或者 is_finished？如果是中断了，就设成 false？然后……再把已经生成的那部分文字也放进去？但是……我怎么知道它是不是真的中断了，还是只是还没生成完呢？这块逻辑我有点卡住了，能……能给点提示吗？",
+    "act": "ask_hint",
+    "topic": "错误处理",
+    "level": "不会",
+    "pause": 4.108504299190486
+   },
+   "virtual_seconds": 44.1,
+   "elapsed_before": 546,
+   "latency_ms": 3047,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "加状态字段是对的。区分中断和未完成，要看后端是否收到了模型的完整结束信号。照这个做法，换你说说先做什么、再做什么。",
+    "next_action": "control",
+    "question_id": "7eebcf8f756c4191a554682a9674b9ba",
+    "next_question_id": "7eebcf8f756c4191a554682a9674b9ba",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "usual",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3807,
+     "output_tokens": 86
+    }
+   }
+  },
+  {
+   "n": 11,
+   "stage_id": "knowledge",
+   "question": "原样返回500错误不够，前端无法区分是彻底失败还是生成中断。确实需要专门的状态码或标志位，明确告知前端这是部分完成的数据，而非系统故障。换你来说一遍，你会先做哪一步？",
+   "question_id": "7eebcf8f756c4191a554682a9674b9ba",
+   "interviewer_said": "加状态字段是对的。区分中断和未完成，要看后端是否收到了模型的完整结束信号。照这个做法，换你说说先做什么、再做什么。",
+   "candidate": {
+    "say": "呃……先做哪一步……是……是在 Flask 里判断吗？可是……我怎么知道模型那边是不是发完了呢？它……它是直接断连，还是会有个什么结束的标志？这个……我不太清楚怎么检测。能……能具体说说怎么判断‘完整结束信号’吗？",
+    "act": "ask_hint",
+    "topic": "错误处理",
+    "level": "不会",
+    "pause": 8.892553566035524
+   },
+   "virtual_seconds": 47.0,
+   "elapsed_before": 597,
+   "latency_ms": 3875,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "看模型文档里的流式结束符，比如done字段为true，或者检查HTTP连接是否正常关闭。照这个做法，换你说说先做什么、再做什么。",
+    "next_action": "control",
+    "question_id": "7eebcf8f756c4191a554682a9674b9ba",
+    "next_question_id": "7eebcf8f756c4191a554682a9674b9ba",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "usual",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3757,
+     "output_tokens": 86
+    }
+   }
+  },
+  {
+   "n": 12,
+   "stage_id": "knowledge",
+   "question": "原样返回500错误不够，前端无法区分是彻底失败还是生成中断。确实需要专门的状态码或标志位，明确告知前端这是部分完成的数据，而非系统故障。换你来说一遍，你会先做哪一步？",
+   "question_id": "7eebcf8f756c4191a554682a9674b9ba",
+   "interviewer_said": "看模型文档里的流式结束符，比如done字段为true，或者检查HTTP连接是否正常关闭。照这个做法，换你说说先做什么、再做什么。",
+   "candidate": {
+    "say": "呃……这个……先做什么、再做什么……是指代码里的顺序吗？还是说……整体流程？我有点……不太确定您想听哪方面的细节。是具体到 Flask 里怎么写判断，还是……大概的逻辑步骤？这种题……一般怎么答比较好呀？",
+    "act": "ask_how",
+    "topic": "错误处理",
+    "level": "不会",
+    "pause": 5.820860558383374
+   },
+   "virtual_seconds": 44.1,
+   "elapsed_before": 652,
+   "latency_ms": 3091,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "这类问题先讲设计思路，比如定义什么状态码，再讲代码里怎么判断和返回。",
+    "next_action": "control",
+    "question_id": "7eebcf8f756c4191a554682a9674b9ba",
+    "next_question_id": "7eebcf8f756c4191a554682a9674b9ba",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3554,
+     "output_tokens": 79
+    }
+   }
+  },
+  {
+   "n": 13,
+   "stage_id": "knowledge",
+   "question": "原样返回500错误不够，前端无法区分是彻底失败还是生成中断。确实需要专门的状态码或标志位，明确告知前端这是部分完成的数据，而非系统故障。换你来说一遍，你会先做哪一步？",
+   "question_id": "7eebcf8f756c4191a554682a9674b9ba",
+   "interviewer_said": "这类问题先讲设计思路，比如定义什么状态码，再讲代码里怎么判断和返回。",
+   "candidate": {
+    "say": "呃……先做哪一步……我有点乱。是说……先在代码里定义好，比如 status 是 200 还是别的？然后……再去判断模型有没有发完？可是……具体怎么判断那个‘结束信号’，我还是不太会写。能……能再给个提示吗？比如 Flask 里大概怎么写这个判断？",
+    "act": "ask_hint",
+    "topic": "错误处理",
+    "level": "不会",
+    "pause": 25.97852742965405
+   },
+   "virtual_seconds": 63.5,
+   "elapsed_before": 703,
+   "latency_ms": 4027,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……先做哪一步……我有点乱。是说……先在代码里定义好，比如 status 是 200 还是别的？然后……再去判断模型有没有发完？可是……具体怎么判断那个‘结束信号’，我还是不太会写。能……能再给个提示吗？比如 Flask 里大概怎么写这个判断？",
+    "followup_question": "先定义状态码，比如206表示部分完成，再在返回体里加个标志位说明数据不完整。我是技术负责人，接下来聊聊你做过的项目。历史记录存进 SQLite 时，你是怎么设计表结构的？",
+    "next_action": "advance",
+    "question_id": "7eebcf8f756c4191a554682a9674b9ba",
+    "next_question_id": "656460f64b734d2099af6801d5e55192",
+    "move_to": "resume",
+    "assisted": {
+     "level": 3
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "usual",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第7问和第8问都卡了一下",
+      "changed": true,
+      "turns": [
+       "7eebcf8f756c4191a554682a9674b9ba",
+       "656460f64b734d2099af6801d5e55192"
+      ]
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3700,
+     "output_tokens": 85
+    }
+   }
+  },
+  {
+   "n": 14,
+   "stage_id": "resume",
+   "question": "先定义状态码，比如206表示部分完成，再在返回体里加个标志位说明数据不完整。我是技术负责人，接下来聊聊你做过的项目。历史记录存进 SQLite 时，你是怎么设计表结构的？",
+   "question_id": "opening:resume",
+   "interviewer_said": "先定义状态码，比如206表示部分完成，再在返回体里加个标志位说明数据不完整。我是技术负责人，接下来聊聊你做过的项目。历史记录存进 SQLite 时，你是怎么设计表结构的？",
+   "candidate": {
+    "say": "呃……表结构的话，我建了一个叫 history 的表。里面主要有 id，是自增的主键。然后有个 content 字段，用来存模型返回的那些文字。还有一个 create_time，记录是什么时候生成的。就是……大概是这样，把每次生成的结果直接存进去，然后在页面上按时间倒序查出来显示。",
+    "act": "answer",
+    "topic": "数据库存取",
+    "level": "半会",
+    "pause": 5.07911379510408
+   },
+   "virtual_seconds": 57.3,
+   "elapsed_before": 775,
+   "latency_ms": 4495,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……表结构的话，我建了一个叫 history 的表。里面主要有 id，是自增的主键。然后有个 content 字段，用来存模型返回的那些文字。还有一个 create_time，记录是什么时候生成的。就是……大概是这样，把每次生成的结果直接存进去，然后在页面上按时间倒序查出来显示。",
+    "followup_question": "你当时有把用户输入的提示词存下来吗？如果存了，存在哪里的？",
+    "next_action": "clarify",
+    "question_id": "opening:resume",
+    "next_question_id": "304129111ad048a6a1baf1c4e560d558",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第7问和第8问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3396,
+     "output_tokens": 56
+    }
+   }
+  },
+  {
+   "n": 15,
+   "stage_id": "resume",
+   "question": "你当时有把用户输入的提示词存下来吗？如果存了，存在哪里的？",
+   "question_id": "304129111ad048a6a1baf1c4e560d558",
+   "interviewer_said": "你当时有把用户输入的提示词存下来吗？如果存了，存在哪里的？",
+   "candidate": {
+    "say": "呃……这个……当时好像没存。就是……我只存了模型返回的那个 content。提示词是网上抄的，改了一下就发出去了，没想着要存下来。因为……我觉得每次生成的结果才是重点嘛。所以表里只有 id、content 和 create_time。用户输入的那个……就直接丢给接口了，没往数据库里写。这样……是不是不太对？",
+    "act": "answer",
+    "topic": "数据库存取",
+    "level": "半会",
+    "pause": 5.564687335595775
+   },
+   "virtual_seconds": 49.9,
+   "elapsed_before": 842,
+   "latency_ms": 4483,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……这个……当时好像没存。就是……我只存了模型返回的那个 content。提示词是网上抄的，改了一下就发出去了，没想着要存下来。因为……我觉得每次生成的结果才是重点嘛。所以表里只有 id、content 和 create_time。用户输入的那个……就直接丢给接口了，没往数据库里写。这样……是不是不太对？",
+    "followup_question": "不存提示词会导致无法复现结果，也无法分析生成质量。当时班里同学试用时，有没有人反馈过生成的文案不好用？",
+    "next_action": "clarify",
+    "question_id": "304129111ad048a6a1baf1c4e560d558",
+    "next_question_id": "57ee5294886e4e3f967facec2d523d0a",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第7问和第8问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3663,
+     "output_tokens": 71
+    }
+   }
+  },
+  {
+   "n": 16,
+   "stage_id": "resume",
+   "question": "不存提示词会导致无法复现结果，也无法分析生成质量。当时班里同学试用时，有没有人反馈过生成的文案不好用？",
+   "question_id": "57ee5294886e4e3f967facec2d523d0a",
+   "interviewer_said": "不存提示词会导致无法复现结果，也无法分析生成质量。当时班里同学试用时，有没有人反馈过生成的文案不好用？",
+   "candidate": {
+    "say": "呃……有、有的。就是……有个同学说生成的文案太“官方”了，不像人话。然后我就去网上找了个提示词模板，把那个“语气要活泼一点”加进去了。改完之后……他再试了一次，就说好多了。因为我不存提示词嘛，所以我只能……直接改代码里的那个固定提示词，没法针对他那次具体的输入去调整。就……只能大概调一下风格。",
+    "act": "answer",
+    "topic": "用户反馈",
+    "level": "会",
+    "pause": 6.2646782668608525
+   },
+   "virtual_seconds": 53.2,
+   "elapsed_before": 901,
+   "latency_ms": 4179,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……有、有的。就是……有个同学说生成的文案太“官方”了，不像人话。然后我就去网上找了个提示词模板，把那个“语气要活泼一点”加进去了。改完之后……他再试了一次，就说好多了。因为我不存提示词嘛，所以我只能……直接改代码里的那个固定提示词，没法针对他那次具体的输入去调整。就……只能大概调一下风格。",
+    "followup_question": "既然没法针对那次具体的输入去调整，那你当时是怎么确定“语气要活泼一点”这个改动方向是有效的？",
+    "next_action": "clarify",
+    "question_id": "57ee5294886e4e3f967facec2d523d0a",
+    "next_question_id": "8023f8c159d54db9856a1f8db819fb19",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "第9问和第11问都讲得很具体",
+      "changed": true,
+      "turns": [
+       "304129111ad048a6a1baf1c4e560d558",
+       "8023f8c159d54db9856a1f8db819fb19"
+      ]
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3703,
+     "output_tokens": 67
+    }
+   }
+  },
+  {
+   "n": 17,
+   "stage_id": "resume",
+   "question": "既然没法针对那次具体的输入去调整，那你当时是怎么确定“语气要活泼一点”这个改动方向是有效的？",
+   "question_id": "8023f8c159d54db9856a1f8db819fb19",
+   "interviewer_said": "既然没法针对那次具体的输入去调整，那你当时是怎么确定“语气要活泼一点”这个改动方向是有效的？",
+   "candidate": {
+    "say": "嗯……这个让我想一下啊。",
+    "act": "think",
+    "topic": "",
+    "level": "",
+    "pause": 4
+   },
+   "virtual_seconds": 16.2,
+   "elapsed_before": 963,
+   "latency_ms": 81,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "你慢慢想。",
+    "next_action": "wait",
+    "question_id": "8023f8c159d54db9856a1f8db819fb19",
+    "next_question_id": "8023f8c159d54db9856a1f8db819fb19",
+    "control": true,
+    "engine": "control",
+    "decision": {
+     "intent": "wait",
+     "tempo": {
+      "gear": "steady",
+      "why": "第9问和第11问都讲得很具体",
+      "changed": false
+     }
+    },
+    "usage": {
+     "mode": "control"
+    }
+   }
+  },
+  {
+   "n": 18,
+   "stage_id": "resume",
+   "question": "既然没法针对那次具体的输入去调整，那你当时是怎么确定“语气要活泼一点”这个改动方向是有效的？",
+   "question_id": "8023f8c159d54db9856a1f8db819fb19",
+   "interviewer_said": "你慢慢想。",
+   "candidate": {
+    "say": "呃……其实……就是凭感觉吧。因为那个同学说太官方，我就想……官方是不是就是太严肃了？然后我去网上搜那种……就是比较火的文案，看人家怎么写。发现很多都带点表情符号，或者用词比较口语。我就……试着在提示词里加了句“请用活泼、像朋友聊天的语气”，还让它多用点感叹号。改完让他再试，他说……嗯，确实没那么生硬了。就……大概是这么个过程。",
+    "act": "answer",
+    "topic": "提示词设计",
+    "level": "半会",
+    "pause": 4.537037134885345
+   },
+   "virtual_seconds": 46.5,
+   "elapsed_before": 980,
+   "latency_ms": 4042,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……其实……就是凭感觉吧。因为那个同学说太官方，我就想……官方是不是就是太严肃了？然后我去网上搜那种……就是比较火的文案，看人家怎么写。发现很多都带点表情符号，或者用词比较口语。我就……试着在提示词里加了句“请用活泼、像朋友聊天的语气”，还让它多用点感叹号。改完让他再试，他说……嗯，确实没那么生硬了。就……大概是这么个过程。",
+    "followup_question": "除了改提示词，当时还有没有试过其他调整方案？",
+    "next_action": "clarify",
+    "question_id": "8023f8c159d54db9856a1f8db819fb19",
+    "next_question_id": "34715955725942c382e7b7c83e0a1091",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "第9问和第11问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4748,
+     "output_tokens": 133
+    }
+   }
+  },
+  {
+   "n": 19,
+   "stage_id": "resume",
+   "question": "除了改提示词，当时还有没有试过其他调整方案？",
+   "question_id": "34715955725942c382e7b7c83e0a1091",
+   "interviewer_said": "除了改提示词，当时还有没有试过其他调整方案？",
+   "candidate": {
+    "say": "呃……除了改提示词……这个……我当时没试别的。因为……我就只会调那个文本嘛。接口那边……我也看不懂参数。是不是……还有别的方法能改生成的风格？比如……在代码里处理？这个我不太……你能给点提示吗？",
+    "act": "ask_hint",
+    "topic": "提示词设计",
+    "level": "不会",
+    "pause": 4.591363281196449
+   },
+   "virtual_seconds": 33.2,
+   "elapsed_before": 1037,
+   "latency_ms": 4584,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……除了改提示词……这个……我当时没试别的。因为……我就只会调那个文本嘛。接口那边……我也看不懂参数。是不是……还有别的方法能改生成的风格？比如……在代码里处理？这个我不太……你能给点提示吗？",
+    "followup_question": "在代码里处理是对的。既然你存了生成的文案，可以在展示前用代码替换掉生硬的词，比如把务必换成记得，这样不用动接口也能改风格。你会先在代码里定哪几个要替换的词？",
+    "next_action": "clarify",
+    "question_id": "34715955725942c382e7b7c83e0a1091",
+    "next_question_id": "82d7c62985134daba936ef4f3a429be6",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 3,
+      "asked": true,
+      "last": true
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "第9问和第11问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2183,
+     "output_tokens": 72
+    }
+   }
+  },
+  {
+   "n": 20,
+   "stage_id": "resume",
+   "question": "在代码里处理是对的。既然你存了生成的文案，可以在展示前用代码替换掉生硬的词，比如把务必换成记得，这样不用动接口也能改风格。你会先在代码里定哪几个要替换的词？",
+   "question_id": "82d7c62985134daba936ef4f3a429be6",
+   "interviewer_said": "在代码里处理是对的。既然你存了生成的文案，可以在展示前用代码替换掉生硬的词，比如把务必换成记得，这样不用动接口也能改风格。你会先在代码里定哪几个要替换的词？",
+   "candidate": {
+    "say": "呃……如果要替换的话，我可能会想……把那种特别正式的词换掉。比如……“兹”、“鉴于”这种？或者……“务必”换成“记得”。但是……具体还有哪些词算生硬，我其实有点拿不准。就是凭平时看文章的感觉。这个……有没有什么常见的清单可以参考呀？或者……您能再举一两个例子吗？我想顺着这个思路找找看。那个……咱们聊得轻松一点哈，我有点紧张。",
+    "act": "ask_hint",
+    "topic": "提示词设计",
+    "level": "半会",
+    "pause": 8.45922934391901
+   },
+   "virtual_seconds": 64.8,
+   "elapsed_before": 1079,
+   "latency_ms": 4522,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……如果要替换的话，我可能会想……把那种特别正式的词换掉。比如……“兹”、“鉴于”这种？或者……“务必”换成“记得”。但是……具体还有哪些词算生硬，我其实有点拿不准。就是凭平时看文章的感觉。这个……有没有什么常见的清单可以参考呀？或者……您能再举一两个例子吗？我想顺着这个思路找找看。那个……咱们聊得轻松一点哈，我有点紧张。",
+    "followup_question": "没问题，咱们放松聊。你刚才定的那几个词挺准的。接下来聊聊方案设计。如果要支持多人同时生成文案，你会怎么设计后端？",
+    "next_action": "advance",
+    "question_id": "82d7c62985134daba936ef4f3a429be6",
+    "next_question_id": "f9bc0413d69b45d58f52f989cc77cbbd",
+    "move_to": "design",
+    "assisted": {
+     "level": 3
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "other",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "第9问和第11问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5199,
+     "output_tokens": 92
+    }
+   }
+  },
+  {
+   "n": 21,
+   "stage_id": "design",
+   "question": "没问题，咱们放松聊。你刚才定的那几个词挺准的。接下来聊聊方案设计。如果要支持多人同时生成文案，你会怎么设计后端？",
+   "question_id": "opening:design",
+   "interviewer_said": "没问题，咱们放松聊。你刚才定的那几个词挺准的。接下来聊聊方案设计。如果要支持多人同时生成文案，你会怎么设计后端？",
+   "candidate": {
+    "say": "呃……多人同时生成？这个……我之前的项目就是自己玩玩，没考虑过很多人一起用的情况。后端设计……是指要改服务器配置吗？还是说代码结构要变？这个我不太懂……就是，这种题一般是从哪方面开始答呀？是想听数据库怎么弄，还是……接口怎么处理？我怕我说偏了。",
+    "act": "ask_how",
+    "topic": "系统设计",
+    "level": "不会",
+    "pause": 8.295027302126105
+   },
+   "virtual_seconds": 50.0,
+   "elapsed_before": 1153,
+   "latency_ms": 2973,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……多人同时生成？这个……我之前的项目就是自己玩玩，没考虑过很多人一起用的情况。后端设计……是指要改服务器配置吗？还是说代码结构要变？这个我不太懂……就是，这种题一般是从哪方面开始答呀？是想听数据库怎么弄，还是……接口怎么处理？我怕我说偏了。",
+    "followup_question": "先从接口层想。多人同时调接口，服务器会排队处理请求，不会乱。你只需要保证每个请求独立，互不干扰就行，不用改服务器配置。那你觉得接口接收请求时，你第一步会做什么？",
+    "next_action": "clarify",
+    "question_id": "opening:design",
+    "next_question_id": "f9e061b5d92f4633b8114ab038556f59",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 3,
+      "asked": false
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第13问和第15问都卡了一下",
+      "changed": true,
+      "turns": [
+       "82d7c62985134daba936ef4f3a429be6",
+       "f9e061b5d92f4633b8114ab038556f59"
+      ]
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2185,
+     "output_tokens": 70
+    }
+   }
+  },
+  {
+   "n": 22,
+   "stage_id": "design",
+   "question": "先从接口层想。多人同时调接口，服务器会排队处理请求，不会乱。你只需要保证每个请求独立，互不干扰就行，不用改服务器配置。那你觉得接口接收请求时，你第一步会做什么？",
+   "question_id": "f9e061b5d92f4633b8114ab038556f59",
+   "interviewer_said": "先从接口层想。多人同时调接口，服务器会排队处理请求，不会乱。你只需要保证每个请求独立，互不干扰就行，不用改服务器配置。那你觉得接口接收请求时，你第一步会做什么？",
+   "candidate": {
+    "say": "呃……接收请求的话，第一步……是不是得先看看用户传过来的参数对不对？比如……有没有填那个提示词的内容。因为之前我做的时候，如果没传内容，程序会报错。所以……我想着应该先检查数据吧？但是……除了检查数据，还需要做别的吗？比如……要不要先存个记录什么的？这个我不太确定……你能再给点提示吗？",
+    "act": "ask_hint",
+    "topic": "接口处理",
+    "level": "半会",
+    "pause": 4.643199040316597
+   },
+   "virtual_seconds": 56.4,
+   "elapsed_before": 1210,
+   "latency_ms": 3202,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "先检查参数是对的。存记录可以留到生成成功后再做，避免产生大量无效数据。照这个做法，换你说说先做什么、再做什么。",
+    "next_action": "control",
+    "question_id": "f9e061b5d92f4633b8114ab038556f59",
+    "next_question_id": "f9e061b5d92f4633b8114ab038556f59",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "usual",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第13问和第15问都卡了一下",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5161,
+     "output_tokens": 75
+    }
+   }
+  },
+  {
+   "n": 23,
+   "stage_id": "design",
+   "question": "先从接口层想。多人同时调接口，服务器会排队处理请求，不会乱。你只需要保证每个请求独立，互不干扰就行，不用改服务器配置。那你觉得接口接收请求时，你第一步会做什么？",
+   "question_id": "f9e061b5d92f4633b8114ab038556f59",
+   "interviewer_said": "先检查参数是对的。存记录可以留到生成成功后再做，避免产生大量无效数据。照这个做法，换你说说先做什么、再做什么。",
+   "candidate": {
+    "say": "呃……那我先检查参数，看看提示词有没有传过来。如果没问题，就直接去调那个模型的接口。等接口把生成的文字返回给我之后，我再把这个结果存到 SQLite 数据库里。最后……就是把数据返回给前端页面显示出来。大概……就是这么个顺序吧？",
+    "act": "answer",
+    "topic": "接口处理",
+    "level": "半会",
+    "pause": 39.920470882327535
+   },
+   "virtual_seconds": 79.4,
+   "elapsed_before": 1274,
+   "latency_ms": 3171,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……那我先检查参数，看看提示词有没有传过来。如果没问题，就直接去调那个模型的接口。等接口把生成的文字返回给我之后，我再把这个结果存到 SQLite 数据库里。最后……就是把数据返回给前端页面显示出来。大概……就是这么个顺序吧？",
+    "followup_question": "对，参数校验是第一步。如果两个人同时点生成，数据库写操作会冲突吗？",
+    "next_action": "clarify",
+    "question_id": "f9e061b5d92f4633b8114ab038556f59",
+    "next_question_id": "8c54208175964266979af98a9aec46c8",
+    "assisted": {
+     "level": 3
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第13问和第15问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4774,
+     "output_tokens": 68
+    }
+   }
+  },
+  {
+   "n": 24,
+   "stage_id": "design",
+   "question": "对，参数校验是第一步。如果两个人同时点生成，数据库写操作会冲突吗？",
+   "question_id": "8c54208175964266979af98a9aec46c8",
+   "interviewer_said": "对，参数校验是第一步。如果两个人同时点生成，数据库写操作会冲突吗？",
+   "candidate": {
+    "say": "呃……冲突？这个……我之前没遇到过两个人同时点的情况。就是……SQLite 它不是只能一个人写吗？如果两个人一起写，会不会……报错？或者……数据就乱了？这个……我确实没试过，不太清楚具体会怎么样……",
+    "act": "stuck",
+    "topic": "并发与数据库",
+    "level": "不会",
+    "pause": 3.9870037610026348
+   },
+   "virtual_seconds": 35.3,
+   "elapsed_before": 1362,
+   "latency_ms": 4471,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……冲突？这个……我之前没遇到过两个人同时点的情况。就是……SQLite 它不是只能一个人写吗？如果两个人一起写，会不会……报错？或者……数据就乱了？这个……我确实没试过，不太清楚具体会怎么样……",
+    "followup_question": "没事。SQLite 确实一次只能写一个，第二个请求会被拦住等着。你猜的报错是对的，系统会提示忙，不会把数据写乱。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。你之前做的也是文案生成，为什么想从个人小工具转到商业产品这边？",
+    "next_action": "advance",
+    "question_id": "8c54208175964266979af98a9aec46c8",
+    "next_question_id": "71c7b5dea09a4489bed73e3add706d73",
+    "move_to": "match",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 0,
+      "asked": false,
+      "told": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第13问和第15问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1817,
+     "output_tokens": 66
+    }
+   }
+  },
+  {
+   "n": 25,
+   "stage_id": "match",
+   "question": "没事。SQLite 确实一次只能写一个，第二个请求会被拦住等着。你猜的报错是对的，系统会提示忙，不会把数据写乱。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。你之前做的也是文案生成，为什么想从个人小工具转到商业产品这边？",
+   "question_id": "opening:match",
+   "interviewer_said": "没事。SQLite 确实一次只能写一个，第二个请求会被拦住等着。你猜的报错是对的，系统会提示忙，不会把数据写乱。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。你之前做的也是文案生成，为什么想从个人小工具转到商业产品这边？",
+   "candidate": {
+    "say": "呃……其实主要是觉得那个小工具太简单了。就是……照着教程做的，班里同学试用了一下，虽然能用，但感觉……没什么技术含量。我看咱们公司做的是商业产品，肯定更复杂、更规范吧。我想着……能在这种环境里，跟着前辈们多学点真本事。毕竟……我自己瞎琢磨，很多深层的东西，比如怎么让它更稳定、更好用，我都不太懂。所以……就想来试试，想看看真正的产品是怎么做出来的。",
+    "act": "answer",
+    "topic": "求职动机",
+    "level": "半会",
+    "pause": 3.7326688427163086
+   },
+   "virtual_seconds": 70.0,
+   "elapsed_before": 1407,
+   "latency_ms": 3594,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……其实主要是觉得那个小工具太简单了。就是……照着教程做的，班里同学试用了一下，虽然能用，但感觉……没什么技术含量。我看咱们公司做的是商业产品，肯定更复杂、更规范吧。我想着……能在这种环境里，跟着前辈们多学点真本事。毕竟……我自己瞎琢磨，很多深层的东西，比如怎么让它更稳定、更好用，我都不太懂。所以……就想来试试，想看看真正的产品是怎么做出来的。",
+    "followup_question": "你最近一次跟队友看法不同吗？没有的话，换成现在你会怎么做？",
+    "next_action": "clarify",
+    "question_id": "opening:match",
+    "next_question_id": "7b3f28c519db4a1780031310540f888b",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第13问和第15问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5830,
+     "output_tokens": 70
+    }
+   }
+  },
+  {
+   "n": 26,
+   "stage_id": "match",
+   "question": "你最近一次跟队友看法不同吗？没有的话，换成现在你会怎么做？",
+   "question_id": "7b3f28c519db4a1780031310540f888b",
+   "interviewer_said": "你最近一次跟队友看法不同吗？没有的话，换成现在你会怎么做？",
+   "candidate": {
+    "say": "嗯……这个让我想一下啊。",
+    "act": "think",
+    "topic": "",
+    "level": "",
+    "pause": 4
+   },
+   "virtual_seconds": 12.8,
+   "elapsed_before": 1486,
+   "latency_ms": 84,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "你慢慢想。",
+    "next_action": "wait",
+    "question_id": "7b3f28c519db4a1780031310540f888b",
+    "next_question_id": "7b3f28c519db4a1780031310540f888b",
+    "control": true,
+    "engine": "control",
+    "decision": {
+     "intent": "wait",
+     "tempo": {
+      "gear": "slow",
+      "why": "第13问和第15问都卡了一下",
+      "changed": false
+     }
+    },
+    "usage": {
+     "mode": "control"
+    }
+   }
+  },
+  {
+   "n": 27,
+   "stage_id": "match",
+   "question": "你最近一次跟队友看法不同吗？没有的话，换成现在你会怎么做？",
+   "question_id": "7b3f28c519db4a1780031310540f888b",
+   "interviewer_said": "你慢慢想。",
+   "candidate": {
+    "say": "呃……这个……其实我做那个小工具的时候，主要是自己一个人弄的。班里同学只是试用一下，提提意见，好像……没怎么出现过那种……特别严重的看法不同。就是……大家觉得好用就行。如果是现在的话……我可能……也不太知道该怎么处理这种分歧。您能……给个提示吗？比如一般是指哪方面的不同？",
+    "act": "ask_hint",
+    "topic": "团队协作",
+    "level": "不会",
+    "pause": 6.517671210485924
+   },
+   "virtual_seconds": 41.5,
+   "elapsed_before": 1500,
+   "latency_ms": 2528,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……这个……其实我做那个小工具的时候，主要是自己一个人弄的。班里同学只是试用一下，提提意见，好像……没怎么出现过那种……特别严重的看法不同。就是……大家觉得好用就行。如果是现在的话……我可能……也不太知道该怎么处理这种分歧。您能……给个提示吗？比如一般是指哪方面的不同？",
+    "followup_question": "比如两人对文案风格有分歧，一个要活泼一个要严谨。这时你手里有两版生成的草稿摆在一起。你会先拿哪一版去跟提需求的人确认？",
+    "next_action": "clarify",
+    "question_id": "7b3f28c519db4a1780031310540f888b",
+    "next_question_id": "bc7ae4d35e414cd386296d7d9df0d2a0",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第13问和第15问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2177,
+     "output_tokens": 57
+    }
+   }
+  },
+  {
+   "n": 28,
+   "stage_id": "match",
+   "question": "比如两人对文案风格有分歧，一个要活泼一个要严谨。这时你手里有两版生成的草稿摆在一起。你会先拿哪一版去跟提需求的人确认？",
+   "question_id": "bc7ae4d35e414cd386296d7d9df0d2a0",
+   "interviewer_said": "比如两人对文案风格有分歧，一个要活泼一个要严谨。这时你手里有两版生成的草稿摆在一起。你会先拿哪一版去跟提需求的人确认？",
+   "candidate": {
+    "say": "呃……这个……如果是我做的那个工具，可能……我会先看看需求文档里有没有写风格？但是……当时我也没怎么写文档。就是……两版的话，我可能会……有点纠结。不知道该选哪个。您能……给点提示吗？比如……一般这种情况下，是看谁的意见更重要，还是……有什么别的判断标准？",
+    "act": "ask_hint",
+    "topic": "沟通与协作",
+    "level": "半会",
+    "pause": 5.8885529994306935
+   },
+   "virtual_seconds": 49.7,
+   "elapsed_before": 1548,
+   "latency_ms": 2850,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……这个……如果是我做的那个工具，可能……我会先看看需求文档里有没有写风格？但是……当时我也没怎么写文档。就是……两版的话，我可能会……有点纠结。不知道该选哪个。您能……给点提示吗？比如……一般这种情况下，是看谁的意见更重要，还是……有什么别的判断标准？",
+    "followup_question": "没文档就回想最初的需求背景。看哪一版更贴近当初约定的目标用户，或者更符合产品调性。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+    "next_action": "advance",
+    "question_id": "bc7ae4d35e414cd386296d7d9df0d2a0",
+    "next_question_id": "f69ba5302dec404dae2bf8b7fb66a222",
+    "move_to": "questions",
+    "assisted": {
+     "level": 1
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 0,
+      "asked": true,
+      "told": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第13问和第15问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1926,
+     "output_tokens": 58
+    }
+   }
+  },
+  {
+   "n": 29,
+   "stage_id": "questions",
+   "question": "没文档就回想最初的需求背景。看哪一版更贴近当初约定的目标用户，或者更符合产品调性。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "question_id": "opening:questions",
+   "interviewer_said": "没文档就回想最初的需求背景。看哪一版更贴近当初约定的目标用户，或者更符合产品调性。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "candidate": {
+    "say": "零基础进去会不会跟不上？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 23.81943931647676
+   },
+   "virtual_seconds": 41.0,
+   "elapsed_before": 1609,
+   "latency_ms": 1623,
+   "attempts": 1,
+   "response": {
+    "answer": "零基础进去会不会跟不上？",
+    "followup_question": "这点我不清楚。真去面试时，可以问带教老师：‘如果我遇到完全没见过的报错，通常是自己查多久再求助，还是直接找您？’",
+    "next_action": "answer",
+    "question_id": "opening:questions",
+    "next_question_id": "7918488c40a04d81ad43316e01806e28",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第13问和第15问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2318,
+     "output_tokens": 99
+    }
+   }
+  },
+  {
+   "n": 30,
+   "stage_id": "questions",
+   "question": "这点我不清楚。真去面试时，可以问带教老师：‘如果我遇到完全没见过的报错，通常是自己查多久再求助，还是直接找您？’",
+   "question_id": "7918488c40a04d81ad43316e01806e28",
+   "interviewer_said": "这点我不清楚。真去面试时，可以问带教老师：‘如果我遇到完全没见过的报错，通常是自己查多久再求助，还是直接找您？’",
+   "candidate": {
+    "say": "实习要求每周几天？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 6.010380707794941
+   },
+   "virtual_seconds": 19.5,
+   "elapsed_before": 1652,
+   "latency_ms": 1427,
+   "attempts": 1,
+   "response": {
+    "answer": "实习要求每周几天？",
+    "followup_question": "这个我手上也没有信息，不好乱说。可以请对方举个例子，上一个新人第一个月做了什么。",
+    "next_action": "answer",
+    "question_id": "7918488c40a04d81ad43316e01806e28",
+    "next_question_id": "89cd9c06558046848956769f58850c47",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第13问和第15问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2374,
+     "output_tokens": 99
+    }
+   }
+  },
+  {
+   "n": 31,
+   "stage_id": "questions",
+   "question": "这个我手上也没有信息，不好乱说。可以请对方举个例子，上一个新人第一个月做了什么。",
+   "question_id": "89cd9c06558046848956769f58850c47",
+   "interviewer_said": "这个我手上也没有信息，不好乱说。可以请对方举个例子，上一个新人第一个月做了什么。",
+   "candidate": {
+    "say": "嗯，我没有别的问题了，谢谢老师。",
+    "act": "done",
+    "topic": "反问",
+    "level": "",
+    "pause": 3.6099008602711318
+   },
+   "virtual_seconds": 15.6,
+   "elapsed_before": 1674,
+   "latency_ms": 1179,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，我没有别的问题了，谢谢老师。",
+    "followup_question": "今天就聊到这里，谢谢你的时间。",
+    "next_action": "finish",
+    "question_id": "89cd9c06558046848956769f58850c47",
+    "next_question_id": "7890fe3e98144a30922ae558546437a5",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "no_questions",
+     "tempo": {
+      "gear": "slow",
+      "why": "第13问和第15问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2420,
+     "output_tokens": 61
+    }
+   }
+  }
+ ]
+}

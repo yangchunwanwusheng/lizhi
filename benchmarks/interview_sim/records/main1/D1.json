@@ -1,0 +1,1240 @@
+{
+ "person": "D1",
+ "name": "周予安",
+ "seed": 663,
+ "stages": [
+  {
+   "id": "intro",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "knowledge",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "resume",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "design",
+   "title": null,
+   "minutes": 7,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "match",
+   "title": null,
+   "minutes": 5,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "questions",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  }
+ ],
+ "finished_reason": "candidate_done",
+ "errors": [],
+ "overall": "强",
+ "closed": {
+  "elapsed_seconds": 1648,
+  "duration_minutes": 30
+ },
+ "assisted_turn_ids": [
+  "9a1d0b9be0e346f29dde11bd1f1e43e8"
+ ],
+ "review": null,
+ "turns": [
+  {
+   "n": 1,
+   "stage_id": "intro",
+   "question": "你好，今天聊聊大模型应用开发工程师这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "question_id": "opening:intro",
+   "interviewer_said": "你好，今天聊聊大模型应用开发工程师这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "candidate": {
+    "say": "面试官好，我叫周予安，软件工程大四。主要做过一个工单知识库助手，用的Python和FastAPI。核心是做了文档切分和混合检索，用Milvus存向量，配合BM25做关键词匹配。我自己标了两百个问题做离线评测，把前五条命中率从六成多提到了八成左右。对，然后就是这些实战经验，希望能应用到咱们的大模型开发里。",
+    "act": "answer",
+    "topic": "自我介绍",
+    "level": "会",
+    "pause": 7.443440288825257
+   },
+   "virtual_seconds": 54.8,
+   "elapsed_before": 0,
+   "latency_ms": 1223,
+   "attempts": 1,
+   "response": {
+    "answer": "面试官好，我叫周予安，软件工程大四。主要做过一个工单知识库助手，用的Python和FastAPI。核心是做了文档切分和混合检索，用Milvus存向量，配合BM25做关键词匹配。我自己标了两百个问题做离线评测，把前五条命中率从六成多提到了八成左右。对，然后就是这些实战经验，希望能应用到咱们的大模型开发里。",
+    "followup_question": "做文档切分时，你是按固定长度还是语义段落来划分的？",
+    "next_action": "clarify",
+    "question_id": "opening:intro",
+    "next_question_id": "9aca617472664c61a06cb2ad1c198dcd",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2445,
+     "output_tokens": 58
+    }
+   }
+  },
+  {
+   "n": 2,
+   "stage_id": "intro",
+   "question": "做文档切分时，你是按固定长度还是语义段落来划分的？",
+   "question_id": "9aca617472664c61a06cb2ad1c198dcd",
+   "interviewer_said": "做文档切分时，你是按固定长度还是语义段落来划分的？",
+   "candidate": {
+    "say": "我是按标题层级来的，就是先解析Markdown或者HTML的结构，按H1、H2这种标题把文档分成大块。对，然后如果某一块特别长，比如超过一定字数，我再按句子去切，并且会让相邻的块重叠大概一句话的长度。这样主要是为了保留语义完整性，同时避免切断关键信息，检索的时候效果比纯固定长度要好一些。",
+    "act": "answer",
+    "topic": "文档切分",
+    "level": "会",
+    "pause": 7.3692536538080455
+   },
+   "virtual_seconds": 48.4,
+   "elapsed_before": 60,
+   "latency_ms": 1568,
+   "attempts": 1,
+   "response": {
+    "answer": "我是按标题层级来的，就是先解析Markdown或者HTML的结构，按H1、H2这种标题把文档分成大块。对，然后如果某一块特别长，比如超过一定字数，我再按句子去切，并且会让相邻的块重叠大概一句话的长度。这样主要是为了保留语义完整性，同时避免切断关键信息，检索的时候效果比纯固定长度要好一些。",
+    "followup_question": "好，按标题层级切分文档并处理长块重叠，我清楚了。接下来聊几个跟这个岗位有关的技术问题。制造业客户查设备手册时，如果向量库返回了语义相近但型号错误的段落，你怎么判断并拦截？",
+    "next_action": "advance",
+    "question_id": "9aca617472664c61a06cb2ad1c198dcd",
+    "next_question_id": "56e2a9fb79a341528a62a87269040d34",
+    "move_to": "knowledge",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2756,
+     "output_tokens": 83
+    }
+   }
+  },
+  {
+   "n": 3,
+   "stage_id": "knowledge",
+   "question": "好，按标题层级切分文档并处理长块重叠，我清楚了。接下来聊几个跟这个岗位有关的技术问题。制造业客户查设备手册时，如果向量库返回了语义相近但型号错误的段落，你怎么判断并拦截？",
+   "question_id": "opening:knowledge",
+   "interviewer_said": "好，按标题层级切分文档并处理长块重叠，我清楚了。接下来聊几个跟这个岗位有关的技术问题。制造业客户查设备手册时，如果向量库返回了语义相近但型号错误的段落，你怎么判断并拦截？",
+   "candidate": {
+    "say": "嗯，这个其实就是关键词匹配的优势场景。向量检索容易忽略具体的实体差异，比如型号。所以我会在检索阶段引入BM25做混合检索。对，然后我会把用户query里的型号词作为强特征，在BM25那一路里权重设高一点。最后用倒数排名融合的时候，如果某一段落虽然语义分高，但根本没命中那个型号关键词，它的综合得分就会被拉低，自然就排到后面去了。这样就能拦截掉那些语义相近但型号不对的段落。",
+    "act": "answer",
+    "topic": "混合检索与融合",
+    "level": "会",
+    "pause": 5.390743374802081
+   },
+   "virtual_seconds": 68.9,
+   "elapsed_before": 114,
+   "latency_ms": 3247,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，这个其实就是关键词匹配的优势场景。向量检索容易忽略具体的实体差异，比如型号。所以我会在检索阶段引入BM25做混合检索。对，然后我会把用户query里的型号词作为强特征，在BM25那一路里权重设高一点。最后用倒数排名融合的时候，如果某一段落虽然语义分高，但根本没命中那个型号关键词，它的综合得分就会被拉低，自然就排到后面去了。这样就能拦截掉那些语义相近但型号不对的段落。",
+    "followup_question": "如果用户问的是‘A型电机’，但文档里写的是‘A系列电机’，BM25 这一路会判定为没命中吗？",
+    "next_action": "clarify",
+    "question_id": "opening:knowledge",
+    "next_question_id": "af8c05dcc3734bfe881c1ec864c34fb2",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": true,
+      "turns": [
+       "56e2a9fb79a341528a62a87269040d34",
+       "af8c05dcc3734bfe881c1ec864c34fb2"
+      ]
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2344,
+     "output_tokens": 73
+    }
+   }
+  },
+  {
+   "n": 4,
+   "stage_id": "knowledge",
+   "question": "如果用户问的是‘A型电机’，但文档里写的是‘A系列电机’，BM25 这一路会判定为没命中吗？",
+   "question_id": "af8c05dcc3734bfe881c1ec864c34fb2",
+   "interviewer_said": "如果用户问的是‘A型电机’，但文档里写的是‘A系列电机’，BM25 这一路会判定为没命中吗？",
+   "candidate": {
+    "say": "嗯……对，BM25是基于词项匹配的。‘A型’和‘A系列’如果不做预处理，分词后确实可能匹配不上，导致这一路得分很低甚至为零。然后……我当时的实现里主要是直接用的标准分词器，没专门搞同义词扩展或者词干提取。所以这种情况下，主要得靠向量那一路把语义相近的捞回来，再通过RRF融合把排名拉上去。不过如果BM25完全没命中，权重的分配就得看具体参数了，可能效果会打折扣。",
+    "act": "answer",
+    "topic": "混合检索与融合",
+    "level": "半会",
+    "pause": 6.766349243348171
+   },
+   "virtual_seconds": 61.2,
+   "elapsed_before": 192,
+   "latency_ms": 2565,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……对，BM25是基于词项匹配的。‘A型’和‘A系列’如果不做预处理，分词后确实可能匹配不上，导致这一路得分很低甚至为零。然后……我当时的实现里主要是直接用的标准分词器，没专门搞同义词扩展或者词干提取。所以这种情况下，主要得靠向量那一路把语义相近的捞回来，再通过RRF融合把排名拉上去。不过如果BM25完全没命中，权重的分配就得看具体参数了，可能效果会打折扣。",
+    "followup_question": "如果BM25这一路完全没分，只靠向量检索和RRF融合，你怎么保证那个型号错误的段落不会被排到前面？",
+    "next_action": "clarify",
+    "question_id": "af8c05dcc3734bfe881c1ec864c34fb2",
+    "next_question_id": "7d1a08fe4d3d4fd3bb6b49fffee3ddba",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2844,
+     "output_tokens": 74
+    }
+   }
+  },
+  {
+   "n": 5,
+   "stage_id": "knowledge",
+   "question": "如果BM25这一路完全没分，只靠向量检索和RRF融合，你怎么保证那个型号错误的段落不会被排到前面？",
+   "question_id": "7d1a08fe4d3d4fd3bb6b49fffee3ddba",
+   "interviewer_said": "如果BM25这一路完全没分，只靠向量检索和RRF融合，你怎么保证那个型号错误的段落不会被排到前面？",
+   "candidate": {
+    "say": "嗯……如果BM25没分，RRF里这一路的贡献就没了，那排序基本就看向量相似度。这时候要拦截型号错误的，确实比较难。我当时的做法主要是依赖向量模型本身的语义理解能力，希望它能区分‘A型’和‘B型’这种差异。但如果语义太近，向量分也会很高。这种情况下，我可能得在检索后加一个重排步骤，或者在Prompt里让模型去校验型号。不过重排我只试过没上线，具体怎么保证不排前面……可能需要更精细的过滤规则，比如在向量检索前先用正则提取型号做预过滤？",
+    "act": "answer",
+    "topic": "混合检索与融合",
+    "level": "半会",
+    "pause": 37.31558805136707
+   },
+   "virtual_seconds": 101.4,
+   "elapsed_before": 260,
+   "latency_ms": 3971,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……如果BM25没分，RRF里这一路的贡献就没了，那排序基本就看向量相似度。这时候要拦截型号错误的，确实比较难。我当时的做法主要是依赖向量模型本身的语义理解能力，希望它能区分‘A型’和‘B型’这种差异。但如果语义太近，向量分也会很高。这种情况下，我可能得在检索后加一个重排步骤，或者在Prompt里让模型去校验型号。不过重排我只试过没上线，具体怎么保证不排前面……可能需要更精细的过滤规则，比如在向量检索前先用正则提取型号做预过滤？",
+    "followup_question": "预过滤能拦住，但正则写不全型号变体。你当时离线评测时，有没有遇到因为正则没覆盖到，导致好文档被误杀的情况？",
+    "next_action": "clarify",
+    "question_id": "7d1a08fe4d3d4fd3bb6b49fffee3ddba",
+    "next_question_id": "be56b7999c8f44fdbebbe880f513123c",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "usual",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "刚才那一问卡了一下",
+      "changed": true,
+      "turns": [
+       "be56b7999c8f44fdbebbe880f513123c"
+      ]
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3094,
+     "output_tokens": 105
+    }
+   }
+  },
+  {
+   "n": 6,
+   "stage_id": "knowledge",
+   "question": "预过滤能拦住，但正则写不全型号变体。你当时离线评测时，有没有遇到因为正则没覆盖到，导致好文档被误杀的情况？",
+   "question_id": "be56b7999c8f44fdbebbe880f513123c",
+   "interviewer_said": "预过滤能拦住，但正则写不全型号变体。你当时离线评测时，有没有遇到因为正则没覆盖到，导致好文档被误杀的情况？",
+   "candidate": {
+    "say": "嗯……这个，我当时的离线评测主要是针对检索结果的。就是自己标了两百个问题，看前五条里有没有命中正确段落。对，然后……我主要关注的是召回率，也就是能不能把对的找出来。至于因为正则太严导致好文档被误杀，这种‘误杀’在我的评测集里其实很难直接体现，因为我没专门去统计‘本该返回但被过滤掉’的情况。我只看了最终返回的那几条对不对。所以……如果有误杀，可能表现为某些问题直接没结果，或者排名靠后，但我当时没单独把这个作为指标去拆解分析。",
+    "act": "answer",
+    "topic": "评测指标",
+    "level": "半会",
+    "pause": 3.918913634148029
+   },
+   "virtual_seconds": 67.8,
+   "elapsed_before": 370,
+   "latency_ms": 2874,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……这个，我当时的离线评测主要是针对检索结果的。就是自己标了两百个问题，看前五条里有没有命中正确段落。对，然后……我主要关注的是召回率，也就是能不能把对的找出来。至于因为正则太严导致好文档被误杀，这种‘误杀’在我的评测集里其实很难直接体现，因为我没专门去统计‘本该返回但被过滤掉’的情况。我只看了最终返回的那几条对不对。所以……如果有误杀，可能表现为某些问题直接没结果，或者排名靠后，但我当时没单独把这个作为指标去拆解分析。",
+    "followup_question": "如果外部依赖都连不上，你怎么测自己写的那部分？",
+    "next_action": "clarify",
+    "question_id": "be56b7999c8f44fdbebbe880f513123c",
+    "next_question_id": "9a1d0b9be0e346f29dde11bd1f1e43e8",
+    "assisted": {
+     "level": 2
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "刚才那一问卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3716,
+     "output_tokens": 76
+    }
+   }
+  },
+  {
+   "n": 7,
+   "stage_id": "knowledge",
+   "question": "如果外部依赖都连不上，你怎么测自己写的那部分？",
+   "question_id": "9a1d0b9be0e346f29dde11bd1f1e43e8",
+   "interviewer_said": "如果外部依赖都连不上，你怎么测自己写的那部分？",
+   "candidate": {
+    "say": "嗯，如果是测我自己写的切分逻辑或者RRF融合代码，这种纯Python的部分其实不依赖外部服务。我会直接写单元测试，构造一些假的文档列表和Query，把数据直接传进函数里，看返回的切片或者排序结果对不对。对，然后……就是Mock掉那些调用Milvus或者数据库的接口，只测核心算法逻辑，这样不需要连网也能跑通。",
+    "act": "answer",
+    "topic": "并发与缓存",
+    "level": "会",
+    "pause": 3.260863452730981
+   },
+   "virtual_seconds": 46.4,
+   "elapsed_before": 445,
+   "latency_ms": 1791,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，如果是测我自己写的切分逻辑或者RRF融合代码，这种纯Python的部分其实不依赖外部服务。我会直接写单元测试，构造一些假的文档列表和Query，把数据直接传进函数里，看返回的切片或者排序结果对不对。对，然后……就是Mock掉那些调用Milvus或者数据库的接口，只测核心算法逻辑，这样不需要连网也能跑通。",
+    "followup_question": "嗯，用假数据测切分和融合逻辑，这个我有数了。我是技术负责人，接下来聊聊你做过的项目。你自己标的那两百条问题，是怎么选出来才能代表真实工单情况的？",
+    "next_action": "advance",
+    "question_id": "9a1d0b9be0e346f29dde11bd1f1e43e8",
+    "next_question_id": "3b4b2934896643319bf81acf088c9f06",
+    "move_to": "resume",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "刚才那一问卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4017,
+     "output_tokens": 89
+    }
+   }
+  },
+  {
+   "n": 8,
+   "stage_id": "resume",
+   "question": "嗯，用假数据测切分和融合逻辑，这个我有数了。我是技术负责人，接下来聊聊你做过的项目。你自己标的那两百条问题，是怎么选出来才能代表真实工单情况的？",
+   "question_id": "opening:resume",
+   "interviewer_said": "嗯，用假数据测切分和融合逻辑，这个我有数了。我是技术负责人，接下来聊聊你做过的项目。你自己标的那两百条问题，是怎么选出来才能代表真实工单情况的？",
+   "candidate": {
+    "say": "嗯……其实那两百条主要是我根据常见的工单类型，手动构造的一些典型问题。比如按故障分类、操作咨询这些大类去覆盖。对，然后……为了尽量真实，我还特意挑了一些表述比较模糊、或者带口语化表达的问题，模拟用户实际提问的习惯。不过说实话，因为是人工标的，覆盖面肯定不如海量日志那么全，可能有些长尾的冷门问题没覆盖到，这点我当时也没太好的办法去量化验证。",
+    "act": "answer",
+    "topic": "评测指标",
+    "level": "半会",
+    "pause": 5.578113939126281
+   },
+   "virtual_seconds": 62.5,
+   "elapsed_before": 498,
+   "latency_ms": 2628,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……其实那两百条主要是我根据常见的工单类型，手动构造的一些典型问题。比如按故障分类、操作咨询这些大类去覆盖。对，然后……为了尽量真实，我还特意挑了一些表述比较模糊、或者带口语化表达的问题，模拟用户实际提问的习惯。不过说实话，因为是人工标的，覆盖面肯定不如海量日志那么全，可能有些长尾的冷门问题没覆盖到，这点我当时也没太好的办法去量化验证。",
+    "followup_question": "如果现在补进十条这类长尾问题，你打算依据什么标准来判断它们是否属于‘必须覆盖’的范围？",
+    "next_action": "clarify",
+    "question_id": "opening:resume",
+    "next_question_id": "2b922262df5c4e1191fbb9078e19f7c5",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第7问和第8问都讲得很具体",
+      "changed": true,
+      "turns": [
+       "3b4b2934896643319bf81acf088c9f06",
+       "2b922262df5c4e1191fbb9078e19f7c5"
+      ]
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3480,
+     "output_tokens": 69
+    }
+   }
+  },
+  {
+   "n": 9,
+   "stage_id": "resume",
+   "question": "如果现在补进十条这类长尾问题，你打算依据什么标准来判断它们是否属于‘必须覆盖’的范围？",
+   "question_id": "2b922262df5c4e1191fbb9078e19f7c5",
+   "interviewer_said": "如果现在补进十条这类长尾问题，你打算依据什么标准来判断它们是否属于‘必须覆盖’的范围？",
+   "candidate": {
+    "say": "嗯……这个，我觉得首先得看业务影响。就是如果这个问题虽然问的人少，但一旦出错会导致严重故障或者客诉升级，那肯定得覆盖。对，然后……可能还得看它是不是代表了某类新的提问模式，如果现有的切分或检索完全处理不了这种结构，加进来能倒逼我们优化算法，那也有价值。不过具体怎么量化这个‘必须’……我可能还得再想想，比如结合工单的实际发生频率？",
+    "act": "answer",
+    "topic": "评测指标",
+    "level": "半会",
+    "pause": 5.734663342639459
+   },
+   "virtual_seconds": 55.6,
+   "elapsed_before": 567,
+   "latency_ms": 3064,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……这个，我觉得首先得看业务影响。就是如果这个问题虽然问的人少，但一旦出错会导致严重故障或者客诉升级，那肯定得覆盖。对，然后……可能还得看它是不是代表了某类新的提问模式，如果现有的切分或检索完全处理不了这种结构，加进来能倒逼我们优化算法，那也有价值。不过具体怎么量化这个‘必须’……我可能还得再想想，比如结合工单的实际发生频率？",
+    "followup_question": "结合频率时，把‘严重故障’这类高影响场景的权重调高，哪怕发生次数少也优先覆盖。当时那两百条里，有没有哪类问题是你标完后发现特别难召回的？",
+    "next_action": "clarify",
+    "question_id": "2b922262df5c4e1191fbb9078e19f7c5",
+    "next_question_id": "805a508ff45442b2b8e2e0b30ac74f2b",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "usual",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "刚才那一问卡了一下",
+      "changed": true,
+      "turns": [
+       "805a508ff45442b2b8e2e0b30ac74f2b"
+      ]
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4094,
+     "output_tokens": 87
+    }
+   }
+  },
+  {
+   "n": 10,
+   "stage_id": "resume",
+   "question": "结合频率时，把‘严重故障’这类高影响场景的权重调高，哪怕发生次数少也优先覆盖。当时那两百条里，有没有哪类问题是你标完后发现特别难召回的？",
+   "question_id": "805a508ff45442b2b8e2e0b30ac74f2b",
+   "interviewer_said": "结合频率时，把‘严重故障’这类高影响场景的权重调高，哪怕发生次数少也优先覆盖。当时那两百条里，有没有哪类问题是你标完后发现特别难召回的？",
+   "candidate": {
+    "say": "嗯，有。主要是那种……问题里包含很具体的报错代码或者参数名，但文档里是用自然语言描述这个错误的情况。对，然后……这时候纯向量检索因为语义差异大，分数往往不高；而BM25如果用户没输全那个精确的代码串，也匹配不上。这种‘语义对不上、关键词也不完全匹配’的长尾问题，当时在前五条里命中率挺低的，后来我是靠调整切分粒度，把包含代码块的段落切得更细一点，才稍微改善了些。",
+    "act": "answer",
+    "topic": "混合检索与融合",
+    "level": "会",
+    "pause": 27.415369799245735
+   },
+   "virtual_seconds": 86.3,
+   "elapsed_before": 630,
+   "latency_ms": 2790,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，有。主要是那种……问题里包含很具体的报错代码或者参数名，但文档里是用自然语言描述这个错误的情况。对，然后……这时候纯向量检索因为语义差异大，分数往往不高；而BM25如果用户没输全那个精确的代码串，也匹配不上。这种‘语义对不上、关键词也不完全匹配’的长尾问题，当时在前五条里命中率挺低的，后来我是靠调整切分粒度，把包含代码块的段落切得更细一点，才稍微改善了些。",
+    "followup_question": "切细之后，那个报错代码是单独成了一段，还是跟自然语言描述混在同一段里？",
+    "next_action": "clarify",
+    "question_id": "805a508ff45442b2b8e2e0b30ac74f2b",
+    "next_question_id": "99c08d9603ed4371b03e322f5a3fc6d0",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "刚才那一问卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3864,
+     "output_tokens": 65
+    }
+   }
+  },
+  {
+   "n": 11,
+   "stage_id": "resume",
+   "question": "切细之后，那个报错代码是单独成了一段，还是跟自然语言描述混在同一段里？",
+   "question_id": "99c08d9603ed4371b03e322f5a3fc6d0",
+   "interviewer_said": "切细之后，那个报错代码是单独成了一段，还是跟自然语言描述混在同一段里？",
+   "candidate": {
+    "say": "是单独成了一段。因为我当时的策略是按标题层级切，遇到超长段落再按句子切并重叠。那个报错代码块通常前后都有换行，所以在按句子或固定长度切分时，它很容易就独立成为一个切片了。对，然后……这样BM25就能直接匹配到那个精确的代码串，召回率就上去了。",
+    "act": "answer",
+    "topic": "文档切分",
+    "level": "会",
+    "pause": 8.857023153599307
+   },
+   "virtual_seconds": 46.1,
+   "elapsed_before": 723,
+   "latency_ms": 2497,
+   "attempts": 1,
+   "response": {
+    "answer": "是单独成了一段。因为我当时的策略是按标题层级切，遇到超长段落再按句子切并重叠。那个报错代码块通常前后都有换行，所以在按句子或固定长度切分时，它很容易就独立成为一个切片了。对，然后……这样BM25就能直接匹配到那个精确的代码串，召回率就上去了。",
+    "followup_question": "代码块独立切片后，如果用户只描述了故障现象没贴代码，BM25 这一路是不是就完全没分了？",
+    "next_action": "clarify",
+    "question_id": "99c08d9603ed4371b03e322f5a3fc6d0",
+    "next_question_id": "cb5c1bf422c947e7913999f52105ea50",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第10问和第11问都讲得很具体",
+      "changed": true,
+      "turns": [
+       "99c08d9603ed4371b03e322f5a3fc6d0",
+       "cb5c1bf422c947e7913999f52105ea50"
+      ]
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4193,
+     "output_tokens": 64
+    }
+   }
+  },
+  {
+   "n": 12,
+   "stage_id": "resume",
+   "question": "代码块独立切片后，如果用户只描述了故障现象没贴代码，BM25 这一路是不是就完全没分了？",
+   "question_id": "cb5c1bf422c947e7913999f52105ea50",
+   "interviewer_said": "代码块独立切片后，如果用户只描述了故障现象没贴代码，BM25 这一路是不是就完全没分了？",
+   "candidate": {
+    "say": "对，BM25这一路确实就没分了，因为关键词完全对不上。但这时候向量检索那一路还能起作用，因为它能捕捉到故障现象的语义相似性。所以我当时做的是两路各取20条，然后用倒数排名融合。这样即便BM25没分，只要向量那边召回了相关段落，融合后的总分还是能把正确答案排到前面去。这也是我为什么坚持做混合检索的原因，互补嘛。",
+    "act": "answer",
+    "topic": "混合检索与融合",
+    "level": "会",
+    "pause": 3.177168726798704
+   },
+   "virtual_seconds": 50.7,
+   "elapsed_before": 775,
+   "latency_ms": 3966,
+   "attempts": 1,
+   "response": {
+    "answer": "对，BM25这一路确实就没分了，因为关键词完全对不上。但这时候向量检索那一路还能起作用，因为它能捕捉到故障现象的语义相似性。所以我当时做的是两路各取20条，然后用倒数排名融合。这样即便BM25没分，只要向量那边召回了相关段落，融合后的总分还是能把正确答案排到前面去。这也是我为什么坚持做混合检索的原因，互补嘛。",
+    "followup_question": "当时评测集里有没有那种BM25和向量都召回了、但排在前面的却是错误型号的案例？",
+    "next_action": "clarify",
+    "question_id": "cb5c1bf422c947e7913999f52105ea50",
+    "next_question_id": "9db84a83e661445dbf10ecd1a334a59a",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第10问和第11问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4504,
+     "output_tokens": 91
+    }
+   }
+  },
+  {
+   "n": 13,
+   "stage_id": "resume",
+   "question": "当时评测集里有没有那种BM25和向量都召回了、但排在前面的却是错误型号的案例？",
+   "question_id": "9db84a83e661445dbf10ecd1a334a59a",
+   "interviewer_said": "当时评测集里有没有那种BM25和向量都召回了、但排在前面的却是错误型号的案例？",
+   "candidate": {
+    "say": "嗯，有的。就是那种……两个路都召回了同一个错误文档，因为关键词重合度高或者语义太泛，导致融合后分数虚高，把正确答案挤下去了。我理解这种情况是因为缺乏重排模型去细粒度比对，光靠倒数排名融合没法区分这种细微差别，是这样吗？",
+    "act": "ask_check",
+    "topic": "混合检索与融合",
+    "level": "会",
+    "pause": 3.221308026740716
+   },
+   "virtual_seconds": 38.3,
+   "elapsed_before": 834,
+   "latency_ms": 2941,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，有的。就是那种……两个路都召回了同一个错误文档，因为关键词重合度高或者语义太泛，导致融合后分数虚高，把正确答案挤下去了。我理解这种情况是因为缺乏重排模型去细粒度比对，光靠倒数排名融合没法区分这种细微差别，是这样吗？",
+    "followup_question": "这样说得通，RRF确实难区分细微语义差别。接下来聊聊方案设计。面对制造业大量非结构化维修日志，你会怎么设计解析和索引流程？",
+    "next_action": "advance",
+    "question_id": "9db84a83e661445dbf10ecd1a334a59a",
+    "next_question_id": "ec4fce6c87e2438d845a11435b0dc80d",
+    "move_to": "design",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general",
+      "last": true
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "第10问和第11问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4795,
+     "output_tokens": 78
+    }
+   }
+  },
+  {
+   "n": 14,
+   "stage_id": "design",
+   "question": "这样说得通，RRF确实难区分细微语义差别。接下来聊聊方案设计。面对制造业大量非结构化维修日志，你会怎么设计解析和索引流程？",
+   "question_id": "opening:design",
+   "interviewer_said": "这样说得通，RRF确实难区分细微语义差别。接下来聊聊方案设计。面对制造业大量非结构化维修日志，你会怎么设计解析和索引流程？",
+   "candidate": {
+    "say": "嗯，我会分三步走。首先是解析清洗，维修日志格式通常很乱，我会写个Python脚本提取关键字段，比如故障时间、设备ID和具体描述，去掉无关的HTML标签或乱码。然后是切分入库，考虑到日志里可能有大量重复的通用报错，我打算按‘单次维修记录’或者‘段落’来切分，保留上下文。最后建立索引，向量库存语义信息，PostgreSQL存结构化元数据方便过滤。对，然后……这样查询时可以先通过元数据缩小范围，再做向量检索，效率会高很多。",
+    "act": "answer",
+    "topic": "系统设计",
+    "level": "会",
+    "pause": 7.507886881039259
+   },
+   "virtual_seconds": 72.2,
+   "elapsed_before": 879,
+   "latency_ms": 3551,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，我会分三步走。首先是解析清洗，维修日志格式通常很乱，我会写个Python脚本提取关键字段，比如故障时间、设备ID和具体描述，去掉无关的HTML标签或乱码。然后是切分入库，考虑到日志里可能有大量重复的通用报错，我打算按‘单次维修记录’或者‘段落’来切分，保留上下文。最后建立索引，向量库存语义信息，PostgreSQL存结构化元数据方便过滤。对，然后……这样查询时可以先通过元数据缩小范围，再做向量检索，效率会高很多。",
+    "followup_question": "如果正则提取设备ID时漏掉了变体写法，导致这条日志在PG里没打上标签，查询时会被直接过滤掉还是混进向量检索？",
+    "next_action": "clarify",
+    "question_id": "opening:design",
+    "next_question_id": "d946dfb6679943c69b31c22afac22b53",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第10问和第11问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4518,
+     "output_tokens": 75
+    }
+   }
+  },
+  {
+   "n": 15,
+   "stage_id": "design",
+   "question": "如果正则提取设备ID时漏掉了变体写法，导致这条日志在PG里没打上标签，查询时会被直接过滤掉还是混进向量检索？",
+   "question_id": "d946dfb6679943c69b31c22afac22b53",
+   "interviewer_said": "如果正则提取设备ID时漏掉了变体写法，导致这条日志在PG里没打上标签，查询时会被直接过滤掉还是混进向量检索？",
+   "candidate": {
+    "say": "嗯，这得看查询时怎么组合的。如果我是先用PG做元数据过滤，比如where device_id = 'xxx'，那这条没标签的日志因为字段是空或者NULL，肯定就被过滤掉了，根本进不去向量检索。但如果我不加这个过滤条件，直接查向量库，那它还是会混进去的，毕竟向量索引里它有数据。所以关键还是看业务查询时是不是强依赖这个标签做预筛选。",
+    "act": "answer",
+    "topic": "并发与缓存",
+    "level": "会",
+    "pause": 4.15004901801446
+   },
+   "virtual_seconds": 56.2,
+   "elapsed_before": 959,
+   "latency_ms": 2986,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，这得看查询时怎么组合的。如果我是先用PG做元数据过滤，比如where device_id = 'xxx'，那这条没标签的日志因为字段是空或者NULL，肯定就被过滤掉了，根本进不去向量检索。但如果我不加这个过滤条件，直接查向量库，那它还是会混进去的，毕竟向量索引里它有数据。所以关键还是看业务查询时是不是强依赖这个标签做预筛选。",
+    "followup_question": "如果为了不漏掉这类日志，你决定放弃PG预过滤、直接查向量库，召回量变大后，你打算怎么控制响应延迟？",
+    "next_action": "clarify",
+    "question_id": "d946dfb6679943c69b31c22afac22b53",
+    "next_question_id": "1058f2d6ae154fbfa6f4f29808cd2826",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第10问和第11问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4695,
+     "output_tokens": 81
+    }
+   }
+  },
+  {
+   "n": 16,
+   "stage_id": "design",
+   "question": "如果为了不漏掉这类日志，你决定放弃PG预过滤、直接查向量库，召回量变大后，你打算怎么控制响应延迟？",
+   "question_id": "1058f2d6ae154fbfa6f4f29808cd2826",
+   "interviewer_said": "如果为了不漏掉这类日志，你决定放弃PG预过滤、直接查向量库，召回量变大后，你打算怎么控制响应延迟？",
+   "candidate": {
+    "say": "嗯，首先肯定是控制召回数量，比如从20条降到10条，减少后续处理开销。然后……重排模型如果太慢，可以暂时不上，或者用更轻量的策略。另外，对于高频的通用故障查询，我会加一层Redis缓存，直接返回之前的结果，避免重复走向量检索和LLM生成。对，然后就是异步处理，把日志入库和索引更新做成后台任务，不阻塞主查询接口。",
+    "act": "answer",
+    "topic": "并发与缓存",
+    "level": "会",
+    "pause": 7.571766363682299
+   },
+   "virtual_seconds": 56.4,
+   "elapsed_before": 1022,
+   "latency_ms": 3502,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，首先肯定是控制召回数量，比如从20条降到10条，减少后续处理开销。然后……重排模型如果太慢，可以暂时不上，或者用更轻量的策略。另外，对于高频的通用故障查询，我会加一层Redis缓存，直接返回之前的结果，避免重复走向量检索和LLM生成。对，然后就是异步处理，把日志入库和索引更新做成后台任务，不阻塞主查询接口。",
+    "followup_question": "如果缓存命中率高但结果过时，你怎么权衡新鲜度和响应速度？",
+    "next_action": "clarify",
+    "question_id": "1058f2d6ae154fbfa6f4f29808cd2826",
+    "next_question_id": "f4c3aca7f05f4dd8a691e8d0bddbb42d",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第10问和第11问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 2,
+     "input_tokens": 6709,
+     "output_tokens": 107
+    }
+   }
+  },
+  {
+   "n": 17,
+   "stage_id": "design",
+   "question": "如果缓存命中率高但结果过时，你怎么权衡新鲜度和响应速度？",
+   "question_id": "f4c3aca7f05f4dd8a691e8d0bddbb42d",
+   "interviewer_said": "如果缓存命中率高但结果过时，你怎么权衡新鲜度和响应速度？",
+   "candidate": {
+    "say": "嗯……这个确实有点难平衡。如果是那种特别新的维修记录，可能还没进缓存，或者缓存还是旧的。我可能会给缓存设个比较短的过期时间，比如几分钟？或者……在写入新日志到数据库的时候，主动去失效掉相关的缓存Key。这样下次查的时候虽然慢一点，但能拿到最新数据。就是……如果并发很高，频繁失效缓存会不会导致压力变大？这点我其实没太想清楚具体的阈值怎么定。",
+    "act": "answer",
+    "topic": "并发与缓存",
+    "level": "半会",
+    "pause": 7.448788614871351
+   },
+   "virtual_seconds": 55.5,
+   "elapsed_before": 1087,
+   "latency_ms": 3210,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……这个确实有点难平衡。如果是那种特别新的维修记录，可能还没进缓存，或者缓存还是旧的。我可能会给缓存设个比较短的过期时间，比如几分钟？或者……在写入新日志到数据库的时候，主动去失效掉相关的缓存Key。这样下次查的时候虽然慢一点，但能拿到最新数据。就是……如果并发很高，频繁失效缓存会不会导致压力变大？这点我其实没太想清楚具体的阈值怎么定。",
+    "followup_question": "主动失效确实会增加写路径的开销，但能避免缓存雪崩。现在假设一个外部依赖整整一分钟都没响应，用户应该看到什么？",
+    "next_action": "clarify",
+    "question_id": "f4c3aca7f05f4dd8a691e8d0bddbb42d",
+    "next_question_id": "84ef31ca9eb044b3b41dc0113e7d647d",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "第10问和第11问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5040,
+     "output_tokens": 75
+    }
+   }
+  },
+  {
+   "n": 18,
+   "stage_id": "design",
+   "question": "主动失效确实会增加写路径的开销，但能避免缓存雪崩。现在假设一个外部依赖整整一分钟都没响应，用户应该看到什么？",
+   "question_id": "84ef31ca9eb044b3b41dc0113e7d647d",
+   "interviewer_said": "主动失效确实会增加写路径的开销，但能避免缓存雪崩。现在假设一个外部依赖整整一分钟都没响应，用户应该看到什么？",
+   "candidate": {
+    "say": "嗯，那肯定不能让用户干等一分钟。我会设个超时阈值，比如3秒或者5秒。一旦外部依赖超时，直接熔断或者降级。用户看到的应该是一个友好的提示，比如‘系统繁忙，请稍后重试’，或者如果之前有缓存，就返回旧数据并标注‘数据可能非最新’。总之，快速失败比长时间挂起要好，不然前端页面会卡死，用户体验太差了。",
+    "act": "answer",
+    "topic": "并发与缓存",
+    "level": "会",
+    "pause": 6.239607271334043
+   },
+   "virtual_seconds": 53.5,
+   "elapsed_before": 1149,
+   "latency_ms": 2670,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，那肯定不能让用户干等一分钟。我会设个超时阈值，比如3秒或者5秒。一旦外部依赖超时，直接熔断或者降级。用户看到的应该是一个友好的提示，比如‘系统繁忙，请稍后重试’，或者如果之前有缓存，就返回旧数据并标注‘数据可能非最新’。总之，快速失败比长时间挂起要好，不然前端页面会卡死，用户体验太差了。",
+    "followup_question": "如果返回了带标注的旧数据，用户照着操作后发现故障没解决，这个误判的后果你怎么监测？",
+    "next_action": "clarify",
+    "question_id": "84ef31ca9eb044b3b41dc0113e7d647d",
+    "next_question_id": "4b2a2bea567741b088115084be96a084",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第10问和第11问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4996,
+     "output_tokens": 68
+    }
+   }
+  },
+  {
+   "n": 19,
+   "stage_id": "design",
+   "question": "如果返回了带标注的旧数据，用户照着操作后发现故障没解决，这个误判的后果你怎么监测？",
+   "question_id": "4b2a2bea567741b088115084be96a084",
+   "interviewer_said": "如果返回了带标注的旧数据，用户照着操作后发现故障没解决，这个误判的后果你怎么监测？",
+   "candidate": {
+    "say": "嗯……这个监测确实有点难，因为‘没解决’是个主观结果。我首先想到的是在接口返回时埋点，记录哪些请求走了降级策略。然后……看用户后续行为？比如如果用户在短时间内再次发起相同或相似的查询，可能说明第一次没解决。或者结合工单系统，如果用户随后转人工客服，也可以作为一个负向反馈信号。但具体怎么把‘操作失败’这个结果自动回传回来……我目前项目里还没做这么深的闭环，主要是靠离线评测那两百条数据来优化检索准确率。",
+    "act": "answer",
+    "topic": "系统设计与故障处理",
+    "level": "半会",
+    "pause": 5.405104728503949
+   },
+   "virtual_seconds": 63.9,
+   "elapsed_before": 1209,
+   "latency_ms": 3968,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……这个监测确实有点难，因为‘没解决’是个主观结果。我首先想到的是在接口返回时埋点，记录哪些请求走了降级策略。然后……看用户后续行为？比如如果用户在短时间内再次发起相同或相似的查询，可能说明第一次没解决。或者结合工单系统，如果用户随后转人工客服，也可以作为一个负向反馈信号。但具体怎么把‘操作失败’这个结果自动回传回来……我目前项目里还没做这么深的闭环，主要是靠离线评测那两百条数据来优化检索准确率。",
+    "followup_question": "在你负责的那两百条评测数据里，哪一类问题是你觉得最难通过调整切分策略来提升召回率的？",
+    "next_action": "clarify",
+    "question_id": "4b2a2bea567741b088115084be96a084",
+    "next_question_id": "a1bacdc0fab543dcb792198bfc8f419d",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第10问和第11问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5934,
+     "output_tokens": 152
+    }
+   }
+  },
+  {
+   "n": 20,
+   "stage_id": "design",
+   "question": "在你负责的那两百条评测数据里，哪一类问题是你觉得最难通过调整切分策略来提升召回率的？",
+   "question_id": "a1bacdc0fab543dcb792198bfc8f419d",
+   "interviewer_said": "在你负责的那两百条评测数据里，哪一类问题是你觉得最难通过调整切分策略来提升召回率的？",
+   "candidate": {
+    "say": "嗯，这个……我想确认一下，您说的‘调整切分策略’，是指只改那个按标题和句子重叠切分的逻辑吗？还是说也包括调整BM25和向量检索的权重或者融合方式？因为有时候我觉得不是切分的问题，是检索匹配没对上。",
+    "act": "ask_term",
+    "topic": "文档切分",
+    "level": "会",
+    "pause": 7.121195782844007
+   },
+   "virtual_seconds": 40.0,
+   "elapsed_before": 1281,
+   "latency_ms": 2002,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是只改按标题和句子重叠切分的逻辑，不涉及检索权重调整。刚才那题，你接着说。",
+    "next_action": "control",
+    "question_id": "a1bacdc0fab543dcb792198bfc8f419d",
+    "next_question_id": "a1bacdc0fab543dcb792198bfc8f419d",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general",
+      "last": true
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "第10问和第11问都讲得很具体",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1897,
+     "output_tokens": 48
+    }
+   }
+  },
+  {
+   "n": 21,
+   "stage_id": "design",
+   "question": "在你负责的那两百条评测数据里，哪一类问题是你觉得最难通过调整切分策略来提升召回率的？",
+   "question_id": "a1bacdc0fab543dcb792198bfc8f419d",
+   "interviewer_said": "我问的是只改按标题和句子重叠切分的逻辑，不涉及检索权重调整。刚才那题，你接着说。",
+   "candidate": {
+    "say": "哦，只改切分的话……那就是那种跨段落的语义依赖问题。比如用户问‘怎么重启服务’，但文档里前一段讲‘停止服务’，后一段才讲‘启动’，中间隔了挺多无关内容。我按标题和句子切，虽然加了重叠，但如果这两个关键步骤离得远，或者被其他大段文字隔开，单靠切分很难把它们拼成一个完整的语义块。这种时候，不管我怎么调重叠大小，召回的那一段可能都只有‘启动’没有‘停止’的上下文，导致模型理解不全。这好像不是切分能彻底解决的。",
+    "act": "answer",
+    "topic": "文档切分",
+    "level": "会",
+    "pause": 4.110360275464905
+   },
+   "virtual_seconds": 62.9,
+   "elapsed_before": 1326,
+   "latency_ms": 2762,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，只改切分的话……那就是那种跨段落的语义依赖问题。比如用户问‘怎么重启服务’，但文档里前一段讲‘停止服务’，后一段才讲‘启动’，中间隔了挺多无关内容。我按标题和句子切，虽然加了重叠，但如果这两个关键步骤离得远，或者被其他大段文字隔开，单靠切分很难把它们拼成一个完整的语义块。这种时候，不管我怎么调重叠大小，召回的那一段可能都只有‘启动’没有‘停止’的上下文，导致模型理解不全。这好像不是切分能彻底解决的。",
+    "followup_question": "行，这个我有数了。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。青禾数科的客户主要是制造业，这和你之前做的工单助手场景不太一样，为什么想往这边走？",
+    "next_action": "advance",
+    "question_id": "a1bacdc0fab543dcb792198bfc8f419d",
+    "next_question_id": "5e1d1872919643809e2a39b58cc84fce",
+    "move_to": "match",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第10问和第11问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5841,
+     "output_tokens": 63
+    }
+   }
+  },
+  {
+   "n": 22,
+   "stage_id": "match",
+   "question": "行，这个我有数了。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。青禾数科的客户主要是制造业，这和你之前做的工单助手场景不太一样，为什么想往这边走？",
+   "question_id": "opening:match",
+   "interviewer_said": "行，这个我有数了。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。青禾数科的客户主要是制造业，这和你之前做的工单助手场景不太一样，为什么想往这边走？",
+   "candidate": {
+    "say": "其实我觉得底层逻辑是通的。工单助手也是为了解决‘知识查找难’的问题，制造业里设备维修、操作规范这些文档，跟IT工单很像，都是非结构化数据多、专业术语密。我做过混合检索和评测，知道怎么把准确率提上来。青禾这边场景更垂直，挑战更大，比如对安全要求更高，我想看看这套技术在工业现场能不能落地，感觉比纯互联网应用更有实感。",
+    "act": "answer",
+    "topic": "求职动机",
+    "level": "会",
+    "pause": 6.9579124916078205
+   },
+   "virtual_seconds": 61.6,
+   "elapsed_before": 1397,
+   "latency_ms": 2587,
+   "attempts": 1,
+   "response": {
+    "answer": "其实我觉得底层逻辑是通的。工单助手也是为了解决‘知识查找难’的问题，制造业里设备维修、操作规范这些文档，跟IT工单很像，都是非结构化数据多、专业术语密。我做过混合检索和评测，知道怎么把准确率提上来。青禾这边场景更垂直，挑战更大，比如对安全要求更高，我想看看这套技术在工业现场能不能落地，感觉比纯互联网应用更有实感。",
+    "followup_question": "你提到工业现场更有实感，这对你选下一份工作有多重要？",
+    "next_action": "clarify",
+    "question_id": "opening:match",
+    "next_question_id": "782c35a4dbc8467b9df2f43f3ffc67e7",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第10问和第11问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 6175,
+     "output_tokens": 52
+    }
+   }
+  },
+  {
+   "n": 23,
+   "stage_id": "match",
+   "question": "你提到工业现场更有实感，这对你选下一份工作有多重要？",
+   "question_id": "782c35a4dbc8467b9df2f43f3ffc67e7",
+   "interviewer_said": "你提到工业现场更有实感，这对你选下一份工作有多重要？",
+   "candidate": {
+    "say": "挺重要的。对，然后……在学校做项目，数据都是现成的，跑通就行。但工业现场不一样，它直接关系到产线停不停机。这种‘实感’能逼着我去抠细节，比如检索不准会不会导致误操作。我不希望代码只停留在测试集的高分上，更想看到它在真实业务里产生价值，哪怕只是帮工人少查五分钟手册，这种反馈对我来说更有成就感。",
+    "act": "answer",
+    "topic": "求职动机",
+    "level": "会",
+    "pause": 4.233918096959034
+   },
+   "virtual_seconds": 45.9,
+   "elapsed_before": 1465,
+   "latency_ms": 1936,
+   "attempts": 1,
+   "response": {
+    "answer": "挺重要的。对，然后……在学校做项目，数据都是现成的，跑通就行。但工业现场不一样，它直接关系到产线停不停机。这种‘实感’能逼着我去抠细节，比如检索不准会不会导致误操作。我不希望代码只停留在测试集的高分上，更想看到它在真实业务里产生价值，哪怕只是帮工人少查五分钟手册，这种反馈对我来说更有成就感。",
+    "followup_question": "如果客户反馈说检索结果让工人多绕了路，你通常怎么回应？",
+    "next_action": "clarify",
+    "question_id": "782c35a4dbc8467b9df2f43f3ffc67e7",
+    "next_question_id": "2a74339b21654ec581027ce7c9181c47",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第10问和第11问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 6049,
+     "output_tokens": 59
+    }
+   }
+  },
+  {
+   "n": 24,
+   "stage_id": "match",
+   "question": "如果客户反馈说检索结果让工人多绕了路，你通常怎么回应？",
+   "question_id": "2a74339b21654ec581027ce7c9181c47",
+   "interviewer_said": "如果客户反馈说检索结果让工人多绕了路，你通常怎么回应？",
+   "candidate": {
+    "say": "首先肯定不能直接反驳，得先复现。我会拿他们反馈的那个具体问题，去跑一遍现在的检索链路，看Top5里到底出了什么。对，然后……如果是召回错了，我就去查是切分太碎导致语义断了，还是BM25没匹配上关键词。要是召回对了但排序靠后，那就是融合策略的问题。我会把这些日志和对比结果整理出来，跟客户解释是哪一环出了偏差，再给个优化方案，比如调整重叠大小或者加几个同义词。",
+    "act": "answer",
+    "topic": "故障处理",
+    "level": "会",
+    "pause": 5.0372646249333455
+   },
+   "virtual_seconds": 55.2,
+   "elapsed_before": 1517,
+   "latency_ms": 1782,
+   "attempts": 1,
+   "response": {
+    "answer": "首先肯定不能直接反驳，得先复现。我会拿他们反馈的那个具体问题，去跑一遍现在的检索链路，看Top5里到底出了什么。对，然后……如果是召回错了，我就去查是切分太碎导致语义断了，还是BM25没匹配上关键词。要是召回对了但排序靠后，那就是融合策略的问题。我会把这些日志和对比结果整理出来，跟客户解释是哪一环出了偏差，再给个优化方案，比如调整重叠大小或者加几个同义词。",
+    "followup_question": "好，复现检索链路定位偏差的流程，我清楚了。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+    "next_action": "advance",
+    "question_id": "2a74339b21654ec581027ce7c9181c47",
+    "next_question_id": "5fd4c96660d742b28a3b8b19435668fb",
+    "move_to": "questions",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第10问和第11问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 6022,
+     "output_tokens": 71
+    }
+   }
+  },
+  {
+   "n": 25,
+   "stage_id": "questions",
+   "question": "好，复现检索链路定位偏差的流程，我清楚了。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "question_id": "opening:questions",
+   "interviewer_said": "好，复现检索链路定位偏差的流程，我清楚了。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "candidate": {
+    "say": "这个岗位进去以后主要是做检索还是做服务端？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 4.852628317801159
+   },
+   "virtual_seconds": 20.3,
+   "elapsed_before": 1579,
+   "latency_ms": 1278,
+   "attempts": 1,
+   "response": {
+    "answer": "这个岗位进去以后主要是做检索还是做服务端？",
+    "followup_question": "你给的岗位说明里写的是「负责RAG检索链路和问答服务的开发，关注召回质量、延迟和成本」。具体怎么执行，建议再跟招聘方确认。",
+    "next_action": "answer",
+    "question_id": "opening:questions",
+    "next_question_id": "bcd39da8edf94f878c8f5f99d035655b",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第10问和第11问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2385,
+     "output_tokens": 80
+    }
+   }
+  },
+  {
+   "n": 26,
+   "stage_id": "questions",
+   "question": "你给的岗位说明里写的是「负责RAG检索链路和问答服务的开发，关注召回质量、延迟和成本」。具体怎么执行，建议再跟招聘方确认。",
+   "question_id": "bcd39da8edf94f878c8f5f99d035655b",
+   "interviewer_said": "你给的岗位说明里写的是「负责RAG检索链路和问答服务的开发，关注召回质量、延迟和成本」。具体怎么执行，建议再跟招聘方确认。",
+   "candidate": {
+    "say": "团队现在怎么评估问答质量？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 7.138658695055813
+   },
+   "virtual_seconds": 22.6,
+   "elapsed_before": 1601,
+   "latency_ms": 1487,
+   "attempts": 1,
+   "response": {
+    "answer": "团队现在怎么评估问答质量？",
+    "followup_question": "这点我不清楚。真去面试时，可以问负责评测的同事：最近一次上线前，你们是用人工标注还是自动指标来判定问答质量达标的？",
+    "next_action": "answer",
+    "question_id": "bcd39da8edf94f878c8f5f99d035655b",
+    "next_question_id": "8f78f06dee2a4e7886cb63da0e388d50",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第10问和第11问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2444,
+     "output_tokens": 100
+    }
+   }
+  },
+  {
+   "n": 27,
+   "stage_id": "questions",
+   "question": "这点我不清楚。真去面试时，可以问负责评测的同事：最近一次上线前，你们是用人工标注还是自动指标来判定问答质量达标的？",
+   "question_id": "8f78f06dee2a4e7886cb63da0e388d50",
+   "interviewer_said": "这点我不清楚。真去面试时，可以问负责评测的同事：最近一次上线前，你们是用人工标注还是自动指标来判定问答质量达标的？",
+   "candidate": {
+    "say": "嗯，我没有别的问题了，谢谢老师。",
+    "act": "done",
+    "topic": "反问",
+    "level": "",
+    "pause": 5.194362639043385
+   },
+   "virtual_seconds": 20.6,
+   "elapsed_before": 1626,
+   "latency_ms": 1187,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，我没有别的问题了，谢谢老师。",
+    "followup_question": "今天就聊到这里，谢谢你的时间。",
+    "next_action": "finish",
+    "question_id": "8f78f06dee2a4e7886cb63da0e388d50",
+    "next_question_id": "73ce78c4f63e404eb985be691699c09b",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "no_questions",
+     "tempo": {
+      "gear": "deep",
+      "why": "第10问和第11问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2504,
+     "output_tokens": 60
+    }
+   }
+  }
+ ]
+}
