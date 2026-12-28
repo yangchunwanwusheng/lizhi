@@ -953,7 +953,7 @@ async def preview_interview_plan(mission_id: str, body: interview_plan.PlanningI
     output = {}
     learned: dict = {}
     if body.live and not body.review_from:
-        await approach.bind(db, owner, learned)
+        await approach.bind(db, owner, learned, mission_id=mission_id, material=source)
     if personalize:
         before = casefile.snapshot(rulings)
         await db.rollback()
@@ -1050,7 +1050,7 @@ async def update_interview_session(mission_id: str, body: InterviewSessionReques
         plan["session_id"] = updated["session_id"]
         proposed = [r.data.get("focus") for r in records if r.id == body.plan.proposal_id]
         if plan.get("live"):
-            await approach.bind(db, owner, plan)
+            await approach.bind(db, owner, plan, mission_id=mission_id)
         snapshot = Record(mission_id=mission_id, kind="interview_plan", data=plan)
         db.add(snapshot)
         records.append(snapshot)

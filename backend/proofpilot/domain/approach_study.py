@@ -40,8 +40,17 @@ from proofpilot.domain.approach import (
     Approaches,
     Study,
     asking,
+    blocked,
+    conflicts,
+    effective_turns,
+    history,
     mode,
+    reconcile,
+    replace,
     retire,
+    scoped,
+    siblings,
+    visible,
 )
 from proofpilot.domain.models import Record
 from proofpilot.domain.repository import records_for
@@ -83,7 +92,7 @@ class Talk:
     trying: frozenset = frozenset()  # 正有一条在试用的旋钮
     tried: frozenset = frozenset()  # 试用过没有留下的
     asking: frozenset = frozenset()  # 正等他点头的
-    before: tuple = ()  # 前两场每一轮能数出来的事。只有名目，没有原话
+    before: dict = field(default_factory=dict)  # 前两场每一轮能数出来的事，按答题编号留出处
     closing: list[dict] = field(default_factory=list)  # 反问环节说的话。只听他对怎么面的要求，不拿来判断他答得怎么样
     feedback: dict = field(default_factory=dict)
     stated: dict = field(default_factory=dict)
@@ -104,7 +113,7 @@ class Talk:
         taken = {i["knob"] for i in self.log.get("ideas", ()) if not i["why"]}
         did = {t["turn_id"]: label for t in self.turns if (label := rules.pressed(t))}
         return rules.Facts({t["turn_id"]: "" if t["turn_id"] in did else rules.spoken(t) for t in self.turns}, self.signs, self.stated, tuple(self.using),
-                           self.stopped, frozenset(taken), did, tuple(self.asked), self.trying, self.tried, self.before, self.asking)
+                           self.stopped, frozenset(taken), did, tuple(self.asked), self.trying, self.tried, tuple(self.before.values()), self.asking)
 
 
 def _job(session_id):
@@ -174,12 +183,10 @@ async def _study(user_id, mission_id, session_id, grace) -> None:
 
 async def _settle_tryout(user_id, mission_id, session_id) -> None:
     """这一场试过一条的，先把两边的数记下来，再说别的。"""
-    from proofpilot.api.routers.studio import _interview_turns
-
     async with db_manager.get_async_session_context() as db:
         records, choices = await records_for(db, mission_id), await casefile.choices_for(db, mission_id)
     plan = next((r.data for r in records if r.kind == "interview_plan" and r.data.get("session_id") == session_id), None)
-    await tryout.settle(user_id, plan, casefile.spoken(_interview_turns(records), choices))
+    await tryout.settle(user_id, plan, list(effective_turns(records, choices)))
 
 
 def _feedback_stamp(feedback):
@@ -207,33 +214,36 @@ async def _open(user_id, mission_id, session_id) -> tuple[str, Talk] | None:
         talk.feedback, talk.log = dict(row.feedback or {}), {k: v for k, v in (row.log or {}).items() if k in {"said", "noted", "spoken"}}
         talk.log["feedback"] = _feedback_stamp(talk.feedback)
         talk.signs = rules.signs_in(talk.turns, talk.feedback)
-        talk.log["seen"] = [sorted(s) for s in talk.signs.values() if s]
         row.refs, row.log, row.state, row.why = [talk.plan_id, *(t["turn_id"] for t in [*talk.turns, *talk.closing])], talk.log, "running", ""
         await db.commit()
         return row.id, talk
 
 
-async def _read(db, user_id, mission_id, session_id) -> Talk | None:
-    from proofpilot.api.routers.studio import _interview_turns
+def _using(rows):
+    return [{"id": r.id, "knob": r.knob, "value": r.value, "line": r.line, "say": r.say, "told": (r.trial or {}).get("mode") == "said"}
+            for r in rows if r.state == "on"]
 
+
+async def _read(db, user_id, mission_id, session_id) -> Talk | None:
     records = await records_for(db, mission_id)
     plan = next((r for r in records if r.kind == "interview_plan" and r.data.get("session_id") == session_id), None)
     if plan is None:
         return None
-    heard = casefile.spoken(_interview_turns(records), await casefile.choices_for(db, mission_id))
-    said = [t for t in heard if t.get("session_id") == session_id and not any(t.get(k) for k in ("retracted", "corrected_by", "muted")) and rules.spoken(t)]
+    recent = list(await db.scalars(scoped(Study, user_id, mission_id).where(Study.created_at < plan.created_at).order_by(Study.created_at.desc()).limit(2)))
+    past = await history(db, user_id, recent=[s.session_id for s in recent])
+    said = [t for t in effective_turns(records, past.choices) if t.get("session_id") == session_id and rules.spoken(t)]
     turns, closing = [t for t in said if t.get("stage_id") != "questions"], [t for t in said if t.get("stage_id") == "questions"]
-    rows = list(await db.scalars(select(Approach).where(Approach.user_id == user_id).order_by(Approach.created_at)))
-    using = [{"id": r.id, "knob": r.knob, "value": r.value, "line": r.line, "say": r.say, "told": (r.trial or {}).get("mode") == "said"}
-             for r in rows if r.state == "on"]
+    rows = await visible(db, list(await db.scalars(scoped(Approach, user_id, mission_id).where(Approach.state != "rejected").order_by(Approach.created_at))), past=past)
+    using = _using(rows)
     level = next((r["value"] for r in using if r["knob"] == "level"),
                  {"basic": 1, "advanced": 3}.get((plan.data.get("profile") or {}).get("difficulty"), 2))
-    stopped = frozenset((r.knob, rules.same(r.value)) for r in rows if r.state == "off" and (r.effect or {}).get("by") == "self")
+    stopped, tried = blocked(rows, plan)
     trying = frozenset(r.knob for r in rows if r.state == "trying" and not asking(r))
     waiting = frozenset((r.knob, rules.same(r.value)) for r in rows if asking(r))
-    tried = frozenset((r.knob, rules.same(r.value)) for r in rows if r.state == "off" and (r.effect or {}).get("by") == "tryout")
-    past = await db.scalars(select(Study).where(Study.user_id == user_id, Study.session_id != session_id).order_by(Study.created_at.desc()).limit(2))
-    before = tuple(frozenset(signs) for row in past for signs in (row.log or {}).get("seen", ()))
+    before = {}
+    for study in recent:
+        valid = [t for t in past.sessions[study.session_id] if t.get("stage_id") != "questions" and rules.spoken(t)]
+        before.update(rules.signs_in(valid, study.feedback))
     return Talk(user_id, mission_id, session_id, plan.id, level, turns, {}, using, stopped, mode(), trying, tried, waiting, before, closing)
 
 
@@ -377,16 +387,13 @@ async def _play(talk: Talk, turn_id: str, using: list[dict], idea: dict, told=Fa
             "usage": spoken}
 
 
-def _reason(talk, knob, value, evidence, told) -> str:
-    """给本人看的依据，只说能数出来的。"""
-    if told:
-        return evidence[0]["quote"] + "。" if evidence[0]["turn_id"] == talk.plan_id else f"你说过“{evidence[0]['quote']}”。"
-    grounds = rules.wanted(knob, value, talk.facts())
-    cited = {s for e in evidence for s in talk.signs.get(e["turn_id"], frozenset()) & grounds}
-    counts = {s: sum(s in found for found in talk.signs.values()) for s in cited}
-    parts = [rules.COUNTED[s].format(n) for s, n in sorted(counts.items(), key=lambda x: -x[1])]
-    again = knob in rules.GATHERED and any(signs & grounds for signs in talk.before)
-    return f"这一场你有{'，'.join(parts)}{'，前面的场次里也有过' if again else ''}。" if parts else ""
+def _reason(talk, idea):
+    """保留每个数的出处，供开场和复盘重新核对。"""
+    knob, value, facts = idea["knob"], idea["value"], talk.facts()
+    counted = rules.counted(talk.signs, knob, value, facts)
+    earlier = rules.counted(talk.before, knob, value, facts) if knob in rules.GATHERED else {}
+    seen = rules.describe(counted, again=bool(earlier))
+    return {"counted": counted, "earlier": earlier, "again": bool(earlier), "reason": f"这一场{seen}。" if seen else ""}
 
 
 async def _sample(talk: Talk, idea: dict, spots: list[str], told=False) -> list[dict]:
@@ -440,11 +447,13 @@ async def _told(key: str, talk: Talk, *, again=False) -> None:
         for idea in said:
             # 没照着变的那几处不拿给他看，免得把随口的差别说成是照他的意思改的。
             clean = [r for r in idea["rows"] if idea["breach"] or not r.get("breach") and r.get("shows") is not False]
+            evidence = idea["evidence"][0]
+            reason = evidence["quote"] + "。" if evidence["turn_id"] == talk.plan_id else f"你说过“{evidence['quote']}”。"
             await _keep(db, talk, idea, _shown(clean, {}, "said") | {
-                "reason": _reason(talk, idea["knob"], idea["value"], idea["evidence"], True), "breach": idea["breach"],
+                "reason": reason, "breach": idea["breach"],
                 "why": f"换了之后{idea['breach']}" if idea["breach"] else "" if clean or not idea["rows"] else "试着问了几处，还没看出问法变了，下一场再看"}, "rejected" if idea["breach"] else "on")
         await db.commit()
-    talk.using = [r for r in talk.using if r["knob"] not in {s["knob"] for s in said if not s["breach"]}] + [
+    talk.using = [r for r in talk.using if not any(not s["breach"] and conflicts(r["knob"], r["value"], s["knob"], s["value"]) for s in said)] + [
         {k: s[k] for k in ("id", "knob", "value", "line", "say")} | {"told": True} for s in said if not s["breach"]]
 
 
@@ -465,17 +474,17 @@ async def _note(db, talk: Talk, quote: str, turn_id: str) -> str:
 
 async def _keep(db, talk: Talk, idea: dict, trial: dict, state: str, ask: bool = False) -> None:
     """记下一条。同一项只留一条在用，换下来的写明原因。试用的不动正在用的。ask为真的先问他，点了头才用。"""
+    row = Approach(id=idea["id"], user_id=talk.user_id, mission_id=talk.mission_id, session_id=talk.session_id, knob=idea["knob"], value=idea["value"],
+                   line=idea["line"], say=rules.words(idea["knob"], idea["value"])[1], evidence=idea["evidence"], trial=trial,
+                   effect={"base": measure(talk.turns), **({"ask": True} if ask else {})}, state=state)
     if state == "on":
-        for old in await db.scalars(select(Approach).where(Approach.user_id == talk.user_id, Approach.knob == idea["knob"], Approach.state.in_(("on", "trying"))).with_for_update()):
-            retire(old, f"换成了“{idea['line']}”。")
+        replace(row, await db.scalars(scoped(Approach, talk.user_id, talk.mission_id).where(siblings(row), Approach.state.in_(("on", "trying"))).with_for_update()))
     elif state == "trying" and idea["knob"] == "level":
         # 后来看出来的难度和等他点头的那条不一样，前面那句就不再问。
-        for old in await db.scalars(select(Approach).where(Approach.user_id == talk.user_id, Approach.knob == "level", Approach.state == "trying").with_for_update()):
+        for old in await db.scalars(scoped(Approach, talk.user_id, talk.mission_id).where(Approach.knob == "level", Approach.state == "trying").with_for_update()):
             if asking(old):
-                retire(old, "后来的场次又看出了别的，这一条先不问你。")
-    db.add(Approach(id=idea["id"], user_id=talk.user_id, mission_id=talk.mission_id, session_id=talk.session_id, knob=idea["knob"], value=idea["value"],
-                    line=idea["line"], say=rules.words(idea["knob"], idea["value"])[1], evidence=idea["evidence"], trial=trial,
-                    effect={"base": measure(talk), **({"ask": True} if ask else {})}, state=state))
+                retire(old, "后来的场次又看出了别的，这一条先不问你。", by="replaced")
+    db.add(row)
 
 
 def _shown(rows, results, mode) -> dict:
@@ -600,7 +609,7 @@ async def _finish(talk: Talk, key: str, log: dict) -> None:
         row = await db.get(Study, key)
         choices = await casefile.choices_for(db, talk.mission_id)
         alive = {key for key in await db.scalars(select(Record.id).where(Record.mission_id == talk.mission_id, Record.id.in_(row.refs)))
-                 if casefile.ruling(choices, key)[0] == "on"} if row else set()
+                 if casefile.basis(choices, [key], made=row.created_at) == "on"} if row else set()
         if row is None or talk.plan_id not in alive:
             return
         ideas = []
@@ -619,24 +628,50 @@ async def _finish(talk: Talk, key: str, log: dict) -> None:
                 continue  # 没试成的不留档，下次还可以再提
             trial = _shown(idea["rows"], ruling.get("results", {}), "ungated" if talk.mode == "ungated" else "untried" if idea["knob"] in rules.SILENT else "blind") | {
                 k: ruling[k] for k in ("tried", "changed", "wins", "ties", "losses", "breach", "why") if k in ruling}
-            trial["reason"] = _reason(talk, idea["knob"], idea["value"], idea["evidence"], False)
-            if ask:
-                facts = talk.facts()
-                trial |= {"counted": rules.counted(talk.signs, idea["knob"], idea["value"], facts),
-                          "again": idea["knob"] in rules.GATHERED and any(signs & rules.wanted(idea["knob"], idea["value"], facts) for signs in talk.before)}
+            trial |= _reason(talk, idea)
             await _keep(db, talk, idea, trial, state, ask)
         row.log, row.state = {**log, "ideas": ideas}, "done"
         await db.commit()
 
 
-def measure(talk: Talk) -> dict:
+def measure(turns) -> dict:
     """这一场的样子，给下一场作对照。只数得出来的事。"""
-    count = {s: sum(s in found for found in talk.signs.values()) for s in ("stuck", "reask", "term", "wait", "cut")}
-    return {"answers": sum(1 for t in talk.turns if t.get("answer")), **count, **tryout.tally(talk.turns)}
+    turns = [t for t in turns if t.get("stage_id") != "questions" and rules.spoken(t)]
+    signs = rules.signs_in(turns)
+    count = {s: sum(s in found for found in signs.values()) for s in ("stuck", "reask", "term", "wait", "cut")}
+    return {"answers": sum(1 for t in turns if t.get("answer")), **count, **tryout.tally(turns)}
 
 
 def _share(m, signs):
     return sum(m.get(s, 0) for s in signs) / max(1, m.get("answers", 0) + m.get("stuck", 0))
+
+
+def review(row, seen):
+    """和学到时比，退回后也只用剩下的场次说话。"""
+    effect = {**(row.effect or {}), "used": seen}
+    row.effect = effect
+    if row.state != "on" and effect.get("by") != "review":
+        return
+    if effect.get("by") == "review":
+        row.state = "on"
+        effect.pop("by")
+    if not seen:
+        effect.pop("line", None)
+        effect.pop("stopped_at", None)
+        return
+    signs = ("wait", "cut") if row.knob == "patience" else ("stuck", "reask", "term")
+    if row.knob in {"focus", "avoid", "minutes", "tone"} or not effect.get("base"):
+        effect["line"] = f"用了{len(seen)}场。"
+        return
+    start, latest = _share(effect["base"], signs), [_share(u, signs) for u in seen]
+    worse = [s > start + 0.1 for s in latest]
+    what = "要时间想、没说完就被接走" if row.knob == "patience" else "说不上来、要换说法"
+    if len(worse) >= 2 and all(worse[-2:]):
+        retire(row, f"连着两场你{what}的时候更多了，先停用。", by="review")
+        return
+    effect.pop("stopped_at", None)
+    better = latest[-1] < start - 0.1
+    effect["line"] = f"用了{len(seen)}场，你{what}的时候" + ("少了，看起来更合适。" if better else "更多了，再看一场。" if worse[-1] else "差不多，还看不出差别。")
 
 
 async def _look_back(talk: Talk) -> None:
@@ -644,29 +679,21 @@ async def _look_back(talk: Talk) -> None:
     async with db_manager.get_async_session_context() as db:
         plan = await db.get(Record, talk.plan_id)
         used = [a["id"] for a in (plan.data.get("approaches") or ())] if plan else []
-        now = measure(talk)
+        now = measure(talk.turns)
         if not used or now["answers"] < 2:
             return
-        for row in await db.scalars(select(Approach).where(Approach.id.in_(used), Approach.user_id == talk.user_id, Approach.state != "trying").with_for_update()):
-            effect = dict(row.effect or {})
-            seen = [u for u in effect.get("used", ()) if u["session_id"] != talk.session_id] + [{"session_id": talk.session_id, **now}]
-            effect["used"] = seen[-10:]
-            signs = ("wait", "cut") if row.knob == "patience" else ("stuck", "reask", "term")
-            if row.knob in {"focus", "avoid", "minutes", "tone"} or not effect.get("base"):
-                effect["line"] = f"用了{len(seen)}场。"
-                row.effect = effect
+        rows = list(await db.scalars(scoped(Approach, talk.user_id, talk.mission_id).where(Approach.state.in_(("on", "off"))).with_for_update()))
+        current = {r.id: r for r in await visible(db, rows)}
+        for row in rows:
+            if row.id not in used or row.id not in current:
                 continue
-            start, latest = _share(effect["base"], signs), [_share(u, signs) for u in seen]
-            worse = [s > start + 0.1 for s in latest]
-            what = "要时间想、没说完就被接走" if row.knob == "patience" else "说不上来、要换说法"
-            if len(worse) >= 2 and all(worse[-2:]) and row.state == "on":
-                row.effect = effect
-                retire(row, f"连着两场你{what}的时候更多了，先停用。")
-                talk.using = [r for r in talk.using if r["id"] != row.id]
-                continue
-            better = latest[-1] < start - 0.1
-            effect["line"] = f"用了{len(seen)}场，你{what}的时候" + ("少了，看起来更合适。" if better else "更多了，再看一场。" if worse[-1] else "差不多，还看不出差别。")
-            row.effect = effect
+            row.state, row.effect = current[row.id].state, current[row.id].effect
+            seen = [u for u in row.effect.get("used", ()) if u["session_id"] != talk.session_id] + [{"session_id": talk.session_id, **now}]
+            review(row, seen)
+        live = [row for row in rows if row.id in current]
+        reconcile(live)
+        talk.stopped, talk.tried = blocked(live, plan)
+        talk.using = _using(live)
         await db.commit()
 
 
@@ -710,14 +737,14 @@ async def _add_feedback(user_id, mission_id, session_id) -> None:
 
 async def progress(db, user_id: int, session_id: str, plan: Record | None = None) -> dict:
     """学到哪一步了，这一场试的那条怎么样。没学成要说清原因。"""
-    from proofpilot.api.routers.studio import _interview_turns
-
     found = await _progress(db, user_id, session_id)
     if plan is None:
         return {**found, "tryout": None}
-    turns = casefile.spoken(_interview_turns(await records_for(db, plan.mission_id)), await casefile.choices_for(db, plan.mission_id))
     _, veil = await casefile.withdrawn(db, plan.mission_id)
-    return veil({**found, "tryout": await tryout.view(db, user_id, plan.data, turns) if plan.data.get("tryout") else None})
+    if not plan.data.get("tryout"):
+        return veil({**found, "tryout": None})
+    turns = list(effective_turns(await records_for(db, plan.mission_id), await casefile.choices_for(db, plan.mission_id)))
+    return veil({**found, "tryout": await tryout.view(db, user_id, plan.data, turns)})
 
 
 async def _progress(db, user_id: int, session_id: str) -> dict:
@@ -729,6 +756,11 @@ async def _progress(db, user_id: int, session_id: str) -> dict:
         relay.settle_stale(row)
     log = row.log or {}
     ideas, said = log.get("ideas", []), log.get("said", [])
+    if row.state == "done" and (said or ideas):
+        entries = list(await db.scalars(select(Approach).filter_by(user_id=user_id, session_id=session_id)))
+        live = {item.id for item in await visible(db, entries)}
+        ideas = [i for i in ideas if not i.get("kept") or i["id"] in live]
+        said = [i for i in said if i.get("breach") or i["id"] in live]
     kept = [{"id": i["id"], "line": i["line"]} for i in said if not i["breach"]] + [{"id": i["id"], "line": i["line"]} for i in ideas if i.get("kept") and i.get("state") != "trying" and row.state == "done"]
     trials, waiting = ([{"id": i["id"], "line": i["line"]} for i in ideas if i.get("state") == "trying" and bool(i.get("ask")) is ask and row.state == "done"] for ask in (False, True))
     trying = [i for i in ideas if not i["why"]]

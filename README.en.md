@@ -80,9 +80,9 @@ Mistakes go on a list. From the next day on you are tested on the same misconcep
 
 ## Run it
 
-It starts without an API key, so you can look around first. Answering, helping and learning need a model. The first run downloads dependencies and builds the page. It took us about 4 minutes on Windows, three times; a slow connection takes longer.
+You can try the app without an API key. The demo video is in the contest submission package at `demo/demo_video.mp4`. It is not included in the repository.
 
-**With Docker** (Compose 2.17 or newer):
+**With Docker** (Compose 2.17 or newer), allow about 4 to 10 minutes for the first build, depending on your connection and cache.
 
 ```bash
 git clone https://github.com/yangchunwanwusheng/lizhi.git
@@ -91,6 +91,13 @@ docker compose up -d --wait
 ```
 
 Open http://127.0.0.1:5175/. It also uses ports 8000, 8091 and 5433. Stop it with `docker compose down`; your data stays. If downloads are slow in China, [switch to a local mirror](docs/deployment.md#下载慢或者连不上) (Chinese).
+
+If the build reports `Cannot connect to proxy`, Docker may have passed your host's proxy settings into the build. If you can reach the download servers directly, clear those settings for this build only and then start the app.
+
+```bash
+docker compose build --build-arg HTTP_PROXY= --build-arg HTTPS_PROXY= --build-arg http_proxy= --build-arg https_proxy=
+docker compose up -d --wait
+```
 
 **Without Docker**, install [uv](https://docs.astral.sh/uv/) (it downloads Python for you) and Node.js 22, clone and enter the directory as above, then run this. It starts the workflow service too:
 

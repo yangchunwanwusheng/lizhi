@@ -46,10 +46,10 @@ async def _plan(db, user_id: int, session_id: str) -> Record:
 
 @router.get("")
 async def list_approaches(user: UserDep, db: Db, mission_id: str | None = None):
-    query = select(approach.Approach).where(approach.Approach.user_id == user.id)
+    query = approach.scoped(approach.Approach, user.id, mission_id)
     if mission_id:
-        query = query.where(approach.Approach.mission_id == mission_id)
-    rows = await approach.visible(db, list(await db.scalars(query.order_by(approach.Approach.created_at.desc()).limit(100))))
+        query = query.where(select(Mission.id).filter_by(user_id=user.id, id=mission_id).exists())
+    rows = await approach.visible(db, list(await db.scalars(query.order_by(approach.Approach.created_at.desc()))))
     return {"items": [approach.public(row) for row in rows]}
 
 
@@ -80,7 +80,10 @@ async def feedback(session_id: str, body: Feedback, user: UserDep, db: Db):
 @router.post("/{approach_id}")
 async def choose(approach_id: str, body: Choice, user: UserDep, db: Db):
     """停用、重新用上或忘掉，试用完的留着或不要，都从下一场算起。"""
-    row = await approach.choose(db, user.id, approach_id, body.action)
+    related = []
+    row = await approach.choose(db, user.id, approach_id, body.action, related=related)
     await db.commit()
-    shown = await approach.visible(db, [row]) if row else []
-    return approach.public(shown[0]) if shown else {"id": approach_id, "state": row.state if row else "forgotten"}
+    shown = await approach.visible(db, [row, *related] if row else related)
+    items = {r.id: approach.public(r) for r in shown}
+    result = items.pop(approach_id, {"id": approach_id, "state": row.state if row else "forgotten"})
+    return {**result, "related": list(items.values())}

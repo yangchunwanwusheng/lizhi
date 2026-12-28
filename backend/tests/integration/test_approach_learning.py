@@ -154,10 +154,10 @@ async def web(tmp_path, monkeypatch):
         await db_manager.close()
 
 
-async def delivery(web):
+async def delivery(web, *, example=False):
     mid = (await web.post("proofpilot/missions", json={"title": "学面法", "role_id": "agent-app-dev", "daily_minutes": 30})).json()["id"]
     saved = await web.put(f"studio/dossiers/{mid}", json={
-        "role": "AI应用开发工程师", "company": "星海科技（示例）", "jd": JD,
+        "role": "AI应用开发工程师", "company": "星海科技（示例）", "jd": JD, "example": example,
         "projects": [{"name": "订单台", "contribution": "我负责订单提交和超时重试。", "stack": "Python", "result": "", "quote": ""}]})
     assert saved.is_success, saved.text
     return mid, saved.json()["id"]
@@ -312,7 +312,7 @@ async def test_what_he_says_to_the_new_way_counts_at_once(web, answers, state, l
 
 
 async def test_two_sessions_without_a_difference_and_it_is_not_kept(web):
-    """他一直没点：再试一场，这次从“不用”开始；还是看不出差别就不留，教练也不再拿同一条来。他想留还可以留。"""
+    """第二场从“不用”开始。仍看不出差别就不留，有了新依据才可以再提。"""
     mid, dossier = await delivery(web)
     sid, revision = await interview(web, mid, dossier)
     await settled(web, sid)
@@ -324,16 +324,21 @@ async def test_two_sessions_without_a_difference_and_it_is_not_kept(web):
     assert plan["tryout"]["order"][:4] == [False, True, False, True] and plan["tryout"]["notice"].startswith("上次试了一半的问题，还看不出差别，这一场再试一次：")
     found = (await settled(web, third))["tryout"]
     assert (found["state"], found["verdict"], found["can"]) == ("off", "试了两场，看不出差别，没有留下。想留还可以留。", ["keep"])
+    async with db_manager.get_async_session_context() as db:
+        owner = await db.scalar(select(Mission.user_id).where(Mission.id == mid))
+        talk = await approach_study._read(db, owner, mid, third)
+        assert approach_rules.closed("form", "scene", talk.facts()) == "这一条试用过，没有留下"
     web.staff.ideas = [WANTED]
     fourth, _ = await interview(web, mid, dossier, revision=revision)
     assert "tryout" not in await saved_plan(mid, fourth)
-    assert (await settled(web, fourth))["dropped"] == [{"line": "换成具体场景来问", "why": "这一条试用过，没有留下"}]
+    fresh = await settled(web, fourth)
+    assert not fresh["dropped"] and [a["line"] for a in fresh["trying"]] == ["换成具体场景来问"]
     # 数过的那一场删掉，次数也跟着去掉，前后两场各记各的。
     async with db_manager.get_async_session_context() as db:
-        assert [t["session_id"] for t in (await db.scalar(select(Approach))).effect["tries"]] == [second, third]
+        assert [t["session_id"] for t in (await db.get(Approach, found["id"])).effect["tries"]] == [second, third]
     assert (await web.delete(f"studio/report/{mid}/sessions/{second}")).is_success
     async with db_manager.get_async_session_context() as db:
-        assert [t["session_id"] for t in (await db.scalar(select(Approach))).effect["tries"]] == [third]
+        assert [t["session_id"] for t in (await db.get(Approach, found["id"])).effect["tries"]] == [third]
 
 
 async def test_a_whole_session_trial_shows_both_sessions(web):
@@ -370,8 +375,10 @@ async def test_his_choice_beats_the_count(web):
     assert {r["line"]: r["state"] for r in await listed(web, mid)}["一次只问一句短的"] == "off"
     dropped = (await web.post(f"approaches/{one}", json={"action": "drop"})).json()
     assert (dropped["state"], dropped["effect"]["line"], dropped["effect"]["by"]) == ("off", "你说不要这一条。", "self")
+    assert [(a["id"], a["state"]) for a in dropped["related"]] == [(rows["一次只问一句短的"]["id"], "on")]
     third, _ = await interview(web, mid, dossier, revision=revision)
-    assert not {"tryout", "approaches"} & (await saved_plan(mid, third)).keys()
+    plan = await saved_plan(mid, third)
+    assert "tryout" not in plan and [a["id"] for a in plan["approaches"]] == [rows["一次只问一句短的"]["id"]]
 
 
 @pytest.mark.parametrize(("after_clue", "menu"), [
@@ -704,6 +711,80 @@ async def test_no_model_still_remembers_plain_requests_and_says_so(web, monkeypa
     assert "没有排练" in found["reason"] and [k["line"] for k in found["kept"]] == ["一次只问一句短的"]
 
 
+async def test_refusal_keeps_auto_hints_off(web):
+    web.staff.ideas = []
+    mid, dossier = await delivery(web)
+    sid, rev = await interview(web, mid, dossier, answers=["下次卡住时主动给我提示。"])
+    await settled(web, sid)
+    [auto] = await listed(web, mid)
+    assert auto["value"] == "auto"
+    assert (await web.post(f"approaches/{auto['id']}", json={"action": "drop"})).is_success
+    for _ in range(2):
+        sid, rev = await interview(web, mid, dossier, revision=rev, answers=["下次卡住时不要主动给我提示。"])
+        await settled(web, sid)
+        assert [(a["value"], a["state"]) for a in await listed(web, mid)] == [("ask", "on"), ("auto", "off")]
+
+
+async def test_topic_choices_are_exclusive(web):
+    mid, dossier = await delivery(web)
+    web.staff.ideas = []
+    sid, rev = await interview(web, mid, dossier, answers=[], closing=["下次多问并发。"])
+    await settled(web, sid)
+    sid, rev = await interview(web, mid, dossier, revision=rev, answers=[], closing=["下次别多问并发。"])
+    await settled(web, sid)
+    assert [(a["knob"], a["state"]) for a in await listed(web, mid)] == [("avoid", "on"), ("focus", "off")]
+    sid, _ = await interview(web, mid, dossier, revision=rev, answers=STEADY)
+    assert [a["knob"] for a in (await saved_plan(mid, sid))["approaches"]] == ["avoid"]
+
+
+async def test_retirement_restores_the_previous_setting(web):
+    mid, dossier = await delivery(web)
+    sid, rev = await interview(web, mid, dossier)
+    await settled(web, sid)
+    [one] = await listed(web, mid)
+    assert (await web.post(f"approaches/{one['id']}", json={"action": "keep"})).is_success
+    web.staff.ideas = []
+    sid, rev = await interview(web, mid, dossier, revision=rev, answers=[*STEADY, "下次问题短一点。"])
+    await settled(web, sid)
+    assert [(a["value"], a["state"]) for a in await listed(web, mid)] == [("short", "on"), ("scene", "off")]
+    for _ in range(2):
+        later, rev = await interview(web, mid, dossier, revision=rev, answers=[*ANSWERS[:2], "这个我不清楚。", "没听懂，你换个说法吧。", "我不知道。"])
+        await settled(web, later)
+    short, scene = await listed(web, mid)
+    assert (short["state"], scene["state"]) == ("off", "on")
+    assert short["effect"]["line"].startswith("连着两场")
+    async with db_manager.get_async_session_context() as db:
+        owner = await db.scalar(select(Mission.user_id).where(Mission.id == mid))
+        talk = await approach_study._read(db, owner, mid, later)
+        assert ("form", "short") in talk.tried
+    resumed, rev = await interview(web, mid, dossier, revision=rev, answers=STEADY)
+    await settled(web, resumed)
+    assert [a["id"] for a in (await saved_plan(mid, resumed))["approaches"]] == [scene["id"]]
+    assert (await web.delete(f"studio/report/{mid}/sessions/{later}")).is_success
+    short, scene = await listed(web, mid)
+    assert (short["state"], scene["state"]) == ("on", "off")
+    assert short["effect"]["line"].startswith("用了1场")
+
+
+async def test_retry_needs_new_evidence_or_consent(web):
+    mid, dossier = await delivery(web)
+    sid, rev = await interview(web, mid, dossier)
+    await settled(web, sid)
+    web.staff.ideas = []
+    failed, rev = await interview(web, mid, dossier, revision=rev, answers=[STEADY[0], "没听懂，你这个问题太绕了。", *STEADY[1:]])
+    await settled(web, failed)
+    async with db_manager.get_async_session_context() as db:
+        owner = await db.scalar(select(Mission.user_id).where(Mission.id == mid))
+        talk = await approach_study._read(db, owner, mid, failed)
+        assert ("form", "scene") in talk.tried
+    fresh, rev = await interview(web, mid, dossier, revision=rev)
+    await settled(web, fresh)
+    assert any(a["knob"] == "form" and a["value"] == "scene" for a in web.staff.brief["menu"])
+    told, _ = await interview(web, mid, dossier, revision=rev, answers=[], closing=["下次用场景问。"])
+    await settled(web, told)
+    assert [(r["value"], r["state"]) for r in await listed(web, mid)] == [("scene", "on"), ("scene", "off")]
+
+
 async def test_two_worse_sessions_in_a_row_switch_it_off(web):
     mid, dossier = await delivery(web)
     sid, revision = await interview(web, mid, dossier)
@@ -717,6 +798,51 @@ async def test_two_worse_sessions_in_a_row_switch_it_off(web):
         [one] = [a for a in await listed(web, mid) if a["line"] == "换成具体场景来问"]
         assert one["state"] == ("on" if turn == 1 else "off"), one["effect"]
     assert one["effect"]["line"].startswith("连着两场")
+    async with db_manager.get_async_session_context() as db:
+        owner = await db.scalar(select(Mission.user_id).where(Mission.id == mid))
+        talk = await approach_study._read(db, owner, mid, later)
+        assert ("form", "scene") in talk.tried
+
+
+async def test_examples_stay_separate(web):
+    demo, example = await delivery(web, example=True)
+    mid, dossier = await delivery(web)
+    sid, rev = await interview(web, demo, example, closing=["下次卡住时不要主动给我提示。"])
+    await settled(web, sid)
+    assert {a["value"] for a in await listed(web, demo)} == {"scene", "ask"}
+    assert not await listed(web, mid)
+    assert "tryout" not in await ahead(web, mid, dossier)
+    web.staff.ideas = []
+    real, _ = await interview(web, mid, dossier, answers=["下次卡住时主动给我提示。"])
+    await settled(web, real)
+    assert not {"approaches", "tryout"} & (await saved_plan(mid, real)).keys()
+    async with db_manager.get_async_session_context() as db:
+        owner = await db.scalar(select(Mission.user_id).where(Mission.id == mid))
+        assert not (await approach_study._read(db, owner, mid, real)).before
+    assert [(a["value"], a["state"]) for a in await listed(web, mid)] == [("auto", "on")]
+    assert {a["state"] for a in await listed(web, demo)} == {"trying", "on"}
+    later, _ = await interview(web, demo, example, revision=rev, answers=STEADY)
+    await settled(web, later)
+    plan = await saved_plan(demo, later)
+    assert [a["value"] for a in plan["approaches"]] == ["ask"] and plan["tryout"]["value"] == "scene"
+
+
+async def test_active_settings_follow_the_owner(web):
+    mid, dossier = await delivery(web)
+    sid, _ = await interview(web, mid, dossier, closing=["下次卡住时不要主动给我提示。"])
+    await settled(web, sid)
+    new, version = await delivery(web)
+    async with db_manager.get_async_session_context() as db:
+        owner = await db.scalar(select(Mission.user_id).where(Mission.id == mid))
+        db.add_all([Approach(user_id=owner, mission_id=mid, session_id=sid, knob="tone", value="direct", line="直接问", say="", state="off") for _ in range(101)])
+        await db.commit()
+    active = [a for a in await listed(web, new) if a["state"] in {"on", "trying"}]
+    assert {a["value"] for a in active} == {"ask", "scene"}
+    assert (await ahead(web, new, version))["tryout"]["id"] in {a["id"] for a in active}
+    for item in active:
+        assert (await web.post(f"approaches/{item['id']}", json={"action": "off"})).json()["state"] == "off"
+    later, _ = await interview(web, new, version, answers=STEADY)
+    assert not {"approaches", "tryout"} & (await saved_plan(new, later)).keys()
 
 
 async def test_other_people_cannot_see_or_touch_it(web):
@@ -813,6 +939,112 @@ async def ahead(web, mid, dossier):
     got = await web.post(f"studio/interview-plan/{mid}", json={**LIVE, "dossier_id": dossier})
     assert got.is_success, got.text
     return got.json()
+
+
+@pytest.mark.parametrize(("state", "text"), [("withdrawn", ""), ("muted", ""), ("on", "我会先查一遍记录。")])
+async def test_history_counts_live_answers(web, monkeypatch, state, text):
+    mid, dossier = await delivery(web)
+    web.staff.ideas = []
+    monkeypatch.setitem(approach_rules.GROUNDS, ("form", "short"), ({"reask"}, 2))
+    first, rev = await interview(web, mid, dossier)
+    await settled(web, first)
+    await ruled(mid, (await answered(mid, first))[2].id, state, text)
+    second, _ = await interview(web, mid, dossier, revision=rev)
+    await settled(web, second)
+    async with db_manager.get_async_session_context() as db:
+        owner = await db.scalar(select(Mission.user_id).where(Mission.id == mid))
+        talk = await approach_study._read(db, owner, mid, second)
+        talk.signs = approach_rules.signs_in(talk.turns)
+        assert approach_rules.closed("form", "short", talk.facts()) == "只出现过一次，还说明不了什么"
+
+
+async def test_trials_need_live_support(web, monkeypatch):
+    mid, dossier = await delivery(web)
+    monkeypatch.setitem(approach_rules.GROUNDS, ("form", "scene"), ({"reask"}, 2))
+    web.staff.ideas = []
+    first, rev = await interview(web, mid, dossier)
+    await settled(web, first)
+    web.staff.ideas = [WANTED]
+    second, _ = await interview(web, mid, dossier, revision=rev)
+    assert (await settled(web, second))["trying"]
+    assert "前面的场次里也有过" in (await ahead(web, mid, dossier))["tryout"]["notice"]
+    await ruled(mid, (await answered(mid, first))[2].id, "withdrawn")
+    assert "tryout" not in await ahead(web, mid, dossier)
+    assert (await settled(web, second))["trying"] == []
+
+
+@pytest.mark.parametrize("stored_counts", [True, False])
+async def test_preview_matches_review(web, stored_counts):
+    mid, dossier = await delivery(web)
+    sid, rev = await interview(web, mid, dossier, answers=[*ANSWERS, "没听懂，请换个说法。"])
+    await settled(web, sid)
+    [one] = await listed(web, mid)
+    assert "2次请" in one["why"]
+    if not stored_counts:
+        async with db_manager.get_async_session_context() as db:
+            row = await db.get(Approach, one["id"])
+            row.trial = {k: v for k, v in row.trial.items() if k != "counted"}
+            await db.commit()
+    await ruled(mid, (await answered(mid, sid))[-1].id, "withdrawn")
+    [one] = await listed(web, mid)
+    assert "1次请" in one["why"] and "1次请" in one["tryout"]["notice"]
+    assert "1次请" in (await ahead(web, mid, dossier))["tryout"]["notice"]
+    web.staff.ideas = []
+    later, _ = await interview(web, mid, dossier, revision=rev, answers=STEADY)
+    assert "1次请" in (await settled(web, later))["tryout"]["why"]
+
+
+@pytest.mark.parametrize(("state", "text"), [("withdrawn", ""), ("muted", ""), ("on", "我想先检查记录。")])
+async def test_edits_update_the_verdict(web, state, text):
+    mid, dossier = await delivery(web)
+    sid, rev = await interview(web, mid, dossier)
+    await settled(web, sid)
+    web.staff.ideas = []
+    later, _ = await interview(web, mid, dossier, revision=rev, answers=[STEADY[0], "没听懂，你这个问题太绕了。", *STEADY[1:]])
+    assert (await settled(web, later))["tryout"]["state"] == "off"
+    await ruled(mid, (await answered(mid, later))[1].id, state, text)
+    result = (await settled(web, later))["tryout"]
+    assert result["state"] == "trying" and "不算数" in result["verdict"] and result["used"]["asked"] == 0
+    [one] = await listed(web, mid)
+    assert one["tryout"]["tries"][0]["used"] == result["used"]
+    assert one["effect"]["line"] == result["verdict"]
+
+
+async def test_withdrawn_misses_do_not_count(web):
+    mid, dossier = await delivery(web)
+    sid, rev = await interview(web, mid, dossier)
+    await settled(web, sid)
+    web.staff.ideas = []
+    later, _ = await interview(web, mid, dossier, revision=rev, answers=STEADY)
+    await settled(web, later)
+    turns = await answered(mid, later)
+    misses = [b.id for a, b in zip(turns, turns[1:], strict=False) if a.data["decision"].get("tryout", {}).get("used")]
+    assert len(misses) == 2
+    async with db_manager.get_async_session_context() as db:
+        owner = await db.scalar(select(Mission.user_id).where(Mission.id == mid))
+        for turn in await db.scalars(select(Record).where(Record.id.in_(misses))):
+            turn.data = {**turn.data, "answer": "这个我说不上来。"}
+        await db.commit()
+    await approach_study._settle_tryout(owner, mid, later)
+    assert "2问没接住" in (await settled(web, later))["tryout"]["verdict"]
+    await ruled(mid, misses[-1], "withdrawn")
+    result = (await settled(web, later))["tryout"]
+    assert result["used"]["asked"] == result["used"]["stuck"] == 1 and "不算数" in result["verdict"]
+    [one] = await listed(web, mid)
+    assert one["tryout"]["tries"][0]["used"] == result["used"]
+
+
+async def test_deleted_trials_allow_retry(web):
+    mid, dossier = await delivery(web)
+    sid, rev = await interview(web, mid, dossier)
+    await settled(web, sid)
+    web.staff.ideas = []
+    later, _ = await interview(web, mid, dossier, revision=rev, answers=[STEADY[0], "没听懂，你这个问题太绕了。", *STEADY[1:]])
+    assert (await settled(web, later))["tryout"]["state"] == "off"
+    assert (await web.delete(f"studio/report/{mid}/sessions/{later}")).is_success
+    [one] = await listed(web, mid)
+    assert one["state"] == "trying" and not one["tryout"]["tries"] and not one["effect"].get("line")
+    assert (await ahead(web, mid, dossier))["tryout"]["id"] == one["id"]
 
 
 async def test_going_deeper_waits_for_his_word(web, monkeypatch):

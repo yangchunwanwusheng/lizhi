@@ -11,7 +11,7 @@ from sqlalchemy import select
 
 from proofpilot.core.db import db_manager
 from proofpilot.domain import approach_rules as rules
-from proofpilot.domain.approach import Approach, quoted, retire, visible
+from proofpilot.domain.approach import WHOLE, Approach, quoted, retire, visible
 
 WENT = ("clear", "half", "stuck", "unclear")  # 讲清、说一半、说不上来、反问题意
 FEW = 2  # 两边各不到这么多问，这一场不算数
@@ -41,6 +41,10 @@ def _counts(data, knob, turns) -> bool:
     return knob != "form" or not any((t.get("decision") or {}).get("style") for t in [*here, data])
 
 
+def valid(turn) -> bool:
+    return not any(turn.get(k) for k in ("retracted", "corrected_by", "muted", "withdrawn"))
+
+
 def pairs(plan, turns) -> list[dict]:
     """这一场算数的每一问：问的什么，用没用，他接得怎么样。"""
     from proofpilot.domain.reporting.questions import bare_question
@@ -50,24 +54,25 @@ def pairs(plan, turns) -> list[dict]:
     found = []
     for i, turn in enumerate(here):
         mine = (turn.get("decision") or {}).get("tryout") or {}
-        if mine and mine.get("id") == tried.get("id"):
+        if valid(turn) and mine and mine.get("id") == tried.get("id"):
             answer = _answered(turn, here[i + 1:])
             asked = bare_question(turn.get("followup_question") or "", (turn["decision"].get("reply") or ""))  # 前面顺口应他的那句不是题
-            found.append({"question": asked, "used": mine["used"], "went": _went(answer), "said": rules.spoken(answer) if answer else ""})
+            helped = (turn["decision"].get("help") or {}).get("level")
+            found.append({"question": asked, "used": mine["used"], "went": _went(answer, helped), "said": rules.spoken(answer) if answer else ""})
     return found
 
 
 def _answered(asked, later):
     """对着这一问说的第一句。说要想一想的往后看，换了题的不算。"""
     for turn in later:
-        if turn.get("question") != asked.get("followup_question"):
+        if not valid(turn) or turn.get("stage_id") != asked.get("stage_id") or turn.get("question") != asked.get("followup_question"):
             return None
         if turn.get("next_action") != "wait" and "wait" not in rules.signs_of(turn):
             return turn
     return None
 
 
-def _went(turn) -> str:
+def _went(turn, helped) -> str:
     if turn is None:
         return "none"
     signs = rules.signs_of(turn)
@@ -75,6 +80,10 @@ def _went(turn) -> str:
         return "unclear"
     if signs & {"stuck", "askhint"}:
         return "stuck"
+    if turn.get("revised_at"):
+        return "revised"
+    if helped or turn.get("assisted"):
+        return "helped"
     clarity = (turn.get("decision") or {}).get("clarity")
     return clarity if clarity in WENT and not turn.get("control") else "none"
 
@@ -82,7 +91,7 @@ def _went(turn) -> str:
 def count(rows) -> dict:
     """两边各问了几问，各是什么样。没记上他接得怎么样的不进来。"""
     def side(used):
-        here = [r["went"] for r in rows if r["used"] is used and r["went"] != "none"]
+        here = [r["went"] for r in rows if r["used"] is used and r["went"] in WENT]
         return {"asked": len(here), **{k: here.count(k) for k in WENT}}
 
     return {"used": side(True), "plain": side(False)}
@@ -90,7 +99,7 @@ def count(rows) -> dict:
 
 def tally(turns) -> dict:
     """一场里开口几次，几次说不上来或要提示，几次要时间想或没说完就被接走。整场都用的那几条，靠这个和学到它的那一场比。"""
-    signs = [rules.signs_of(t) for t in turns if rules.spoken(t) and t.get("stage_id") != "questions"]
+    signs = [rules.signs_of(t) for t in turns if valid(t) and rules.spoken(t) and t.get("stage_id") != "questions"]
     return {"spoke": len(signs), "lost": sum(bool(s & {"stuck", "askhint"}) for s in signs), "rushed": sum(bool(s & {"wait", "cut"}) for s in signs)}
 
 
@@ -125,25 +134,40 @@ def rule(tries: list[dict], said: str = "") -> tuple[str, bool, str]:
     return "off", False, "试了两场，看不出差别，没有留下。想留还可以留。"
 
 
+def result(sid, rows):
+    found = count(rows)
+    return {"session_id": sid, **found, "counts": min(found["used"]["asked"], found["plain"]["asked"]) >= FEW}
+
+
+def decide(row, tries, said=""):
+    """初次结算和撤回后重算共用。本人已经定下的，只更新次数。"""
+    row.effect = {**(row.effect or {}), "tries": tries}
+    if row.state != "trying" and row.effect.get("by") != "tryout":
+        return
+    row.effect = {k: v for k, v in row.effect.items() if k not in {"line", "by", "ask"}}
+    row.state = "trying"
+    if not tries:
+        row.effect.pop("stopped_at", None)
+        return
+    state, ask, line = rule(tries, said) if row.knob not in WHOLE else ("trying", True, "留不留等你定，你不点就先不用。")
+    if state == "off":
+        retire(row, line, by="tryout")
+    else:
+        row.effect = {**{k: v for k, v in row.effect.items() if k != "stopped_at"}, "line": line, "ask": ask}
+
+
 async def settle(user_id: int, plan, turns) -> None:
     """面完把这一场的数记到那一条上，再按规矩办。他已经点过的，不动他的决定。"""
     if not (tried := (plan or {}).get("tryout")):
         return
     rows = pairs(plan, turns)
-    found = count(rows)
     async with db_manager.get_async_session_context() as db:
         row = await db.scalar(select(Approach).where(Approach.id == tried["id"], Approach.user_id == user_id).with_for_update())
         if row is None:
             return
-        sid, effect = plan["session_id"], dict(row.effect or {})
-        effect["tries"] = [*(t for t in effect.get("tries") or () if t["session_id"] != sid), {"session_id": sid, **found, "counts": min(found["used"]["asked"], found["plain"]["asked"]) >= FEW}]
-        if row.state == "trying":
-            state, ask, line = rule(effect["tries"], complaint(rows)) if tried["order"] else ("trying", True, "留不留等你定，你不点就先不用。")
-            effect |= {"line": line, "ask": ask}
-            if state == "off":
-                retire(row, line)
-                effect["by"] = "tryout"
-        row.effect = effect
+        sid = plan["session_id"]
+        tries = [t for t in (row.effect or {}).get("tries", ()) if t["session_id"] != sid]
+        decide(row, [*tries, result(sid, rows)], complaint(rows))
         await db.commit()
 
 
@@ -155,14 +179,17 @@ async def view(db, user_id: int, plan, turns) -> dict | None:
     if row is None:
         return None
     seen = await visible(db, [row])
+    if not seen:
+        return None
+    row = seen[0]
     rows, effect = pairs(plan, turns), row.effect or {}
     tries = effect.get("tries") or ()
     done = effect.get("by") == "self" or any(t["session_id"] == plan["session_id"] for t in tries)
     many = sum(bool(t.get("counts")) for t in tries) > 1
-    here = [t for t in turns if t.get("session_id") == plan.get("session_id") and not t.get("retracted") and not t.get("corrected_by")]
+    here = [t for t in turns if t.get("session_id") == plan.get("session_id") and valid(t)]
     return {
-        "id": row.id, "line": row.line, "why": (seen[0].trial if seen else {}).get("reason", "").replace("这一场", "前面那场", 1),
-        "quotes": quoted(seen[0]) if seen else [],
+        "id": row.id, "line": row.line, "why": row.trial.get("reason", "").replace("这一场", "前面那场", 1),
+        "quotes": quoted(row),
         "state": row.state, **count(rows), "rows": [{k: r[k] for k in ("question", "used", "went")} for r in rows],
         "note": beside(tried["knob"], effect.get("base"), tally(here)) if not tried["order"] else "两场加起来问的也不多，只当参考。" if many else "只有一场，问的也不多，只当参考。",
         "verdict": effect.get("line", "") if done else "", "can": [a for a, state in (("keep", "on"), ("drop", "off")) if row.state != state],

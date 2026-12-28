@@ -34,7 +34,7 @@ MENU = {
     ("offer", "ask"): ("先让你自己想，开口再给提示", "他没开口要提示就不给，先让他自己想"),
     ("patience", "normal"): ("接话的节奏照常", ""),
     ("patience", "long"): ("你停顿时多等一会儿", "他停顿时多等一会儿，不抢话"),
-    ("form", "short"): ("一次只问一句短的", "只问一句，不超过十八个字，不带铺垫，也不连问"),
+    ("form", "short"): ("一次只问一句短的", f"一次只问一句短的，{guide.SHORT_LIMIT}，不带铺垫，也不连问"),
     ("form", "scene"): ("换成具体场景来问", "问句开头先用半句话摆出一个具体情形，说清谁做了什么、看到什么，再问接下来怎样"),
     ("form", "whole"): ("想问的一次说完整", "把想问的一次说完整，交代清楚背景和想听的点，不拆成几轮小问"),
     ("form", "plain"): ("少用术语，换成平常话问", "问句里不出现术语和缩写，换成没做过技术的人也听得懂的话"),
@@ -102,22 +102,42 @@ _RESULT = re.compile(r"分数|打分|评分|录用|淘汰|(?:面试|这轮|本�
 # 本人对着面试官提的要求。只认说清了怎么面的话，“让我想想”这类一次性的不算偏好。
 _TOLD = tuple((knob, value, re.compile(pattern, re.I)) for knob, value, pattern in (
     ("form", "short", r"(?:问题?|题目?|提问|一次|每次)[^，。]{0,8}(?:短一?点|短一些|简短|精简|别太长|只问一个(?:问题|点)?)|(?:问得|问题|题目)(?:有点|有些|实在)?(?:太|好)?长(?:了|，|$)"
-                      r"|(?:别|不要)[^，。]{0,4}(?:一次|一口气|连着)[^，。]{0,3}问|\b(?:shorter|one) questions?\b|\bone question at a time\b"),
-    ("form", "whole", r"(?<!别)(?<!不要)一次(?:性)?(?:都|就|全)?(?:问|交代)(?:得|个)?(?:完整|完|全|清楚)|(?:你|您)[^，。我]{0,8}(?<!别)(?<!不要)一次(?:性)?(?:都|就|全)?(?:说|讲)(?:得|个)?(?:完整|完|全|清楚)|(?:问题|问得|追问)[^，。]{0,4}(?:零?碎(?!片)|零散)|(?:别|不要)[^，。]{0,4}(?:拆开|拆成|一点一点)[^，。]{0,4}问"
+                      r"|\b(?:shorter|one) questions?\b|\bone question at a time\b"),
+    ("form", "whole", r"一次(?:性)?(?:都|就|全)?(?:问|交代)(?:得|个)?(?:完整|完|全|清楚)|(?:你|您)[^，。我]{0,8}一次(?:性)?(?:都|就|全)?(?:说|讲)(?:得|个)?(?:完整|完|全|清楚)|(?:问题|问得|追问)[^，。]{0,4}(?:零?碎(?!片)|零散)"
                       r"|\b(?:the )?(?:whole|full) question (?:at once|in one go)\b"),
     ("form", "scene", r"(?:结合|用|给|放到|换成)[^，。]{0,8}(?:场景|情境|情景)[^，。]{0,6}问|问(?:得|题)?[^，。]{0,4}具体(?:一?点|一些)"),
-    ("form", "plain", r"(?:问题?|题目?|你|说话|讲)[^，。]{0,8}(?:大白话|说人话|通俗(?:一?点|一些)?|(?:少用|别用|不要用)[^，。]{0,3}(?:术语|黑话|缩写))|\bplain(?:er)? (?:english|words)\b"),
-    ("tone", "direct", r"(?:你|您|请|麻烦|能不能|可不可以|希望|下次|以后)[^，。我]{0,6}(?:直接(?:一?点|问|说)|开门见山)|(?:别|不用|不要|少)(?:绕弯子?|绕圈子?|铺垫|客套)|\bbe (?:more )?direct\b"),
-    ("tone", "easy", r"(?:你|您|语气|能不能|可以|希望)[^，。我]{0,6}(?:轻松|温和|随意|缓和)(?:一?点|一些)|(?:别|不要)[^，。]{0,3}(?:这么|那么|太)(?:凶|严肃|咄咄逼人)"),
-    ("patience", "long", r"(?:别|不要|先别)[^，。]{0,3}(?:催|打断|抢话|急着(?:接|问|往下))|(?:等|让)我(?:说|讲)完|(?:你|问得|节奏|面试官)[^，。]{0,4}(?:太快|慢一?点|慢一些)|多(?:给|留)(?:我)?(?:一?点|一些)?时间|\b(?:slow down|don't interrupt|let me finish)\b"),
-    ("offer", "ask", r"(?:别|不要|先别|不用)[^，。]{0,5}提示|提示(?:太多|给太多|少一?点)|我(?:想|要|来)?(?:先)?自己(?:先)?想(?:想|一想)?(?:再说|，|$)|(?:需要|要)(?:的时候|时)?(?:我)?(?:再|会)(?:开口|问你|跟你)?要?提示"),
+    ("form", "plain", r"(?:问题?|题目?|你|说话|讲)[^，。]{0,8}(?:大白话|说人话|通俗(?:一?点|一些)?)|\bplain(?:er)? (?:english|words)\b"),
+    ("tone", "direct", r"(?:你|您|请|麻烦|能不能|可不可以|希望|下次|以后)[^，。我]{0,6}(?:直接(?:一?点|问|说)|开门见山)|\bbe (?:more )?direct\b"),
+    ("tone", "easy", r"(?:你|您|语气|能不能|可以|希望)[^，。我]{0,6}(?:轻松|温和|随意|缓和)(?:一?点|一些)"),
+    ("patience", "long", r"(?:等|让)我(?:说|讲)完|(?:你|问得|节奏|面试官)[^，。]{0,4}(?:太快|慢一?点|慢一些)|多(?:给|留)(?:我)?(?:一?点|一些)?时间|多等(?:我|一会|一下)|\b(?:slow down|don't interrupt|let me finish)\b"),
+    ("offer", "ask", r"提示(?:太多|给太多|少一?点)|我(?:想|要|来)?(?:先)?自己(?:先)?想(?:想|一想)?(?:再说|，|$)|(?:需要|要)(?:的时候|时)?(?:我)?(?:再|会)(?:开口|问你|跟你)?要?提示|等我开口再给(?:我)?提示"),
     ("offer", "auto", r"(?:卡住|说不上来|答不上来|不会)(?:的时候|时|了)?[^，。]{0,8}(?:给|来)[^，。]{0,4}提示|(?:多|主动)(?:给)?(?:我)?(?:一?点|一些)?提示"),
     ("hint", "example", r"(?:提示|卡住|不会|不懂)[^，。]{0,10}(?:举个?|给个?|拿)[^，。]{0,6}例子|(?:举个?|拿)[^，。]{0,6}例子[^，。]{0,4}(?:我)?(?:更|就|会)?(?:好懂|容易(?:懂|理解)|明白)"),
+    ("hint", "clue", r"(?:提示|卡住|不会|不懂|先)[^，。]{0,8}给(?:我)?(?:点|一点|一些)?线索"),
+    ("hint", "narrow", r"(?:提示|卡住|不会|不懂|先)[^，。]{0,8}(?:把问题缩小|缩小(?:问题|范围))"),
     ("level", -1, r"(?:问题?|题目?|能不能|可以)[^，。]{0,6}(?:太难|偏难|简单(?:一?点|一些)|基础(?:一?点|一些))|\b(?:too hard|easier questions?)\b"),
     ("level", 1, r"(?:问题?|题目?|能不能|可以)[^，。]{0,6}(?:太简单|太浅|太基础|难(?:一?点|一些)|深(?:一?点|一些))|\b(?:too easy|harder questions?)\b"),
 ))
-_MORE = re.compile(r"(?:多|重点)(?:问|练|聊)[^，。]{0,3}?([^，。]{2,12})")
-_LESS = re.compile(r"(?:别|不要|少)(?:再)?(?:问|聊)[^，。]{0,3}?([^，。]{2,12})")
+_NO = re.compile(r"先别|别|不要|不用|不必|不想|不希望|不喜欢|(?<!多)少(?!一?点|一些)")
+# 只反转紧跟着的动作。没说想换哪一种的，不替他挑。
+_PREFIX = re.compile(r"(?:再|总是?|老是?|一上来就|一开始就|每次都?|太|这么|那么|让你|你|先){0,4}")
+_NEGATED = tuple((knob, value, re.compile(pattern)) for knob, value, pattern in (
+    ("offer", "ask", r"(?:在?我?(?:卡住|说不上来|答不上来|不会)(?:的时候|时|了)?)?(?:主动|直接|马上|急着|立刻|多|先|就|给|来|我|一点|点|一些|的|任何){0,8}提示"),
+    ("offer", "auto", r"等我(?:开口|要)[^，。]{0,5}提示"),
+    ("form", "whole", r"(?:拆开|拆成|一点一点|分开|(?:一次)?只问一个|(?:问得?|把问题问)?短|让问题太短)"),
+    ("form", "short", r"(?:(?:一次|一口气|连着)[^，。]{0,3}(?:问|说|讲)|(?:问得?|问题)?(?:太|这么|那么)?长)"),
+    ("form", "plain", r"(?:多)?用[^，。]{0,3}(?:术语|黑话|缩写)"),
+    ("tone", "direct", r"(?:绕弯子?|绕圈子?|铺垫|客套|轻松|温和|随意)"),
+    ("tone", "easy", r"(?:直接(?:问|说|一?点|$)|开门见山|凶|严肃|咄咄逼人)"),
+    ("patience", "long", r"(?:催|打断|抢话|急着(?:接|问|往下)|问得?太快)"),
+    ("patience", "normal", r"(?:多等(?:我|一会|一下|几秒)|等我(?!开口|要)|多(?:给|留)我(?:一?点|一些)?时间|问得?慢)"),
+    ("level", -1, r"(?:问得?|把问题问得?|题目?|问题)?(?:太|这么|那么)?(?:难|深)"),
+    ("level", 1, r"(?:问得?|把问题问得?|题目?|问题)?(?:太|这么|那么)?(?:简单|浅|基础)"),
+))
+_TOPIC = re.compile(r"(多|重点)(?:问|练|聊)(.{2,12})")
+_AVOID = re.compile(r"(多|重点|少)?(?:问|练|聊)(.{2,12})")
+_UNCLEAR = re.compile(r"不是(?:不|要|让|想|希望)|并非|不一定|(?:多|少)(?:问|练|聊)也(?:不要|别|不用)|(?:晚|迟)一?点(?:再)?给|(?:别|不要|不用)少用")
+_CHANGE = re.compile(r"下次|以后|下一场|卡住|面试官|不是不要|^(?:你|请)?(?:不要|不用|先别|别).{0,6}(?:提示|线索|问|打断|术语|多等|举例)")
 _SPAN = re.compile(r"([^，。]{2,8}?)(?:环节|部分)?(?:少|压到|多|缩短|加)[^，。]{0,4}?([0-9]|[一二两三四五])\s*分钟")
 # 说自己说不上来，后面还带着是什么：“一下子想不出来具体例子”。只认一小句的开头，“当时想不出更好的办法”不算。
 _BLANK = re.compile(r"(?:^|[，,。！!…]\s*)(?:嗯|呃|额|这个|那个|我|还真|真|有点|一下子|一时|现在|突然|暂时|也|就|确实)*(?:(?:想|说|答|讲|举|记)不(?:太)?(?:出|上|起)来?|还?没(?:有)?(?:真的?|真正|实际|亲手)(?:做|用|碰|写|试)过)")
@@ -250,8 +270,10 @@ _SCENE = re.compile(r"如果|假如|假设|要是|万一|比如(?:说)?(?:有|�
 
 def signs_in(turns, feedback=None) -> dict:
     """整场每一轮能数出来的事，连同哪种问法他接得住：给过哪一级提示以后讲出来了没有，问句长不长、有没有先摆情形。"""
-    found, helped, plain = {}, "", True
+    found, helped, plain, stage = {}, "", True, None
     for turn in turns:
+        if stage != turn.get("stage_id"):
+            helped, plain, stage = "", True, turn.get("stage_id")
         signs, decision = set(signs_of(turn, feedback)), turn.get("decision") or {}
         text, asked = "" if pressed(turn) else spoken(turn), str(turn.get("question") or "")
         # 提示和作答之间可能还澄清过题意，按这道题实际给过的级别算。
@@ -261,6 +283,8 @@ def signs_in(turns, feedback=None) -> dict:
             signs.discard("solid")  # 自我介绍是准备好的，讲得顺不说明什么
         if helped or not plain:
             signs.discard("wordy")  # 这一问前面带着提示或者解释，长是因为这个
+        if helped:
+            signs.discard("solid")
         if "wait" not in signs:
             lost = bool(signs & {"stuck", "askhint"})
             if helped and lost:
@@ -282,6 +306,13 @@ def counted(signs: dict, knob, value, facts: Facts) -> dict:
     """撑着这一条的每一样事，出在哪几轮。留着编号，日后他撤回了哪一答，数就跟着少。"""
     grounds = wanted(knob, value, facts)
     return {s: turns for s in sorted(grounds) if (turns := [turn for turn, found in signs.items() if s in found])}
+
+
+def describe(counts: dict, *, again=False, asking=False) -> str:
+    """预告、提问和复盘都从同一组轮次报数。"""
+    parts = [COUNTED[s].format(len(turns)) for s, turns in sorted(counts.items(), key=lambda x: -len(x[1])) if turns]
+    earlier = "，更早的场次里也有过" if asking else "，前面的场次里也有过"
+    return f"你有{'，'.join(parts)}{earlier if again else ''}" if parts else ""
 
 
 def enough(knob, value, was: dict, now: dict) -> bool:
@@ -311,26 +342,46 @@ def _sentences(text):
 def wishes(text: str, *, written=False) -> list[str]:
     """本人明说的要求里，没有哪一项能照办的那些。返回原话，记成写给面试官的话。written是他专门写给面试官的，不用再认。"""
     return [s for s in _sentences(text) if 4 <= len(s) <= 120 and not heard(s) and not _ORDERS.search(s) and not _GRADES.search(s) and not _POWER.search(s)
-            and (written or _WISH.search(s) and not _ONCE.search(s) and not _OTHERS.search(s) and not _HIRING.search(s))]
+            and (written or (_WISH.search(s) or _CHANGE.search(s) and (_UNCLEAR.search(s) or _NO.search(s)))
+                 and not _ONCE.search(s) and not _OTHERS.search(s) and not _HIRING.search(s))]
+
+
+def _changes(clause):
+    """同一小句里，先听清不要什么，正说的模式不能再盖过它。"""
+    no = _NO.search(clause)
+    if no:
+        action = _PREFIX.sub("", clause[no.end():].lstrip(), count=1)
+        if (hit := _AVOID.match(action)) and (key := _direction(hit[2])):
+            yield "focus" if hit[1] == "少" else "avoid", key
+        else:
+            for knob, value, pattern in _NEGATED:
+                if pattern.match(action):
+                    yield knob, value
+                    break
+    positive = clause[:no.start()] if no else clause
+    for knob, value, pattern in _TOLD:
+        if pattern.search(positive):
+            yield knob, value
+    if (hit := _TOPIC.search(positive)) and (key := _direction(hit[2])):
+        yield "focus", key
+    if (not no or no[0] == "少") and (hit := _SPAN.search(clause)) and (value := _minutes(clause, hit)):
+        yield "minutes", value
 
 
 def heard(text: str, level: int = 2) -> list[tuple]:
     """本人明说想怎么面，由程序认出来，不听教练转述。返回 (旋钮, 取值, 原话)。"""
     found = {}
     for sentence in _sentences(text):
-        if _GRADES.search(sentence) or _ORDERS.search(sentence) or _OTHERS.search(sentence):
+        if _GRADES.search(sentence) or _ORDERS.search(sentence) or _OTHERS.search(sentence) or _POWER.search(sentence) or _UNCLEAR.search(sentence):
             continue
-        for knob, value, pattern in _TOLD:
-            if hit := pattern.search(sentence):
+        requests = {}
+        for part in re.finditer(r"(?:(?!也(?:不要|别|不用|先别))[^，,])+", sentence):
+            for knob, value in _changes(part[0].strip()):
                 if knob == "level":
                     value = min(3, max(1, level + value))
-                found[knob] = (knob, value, _around(sentence, hit))
-        for knob, pattern in (("focus", _MORE), ("avoid", _LESS)):
-            if (hit := pattern.search(sentence)) and (key := _direction(hit[1])):
-                found[knob] = (knob, key, _around(sentence, hit))
-        if hit := _SPAN.search(sentence):
-            if value := _minutes(sentence, hit):
-                found["minutes"] = ("minutes", value, _around(sentence, hit))
+                requests.setdefault(knob, {})[same(value)] = (knob, value, _around(sentence, part))
+        if all(len(values) == 1 for values in requests.values()) and not requests.get("focus", {}).keys() & requests.get("avoid", {}).keys():
+            found.update((k, next(iter(v.values()))) for k, v in requests.items())
     return list(found.values())
 
 

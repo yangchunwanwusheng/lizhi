@@ -3,7 +3,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { Check, LoaderCircle } from 'lucide-vue-next';
 import { HttpError } from '../api';
-import { answeredText, approaches, askOf, droppedOf, keptOf, notedOf, settledText, STEPS, tryingOf, type Approach, type Learning } from './approach';
+import { answeredText, applyChoice, approaches, askOf, droppedOf, keptOf, notedOf, settledText, STEPS, tryingOf, type Approach, type Learning } from './approach';
 import { errText } from './model';
 import { removeLater, removing } from './undo';
 import HabitCard from './HabitCard.vue';
@@ -65,7 +65,7 @@ async function act(item: Approach, action: 'on' | 'off' | 'keep' | 'drop') {
   busy.value = item.id;
   wrong.value = '';
   try {
-    Object.assign(item, await approaches.set(item.id, action));
+    applyChoice(items.value, await approaches.set(item.id, action));
     said.value = asked ? answeredText(item.state, 'after') : action === 'keep' || action === 'drop' ? settledText(item.state) : '';
     if (asked) answered.value = true;
   } catch (e) {
@@ -76,7 +76,7 @@ async function act(item: Approach, action: 'on' | 'off' | 'keep' | 'drop') {
 }
 function forget(item: Approach) {
   removeLater('approach:' + item.id, '“' + item.line + '”', async (init) => {
-    await approaches.set(item.id, 'forget', init);
+    applyChoice(items.value, await approaches.set(item.id, 'forget', init));
     items.value = items.value.filter((row) => row.id !== item.id);
   });
 }

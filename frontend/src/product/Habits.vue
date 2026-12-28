@@ -2,7 +2,7 @@
 /** 学到的面法放在一处管：开、关、删。还没学到时说清什么时候会有。 */
 import { computed, ref, watch } from 'vue';
 import { HttpError } from '../api';
-import { answeredText, approaches, settledText, type Approach } from './approach';
+import { answeredText, applyChoice, approaches, settledText, type Approach } from './approach';
 import { errText } from './model';
 import { removeLater, removing } from './undo';
 import HabitCard from './HabitCard.vue';
@@ -33,7 +33,7 @@ async function act(item: Approach, action: 'on' | 'off' | 'keep' | 'drop') {
   problem.value = said.value = '';
   const asked = !!item.tryout?.question;
   try {
-    Object.assign(item, await approaches.set(item.id, action));
+    applyChoice(items.value || [], await approaches.set(item.id, action));
     if (action === 'keep' || action === 'drop') said.value = asked ? answeredText(item.state, 'book') : settledText(item.state);
   } catch (e) {
     problem.value = errText(e);
@@ -43,7 +43,7 @@ async function act(item: Approach, action: 'on' | 'off' | 'keep' | 'drop') {
 }
 function forget(item: Approach) {
   removeLater('approach:' + item.id, '“' + item.line + '”', async (init) => {
-    await approaches.set(item.id, 'forget', init);
+    applyChoice(items.value || [], await approaches.set(item.id, 'forget', init));
     items.value = items.value?.filter((row) => row.id !== item.id);
   });
 }

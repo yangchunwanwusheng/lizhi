@@ -21,14 +21,23 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 os.environ.setdefault("PYTHON_DOTENV_DISABLED", "1")
 
-from mindiff import build_deck, difference, family_name  # noqa: E402
-from mindiff.infer import MAX_OPTIONS, NONE, UNSURE, _backwards, _long, _wordy, hash_text, priors  # noqa: E402
-from mindiff.render import conditions, outcome_view, sentence, signature  # noqa: E402
-
-from proofpilot.api.routers.mind import Answer  # noqa: E402
-from proofpilot.core.datetime import utc_now  # noqa: E402
-from proofpilot.domain import mind, mind_words  # noqa: E402
-from proofpilot.domain.mind_sources import samples  # noqa: E402
+from mindiff import build_deck, difference, family_name
+from mindiff.infer import (
+    MAX_OPTIONS,
+    NONE,
+    UNSURE,
+    _backwards,
+    _long,
+    _wordy,
+    hash_text,
+    priors,
+    statement_lines,
+)
+from mindiff.render import conditions, outcome_view, sentence, signature
+from proofpilot.api.routers.mind import Answer
+from proofpilot.core.datetime import utc_now
+from proofpilot.domain import mind, mind_words
+from proofpilot.domain.mind_sources import samples
 
 NAMES = ("call_with_retry", "dispatch_tool", "trim_history", "create_order")
 DECKS = ROOT / "frontend/src/site/decks"
@@ -82,6 +91,7 @@ def pack(name: str, deck) -> dict:
     body, at, prior = deck.body(), {v["id"]: n for n, v in enumerate(deck.variants)}, priors(deck)
     return {
         "path": samples()[name]["file"], "code": {"text": body, "line": deck.origin_line}, "explored": deck.explored, "skipped": deck.skipped,
+        "statements": statement_lines(deck),
         "variants": [{
             "prior": prior[v["id"]], "family": v["family"], "family_name": family_name(v["family"], LANG), "belief": v["belief"], "fact": v["fact"],
             "line": deck.origin_line + v["line"] - 1, "diff": difference(body, deck.body(v["id"])),

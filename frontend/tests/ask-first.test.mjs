@@ -6,11 +6,23 @@ import { fileURLToPath } from 'node:url';
 
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 const { outputFiles } = await build({ entryPoints: [fileURLToPath(new URL('../src/product/approach.ts', import.meta.url))], bundle: true, write: false, format: 'esm', logLevel: 'error', define: { 'import.meta.env': '{}' } });
-const { answeredText, askOf, askText, keptOf, tryingOf } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
+const { answeredText, askOf, askText, keptOf, tryingOf, applyChoice, sidesOf } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 
 const deep = { id: 'd', line: '少问基础，直接往深里问', state: 'trying', session_id: 's', tryout: { ask: true, notice: '', question: { when: '上一场', saw: '你有5问讲得很展开', rank: 1 } } };
 const plain = { id: 'p', line: '少用术语，换成平常话问', state: 'trying', session_id: 's', tryout: { ask: true, notice: '', question: { when: '前面有一场', saw: '你有2次追问题里的词是什么意思', rank: 0 } } };
 const scene = { id: 'c', line: '换成具体场景来问', state: 'trying', session_id: 's', tryout: { ask: false, notice: '这一场会试一个新问法', question: null } };
+
+test('a choice updates the restored setting on the same page', () => {
+  const rows = [{ ...scene, state: 'on' }, { ...plain, state: 'off' }, { ...deep }];
+  applyChoice(rows, { ...scene, state: 'off', related: [{ ...plain, state: 'on', tryout: null }] });
+  assert.deepEqual(rows.map(row => row.state), ['off', 'on', 'trying']);
+  assert.equal(rows[1].tryout, null);
+});
+
+test('assisted and revised answers are labelled separately', () => {
+  const rows = ['helped', 'revised'].map(went => ({ used: true, question: '怎么处理？', went }));
+  assert.deepEqual(sidesOf({ rows })[0].rows.map(row => row.went), ['提示后回答', '已更正']);
+});
 
 test('一次只问一条，听不懂的先问；点过的、照常试用的、别的场次的都不问', () => {
   assert.equal(askOf([deep, scene, plain]).id, 'p');

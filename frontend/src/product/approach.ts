@@ -4,7 +4,7 @@ import { post } from './model';
 
 /** 问了几问，各答得怎么样。 */
 export type Count = { asked: number; clear?: number; half?: number; stuck?: number; unclear?: number };
-type Went = 'clear' | 'half' | 'stuck' | 'unclear' | 'none';
+type Went = 'clear' | 'half' | 'stuck' | 'unclear' | 'helped' | 'revised' | 'none';
 /** 这一场试过的那条新问法。note和verdict是服务给的整句。 */
 export type Tryout = {
   id: string; line: string; why?: string; quotes?: string[]; state: Approach['state']; used?: Count; plain?: Count;
@@ -36,10 +36,18 @@ export type Pulse = {
 };
 const at = (id: string) => '/api/approaches/' + encodeURIComponent(id);
 const session = (sid: string) => '/api/approaches/sessions/' + encodeURIComponent(sid);
+type Choice = Approach & { related?: Approach[] };
+/** 换掉或恢复的那一条也一起更新。 */
+export function applyChoice(items: Approach[], { related = [], ...row }: Choice) {
+  for (const change of [row, ...related]) {
+    const item = items.find((one) => one.id === change.id);
+    if (item) Object.assign(item, change);
+  }
+}
 export const approaches = {
   list: (mission: string) => request<{ items: Approach[] }>('/api/approaches?mission_id=' + encodeURIComponent(mission)).then((r) => r.items),
   set: (id: string, action: 'on' | 'off' | 'forget' | 'keep' | 'drop', init: RequestInit = {}) =>
-    request<Approach>(at(id), { ...init, method: 'POST', body: JSON.stringify({ action }) }),
+    request<Choice>(at(id), { ...init, method: 'POST', body: JSON.stringify({ action }) }),
   learning: (sid: string) => request<Learning>(session(sid)),
   pulse: (sid: string, value: Pulse) => post<unknown>(session(sid) + '/feedback', value),
 };
@@ -87,7 +95,7 @@ export function droppedOf(items: Approach[], learning: Learning | undefined, sid
   const rest = items.filter((item) => item.state === 'rejected' && item.session_id === sid).map(({ line, why }) => ({ line, why: why || '' }));
   return (rows.length ? rows : rest).filter((row) => row.line);
 }
-const WENT: Record<Went, string> = { clear: '讲清了', half: '说了一半', stuck: '没说上来', unclear: '问回了题意', none: '没有答' };
+const WENT: Record<Went, string> = { clear: '讲清了', half: '说了一半', stuck: '没说上来', unclear: '问回了题意', helped: '提示后回答', revised: '已更正', none: '没有答' };
 /** 两种问法各问了哪几问，答得怎么样。只摆原样，不算比例。 */
 export function sidesOf(tryout: Tryout) {
   const side = (used: boolean) => (tryout.rows || []).filter((row) => row.used === used)
