@@ -58,6 +58,12 @@ def built(monkeypatch, actions, **config):
     return seen["output_config"], str(seen["template_content"])
 
 
+@pytest.mark.parametrize("actions", [["observe", "pivot"], ["explain"]])
+def test_both_prompts_disclose_identity(monkeypatch, actions):
+    _, prompt = built(monkeypatch, actions)
+    assert "AI面试官" in prompt and "不是真人" in prompt
+
+
 @pytest.mark.parametrize("action", GUIDE_ACTIONS)
 def test_only_guiding_uses_the_short_contract(action):
     assert live_contract([action]) is GuideTurn

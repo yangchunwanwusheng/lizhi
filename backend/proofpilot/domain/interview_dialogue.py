@@ -708,16 +708,18 @@ def last_live_turn(turns, sid, stage):
 
 async def respond(mission_id, plan, stage, turns, question, body, pace, exercises):
     """仅使用已落库历史，用户不能凭请求指定回执、题面或来源。"""
+    from proofpilot.domain import interview_probes, live_dialogue
+
     sid, case = plan["session_id"], pace.get("case")
     generate = case.guard(_generate, body.answer) if case else _generate
     if plan.get("live") and stage["id"] != "questions":
-        from proofpilot.domain import interview_probes, live_dialogue
-
         last = last_live_turn(turns, sid, stage)
-        if pace.get("probes"):
-            return await interview_probes.respond(
-                live_dialogue.respond, mission_id, plan, stage, turns, question, body, pace, last, generate)
-        return await live_dialogue.respond(mission_id, plan, stage, turns, question, body, pace, last, generate)
+        return await live_dialogue.respond(mission_id, plan, stage, turns, question, body, pace, last, generate,
+                                           probe=interview_probes.respond if pace.get("probes") else None)
+    original = body
+    body, fixed = live_dialogue.identify(body, stage, question, plan["profile"].get("language") == "en")
+    if fixed:
+        return fixed
     past = [t for t in turns if t.get("session_id") == sid and t.get("stage_id") == stage["id"]]
     last = past[-1] if past else {}
     receipt = last.get("challenge_receipt")
@@ -880,10 +882,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, exercise
         "rejected_false_gaps": [],
     }
     if plan.get("live"):
-        from proofpilot.domain import interview_probes
-
         interview_probes.settle_up(out, pace.get("probes"))
-    return out
+    return live_dialogue.spoken_turn(out, original, body, english)
 
 
 async def coding_help(mission_id, clock, task, body):

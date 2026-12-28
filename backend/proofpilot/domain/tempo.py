@@ -50,6 +50,8 @@ def signal(turn) -> float:
     if turn.get("asked_only") or turn.get("control") or not said.strip():
         return 0
     clarity, read = decision.get("clarity"), decision.get("answer_signal")
+    if (clarity == "clear" or read == "settled") and (guide.only_asking(said, turn.get("question") or "") or guide.before_identity(said) == ""):
+        return 0  # 旧轮次也可能把一句反问记成讲得具体
     if new_to_him and clarity != "clear":
         return -1  # 一开口就说没接触过，后面讲的多半是猜
     if (decision.get("explain") or {}).get("kind") == "usual":

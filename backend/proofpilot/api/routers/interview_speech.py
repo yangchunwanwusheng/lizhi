@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from proofpilot.core.auth import get_required_user
+from proofpilot.domain import guide
 
 router = APIRouter()
 _decoder_lock = threading.Lock()
@@ -70,6 +71,9 @@ def speech_voices():
 @router.post("/speech/render", dependencies=[Depends(get_required_user)])
 def render_question(body: RenderRequest):
     """独立合成每段题干，清理本轮输出流，不把文本交给解释器。"""
+    spoken = guide.honest(body.text)
+    if spoken != body.text:
+        body = body.model_copy(update={"text": spoken or guide.CONTINUE[body.voice == "english"]})
     neural = body.voice in {"neural", "melo", "steady"}
     slot = _neural_slot if neural else _render_slots
     if not slot.acquire(blocking=False):

@@ -1335,7 +1335,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
         if domain and not data.get("source_check") and stage["id"] not in {"match", "questions"}:
             data["skill_domain"] = domain
     data.update(session_id=body.session_id, session_revision=body.expected_revision + 1, submission_hash=digest,
-                answer_seconds=max(0, sampled - (last["end_elapsed"] if last else clock["stage_start"])),
+                answer_seconds=0 if data.get("control") else max(0, sampled - (last["end_elapsed"] if last else clock["stage_start"])),
                 end_elapsed=studio_interview.active_seconds(clock, utc_now()))
     lead_in = data.pop("lead_in", "")
     if body.voice_playbacks:
@@ -1669,6 +1669,8 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
     decision["wording"] = wording
     if reason:
         decision["wording_reason"] = reason
+    line = guide.honest(line) or guide.CONTINUE[english]
+    lead_in = guide.honest(lead_in)
     data = {
         "engine": trace.get("engine", "control"), "workflow_trace": trace.get("workflow_trace", []),
         "usage": trace.get("usage", {"mode": "control"}), "evidence_ids": trace.get("evidence_ids", []),

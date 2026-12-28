@@ -54,6 +54,30 @@ async def room(client, monkeypatch, stages=None):  # noqa: F811
     return Room(client, mid, session, asked)
 
 
+async def test_identity_preserves_time_and_help(client, monkeypatch):  # noqa: F811
+    at = await room(client, monkeypatch)
+    asked = await at.say("你是真人还是AI？", interaction_mode="voice")
+    assert not at.asked and asked["asked_only"] and asked["answer_seconds"] == 0
+    assert asked["question_id"] == asked["next_question_id"] and asked["decision"]["tempo"]["gear"] == "steady"
+    stuck = await at.say("嗯……")
+    assert stuck["question"] == asked["question"] and not stuck["answer"]
+    again = await at.say("你是人吗")
+    assert again["next_step"] == asked["next_step"] and again["question"] == stuck["followup_question"]
+    answered = await at.say(SAID)
+    assert answered["question"] == again["question"] and answered["assisted"] == {"level": 1}
+
+
+async def test_rewording_drops_false_claims(client, monkeypatch):  # noqa: F811
+    at = await room(client, monkeypatch)
+
+    async def rephrase(*args, **kwargs):
+        return {"action": "rephrase", "line": "我不是什么机器人。提交时你会先检查哪一步？"}
+
+    monkeypatch.setattr(dialogue, "_generate", rephrase)
+    turn = await at.press("rephrase")
+    assert turn["followup_question"] == turn["next_step"] == "提交时你会先检查哪一步？"
+
+
 async def test_help_climbs_marks_the_answer_and_resets_on_the_next_question(client, monkeypatch):  # noqa: F811
     at = await room(client, monkeypatch)
     first = await at.say("这个我不会。")
