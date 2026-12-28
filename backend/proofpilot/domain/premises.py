@@ -165,6 +165,15 @@ async def settle(out, said, material, asked=()) -> None:
             if proves(fact, said, material, line):
                 continue
         elif line in lines and _PAST.search(line):
+            # “入库之前会先去核对一遍单号”说的是先后顺序。引言对不上原话，只留后面独立的假设。
+            lead, _, question = line.replace(",", "，").partition("，")
+            if (said_so := _SPOKE_OF.match(lead)) and "之前" in lead and turn_rules.scenario(question):
+                step = re.sub(r"之前会?先去?", "前先", lead[said_so.end():]).replace("一遍", "")
+                if proves(step, said, "", lead):
+                    continue
+                _swap(out, line, question)
+                out["decision"].setdefault("held_back", []).append({"line": lead, "reason": "unproven_premise", "premise": ""})
+                continue
             # 核对没返回，连三个字都对不上本人原话或材料，也不能凭空追问一段经历。
             words = turn_rules.flat(line)
             if len(words) < 10 or any(words[i:i + 3] in sources for i in range(len(words) - 2)):

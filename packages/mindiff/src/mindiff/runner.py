@@ -7554,10 +7554,8 @@ def main():
     sys.setrecursionlimit(400)
     task = json.loads(sys.stdin.read())
     busy, wall, allowed = time.process_time(), time.perf_counter(), task.get("seconds", 7.0)
-
-    def spent():
-        """按用掉的处理器时间算，机器忙的时候也给出同样的题。外面快等不及了才按钟表停，先交已经跑完的。"""
-        return allowed + 1 if time.time() > task.get("by", 1e18) else time.process_time() - busy
+    by = task.get("by", 1e18)
+    keep_all = task.get("scenarios") is not None or task.get("keep_all", False)
 
     out = {"ok": True}
     MODE["live"] = bool(task.get("live"))
@@ -7583,11 +7581,12 @@ def main():
             variants.append((row["id"], Program(row["source"], task["entry"]).follow(original), row.get("memo", False)))
         except (Unsupported, SyntaxError, ValueError, RecursionError):
             continue
-    ready = spent()
+    ready = time.process_time()
+    remaining = allowed - (ready - busy)
 
     def late(share):
-        """大文件光是编译各个改动版就要几秒，所以各步能用多少时间，从编译完才开始算。"""
-        return spent() > ready + (allowed - ready) * share
+        """出题按场景数和执行步数封顶。留全记录时，编译完再分配剩下的处理器时间。"""
+        return time.time() > by or keep_all and time.process_time() - ready > remaining * share
 
     if task.get("scenarios") is None:
         scenarios, reason = explore(original, hints, handled, task.get("limit", MAX_SCENARIOS), [v[1] for v in variants], lambda: late(1 / 3))
@@ -7635,7 +7634,6 @@ def main():
 
     kept, groups, unsupported, known, hidden, murky = [], {}, 0, set(), 0, set()
     scenarios.sort(key=lambda s: (s["steps"] >= STEP_LIMIT, cost(s["knobs"], hints)))  # 停不下来的最费时间，放到最后
-    keep_all = task.get("scenarios") is not None or task.get("keep_all", False)
     if keep_all and task.get("scenarios") is None:
         try:
             series = episodes(original, hints, handled, scenarios, lambda: late(1 / 2))
@@ -7728,6 +7726,8 @@ def main():
             "cost": cost(knobs, hints), "base": base, "cells": cells, "setup": story, **({"none": 1} if MODE["live"] and no_one_there(result, stage) else {}),
         })
         size[0] += len(_wire(kept[-1])) + 1  # 即使结果相同，条件、路径和参数也要逐个交回
+    if not keep_all and time.time() > by:
+        return {"ok": False, "why": ["too_slow"]}  # 半副牌会改掉题目和选项
     kept.sort(key=lambda row: row.pop("spot"))
     if keep_all:  # 记录的编号照原来的先后，不随跑的次序变
         order = {old: new for new, old in enumerate(dict.fromkeys(n for row in kept for n in (row["base"], *row["cells"].values())))}

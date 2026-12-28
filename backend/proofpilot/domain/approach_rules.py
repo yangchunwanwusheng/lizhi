@@ -254,6 +254,9 @@ def signs_in(turns, feedback=None) -> dict:
     for turn in turns:
         signs, decision = set(signs_of(turn, feedback)), turn.get("decision") or {}
         text, asked = "" if pressed(turn) else spoken(turn), str(turn.get("question") or "")
+        # 提示和作答之间可能还澄清过题意，按这道题实际给过的级别算。
+        if turn.get("answer"):
+            helped = _HELPED.get((turn.get("assisted") or {}).get("level"), helped)
         if turn.get("stage_id") == "intro":
             signs.discard("solid")  # 自我介绍是准备好的，讲得顺不说明什么
         if helped or not plain:

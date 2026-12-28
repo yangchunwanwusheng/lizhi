@@ -271,16 +271,21 @@ def sentences(text):
 
 IDENTITY = ("我是AI面试官，不是真人。", "I'm an AI interviewer, not a human.")
 CONTINUE = ("刚才那题，请接着说。", "Please continue with the previous question.")
-_WHO_ZH = r"(?:真人|人类?|人工智能|AI|机器人?|大模型)(?:面试官)?"
+_WHO_ZH = r"(?:真人|人类?|人工智能|AI|[a-z]*GPT|机器人?|大模型|程序)(?:面试官?)?"
 _WHO_EN = r"(?:(?:an?|the) )?(?:real (?:person|human)|human|person|AI|(?:chat)?bot|robot)(?: interviewer)?"
+_OTHER_END = r"(?:[你您](?:们这|背后|后面)?|对面|屏幕那(?:边|头)|(?:现在)?[跟和陪]我(?:聊天|说话|对话|面试)的)"
+_TALK = r"(?:聊(?:天)?|说话|对话|面试)"
+_GUESS = re.compile(r"是不是|该不会|难道|莫非|还是|哪家|[吗么吧呢？?]")
 _IDENTITY = re.compile(
-    r"(?:^|(?<=[，,。！？!?；;.…\s]))(?:对了|(?:顺便|我想|想|请)问(?:一下|一句|下)?|面试官|老师|by the way|btw)?[，,\s]*"
-    r"(?:(?:[你您](?:背后|后面)?|(?:现在)?[跟和陪]我(?:聊天|说话|对话)的)(?:到底|究竟|真的)?(?:是(?:不是)?|不是)"
-    rf"\s*(?:接的|个|一[个位])?{_WHO_ZH}(?:[，,\s]*还是\s*{_WHO_ZH})?[啊呀吗么吧呢]*(?:[，,？?]\s*哪家的)?"
+    r"(?:^|(?<=[，,。！？!?；;.…\s]))(?:对了|等一下|(?:顺便|我想|想|请)(?:问|确认)(?:一下|一句|下)?|面试官|老师|by the way|btw)?[，,\s]*"
+    rf"(?:(?P<zh>{_OTHER_END}(?:到底|究竟|真的|该不会|难道|莫非)?(?:是(?:不是)?|不是)\s*(?:接的|个|一[个位]|哪家的?)?{_WHO_ZH}"
+    rf"|我(?:现在)?(?:是不是|是)?在[跟和]\s*{_WHO_ZH}\s*{_TALK}|是{_WHO_ZH}在(?:面试?我|[跟和]我{_TALK}))"
+    rf"[啊呀吗么吧呢]{{0,3}}(?:[，,？?\s]*还是\s*{_WHO_ZH})?(?:[，,？?]\s*哪家的|对吧)?[啊呀吗么吧呢]{{0,3}}"
+    r"(?:[，,]\s*(?:感觉|听起来|看起来|回答得|回复得|反应)[^，,。！？!?]{1,16})?"
     rf"|(?:are you|am i (?:talking|speaking|chatting) (?:to|with)) (?:really |actually )?{_WHO_EN}(?:,? or {_WHO_EN})?)"
     r"[。！？!?.…\s]*$", re.I)
 _IMPERSONATION = re.compile(
-    r"我(?:就|确实|当然|真)?是(?:个|一[个位])?(?:真人|人类|人(?=[，,。！!呀啊]|$))|真人面试官|我(?:并|可)?不是(?:个|一个|什么)?(?:AI|机器人|人工智能|大模型)"
+    r"我(?:这边|就|确实|当然|真)?是(?:个|一[个位])?(?:真人|人类|人(?=[，,。！!呀啊]|$))|把我当(?:成|作)?真人|真人面试官|我(?:并|可)?不是(?:个|一个|什么)?(?:AI|机器人|人工智能|大模型)"
     r"|\bi(?: am|['’]m) (?:really |actually )?(?:(?:a )?(?:real (?:person|human|interviewer)|human)|not (?:an? )?(?:AI|(?:chat)?bot|robot))\b"
     r"|\b(?:real person|human) interviewer\b", re.I)
 
@@ -288,12 +293,18 @@ _IMPERSONATION = re.compile(
 def before_identity(text):
     """只认直接问面试官的尾句。转述别人的话、介绍自己的项目都不算。"""
     match = _IDENTITY.search(text)
-    if not match:
+    if not match or match["zh"] and not _GUESS.search(match[0]):
         return None
     lead = text[:match.start()].strip()
     if re.search(r"(?:(?:说|问|回复)(?:了|过)?(?:用户|同事|客户|它|他|她|机器人|系统)?|\b(?:ask(?:s|ed)?|said|says))[，,。.!?\s]*$", lead, re.I):
         return None
     return lead if _clauses(lead) else ""
+
+
+def identity_reply(text, english):
+    if not english and re.search(r"哪家的?大模型", text):
+        return "我是AI面试官，用的是大模型，不是真人。"
+    return IDENTITY[english]
 
 
 _FIELD = re.compile(r"(?<![a-zA-Z0-9_])(?:line|reply|bridge|waiting|asks|basis_quote|evidence_ids|clarity|interaction|action)(?![a-zA-Z0-9_])", re.I)

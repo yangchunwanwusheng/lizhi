@@ -133,6 +133,15 @@ async def test_what_he_said_or_an_unfinished_check_leaves_it_alone(monkeypatch, 
     assert out["followup_question"] == BLAMED and "held_back" not in out["decision"]
 
 
+async def test_order_does_not_imply_experience(monkeypatch):
+    checked(monkeypatch, None)
+    line = "你刚才讲到入库之前会先去核对一遍单号，那如果单号不同，你会怎么处理？"
+    for answer, kept in (("我入库前先核对单号。", True), ("我没核对过单号。", False), ("我只负责展示。", False)):
+        out = {"followup_question": line, "decision": {}}
+        await premises.settle(out, [(ASKED, answer)], "")
+        assert (out["followup_question"] == line) is kept
+
+
 async def test_an_echo_is_not_evidence(monkeypatch):
     checked(monkeypatch, {"premise": "他补过单号", "ask": BLAMED})
     out, _ = await say(setup(monkeypatch), ANSWER, HEARD)

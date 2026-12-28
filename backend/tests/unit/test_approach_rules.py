@@ -74,6 +74,19 @@ def test_which_help_worked_is_read_from_what_he_said_next(level, way):
     assert way + "_ok" not in marks(*helped(level, "只看这一步，你先查哪张表？", "可能是订单表吧，我也不确定是不是这样查的。"))[1]
 
 
+def test_a_clue_counts_after_clarification():
+    rows = [
+        *helped(guide.NARROW, "先看哪一步？", "还是说不上来。"),
+        {**helped(guide.CLUE, "", "")[0], "question": "怎么发现第二笔订单？"},
+        {"control": True, "control_text": "你指的是哪条记录？", "decision": {"explain": {"kind": "which"}}},
+        {"answer": SAID, "assisted": {"level": guide.CLUE}},
+    ]
+    signs = {str(i): found for i, found in enumerate(marks(*rows))}
+    known = facts(signs=signs)
+    assert rules.counted(signs, "hint", "clue", known) == {"narrow_miss": ["1"], "clue_ok": ["4"]}
+    assert rules.closed("hint", "clue", known) == ""
+
+
 def test_time_to_think_does_not_use_up_the_hint():
     """拿到提示以后先说“让我想一下”，再讲出来，还是这一次提示起的作用。"""
     first, answer = helped(guide.CLUE, "放到订单表里，你会比哪两列？", SAID)

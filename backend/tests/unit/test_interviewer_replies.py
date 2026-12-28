@@ -67,7 +67,29 @@ async def test_robot_projects_are_answers(monkeypatch, said):
     assert out["answer"] == said and sent and IDENTITY not in out["followup_question"]
 
 
-@pytest.mark.parametrize("lie", ["我是真人。", "我是真人面试官。", "作为真人面试官，我明白。", "我不是AI。", "我不是机器人！"])
+@pytest.mark.parametrize("said", [
+    "你该不会是AI吧", "对面是真人吗？", "我现在是在跟AI聊吗？", "你是AI对吧？", "是真人在面我吗？", "你们这是AI面试吧？",
+    "你是不是机器人啊，感觉怪怪的", "等一下，你是真人吗？还是AI？", "你是个AI吧，回答得好快", "我想确认下，屏幕那头是真人还是程序？",
+])
+def test_guessing_who_is_interviewing_counts(said):
+    assert guide.before_identity(said) == ""
+
+
+@pytest.mark.parametrize("said", [
+    "我做的是一个聊天机器人，它会问用户你是真人吗。", "用户经常问机器人你是真人还是AI，我们让它照实说。",
+    "我负责判断对面是人还是机器人。", "这个AI面试官是我做的。", "你是AI方向的面试官，那我讲细一点。",
+])
+def test_describing_a_bot_is_an_answer(said):
+    assert guide.before_identity(said) is None
+
+
+async def test_model_questions_get_a_factual_reply(monkeypatch):
+    out, sent = await say(setup(monkeypatch), "你是哪家的大模型？")
+    assert not sent and out["decision"]["reply"] == "我是AI面试官，用的是大模型，不是真人。"
+
+
+@pytest.mark.parametrize("lie", ["我是真人。", "我是真人面试官。", "作为真人面试官，我明白。", "我不是AI。", "我不是机器人！",
+                                 "我这边是真人在跟你聊。", "你可以把我当真人。"])
 async def test_false_claims_are_silent(monkeypatch, lie):
     reply = "重复扣款指一笔订单扣了两次钱。"
     out, _ = await say(setup(monkeypatch), "重复扣款是什么意思？", {"reply": lie + reply, "line": ""})

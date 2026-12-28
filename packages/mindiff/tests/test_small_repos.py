@@ -4,6 +4,8 @@ import asyncio
 import io
 import json
 import sys
+import time
+from itertools import count
 
 import pytest
 
@@ -191,6 +193,15 @@ def probe(monkeypatch, task):
         return runner.main()
     finally:
         sys.setrecursionlimit(limit)
+
+
+def test_cpu_speed_does_not_change_the_deck(monkeypatch):
+    task = {**ask(FACTORY, "retry"), "keep_all": False}
+    usual = probe(monkeypatch, task)
+    monkeypatch.setattr(time, "process_time", count(step=0.5).__next__)
+    slow = probe(monkeypatch, task)
+    assert usual["scenarios"] and slow["scenarios"] == usual["scenarios"]
+    assert slow["outcomes"] == usual["outcomes"]
 
 
 def test_a_record_too_big_to_hand_back_is_cut_short(monkeypatch):

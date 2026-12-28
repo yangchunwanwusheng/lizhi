@@ -127,6 +127,36 @@ async def test_asking_how_to_do_untried_work_keeps_the_original_question_open(mo
     assert out["followup_question"] == REPLY + LINE and not out["decision"].get("new_point")
 
 
+async def test_four_guesses_move_on(monkeypatch):
+    ctx, rows, question = setup(monkeypatch), [], BOOK
+    for n, line in enumerate((STEP, LINE, "如果借书证号不一样，你会怎么处理？", "这条记录还会补哪些信息？")):
+        said = "我没做过，我猜应该先查借阅记录，再核对借书证上的号码。"
+        out, sent = await say(ctx, said, {"line": line, "clarity": "讲得具体", "basis_quote": "先查借阅记录"}, question=question, turns=rows)
+        assert len(sent) == 1
+        assert ("pivot" in sent[0]["actions"]) == (n == 3)
+        assert bool(out["decision"].get("new_point")) == (n == 3)
+        rows.append(dict(out, session_id="s", stage_id="resume", turn_id=f"t{n}", question_id=f"q{n}", next_question_id=f"q{n + 1}"))
+        question = out["followup_question"]
+
+
+@pytest.mark.parametrize("said", ["我没做过，我猜得先查记录。", "我没做过，我猜先查凭证。我一般该怎么做？", "我没做过，一般怎么做？"])
+@pytest.mark.parametrize("rows", [worn(explain={"kind": "usual"}), [*worn(), dict(worn()[-1], turn_id="t4")]])
+async def test_the_extra_try_is_only_given_once(monkeypatch, said, rows):
+    out, sent = await say(setup(monkeypatch), said, {"reply": REPLY, "line": LINE}, question=BOOK, turns=rows)
+    assert len(sent) == 1 and "observe" not in sent[0]["actions"] and out["decision"]["new_point"]
+    if "一般" in said:
+        assert out["followup_question"].startswith(REPLY)
+    if "我猜" in said:
+        assert out["answer"] == said
+
+
+async def test_he_gets_an_answer_before_he_tries(monkeypatch):
+    said = "我没做过，我猜先查凭证。我一般该怎么做？"
+    out, sent = await say(setup(monkeypatch), said, {"reply": REPLY, "line": LINE}, question=BOOK, turns=worn())
+    assert len(sent) == 1 and "答清他确认的这一句，再问他有了这一步接着怎么做" in sent[0]["candidates"][0]["detail"]
+    assert out["answer"] == said and out["followup_question"] == REPLY + LINE
+
+
 @pytest.mark.parametrize("said", [
     "这个我没做过。", "这个我没测过，可能得查记录，但我不想聊。", "我没做过，我猜要看书号，换一题吧。",
     "我没做过，这块由队友负责，我猜会查借阅记录。", "更正一下，借阅登记不是我负责的，我猜会先看书号。",

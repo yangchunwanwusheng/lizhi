@@ -17,7 +17,7 @@ from mindiff.rules import apply_rules
 from mindiff.variants import Variant, build_variants
 
 RUNNER = Path(__file__).with_name("runner.py")
-TIMEOUT = 24.0  # 探查器自己按处理器时间算，用满7秒就停。这里是按钟表最多等多久，机器忙的时候才会等到
+TIMEOUT = 24.0  # 出题按场景数封顶，保留全部记录的探查另限处理器时间。这里是按钟表最多等多久。
 OUTPUT_LIMIT = 4_000_000
 VERSION = "mindiff-8"  # 存下来的执行记录换了格式就升一版，旧记录由使用方重新执行
 UNTIMED = re.compile(r"(?:, )?\btimeout=[^,)]+")

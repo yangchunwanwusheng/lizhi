@@ -135,6 +135,14 @@ def test_count_seventy_percent():
     assert turn_rules.same_core("订单的接口突然变慢，只能加一处记录，你会加在哪儿？", [SLOW])
 
 
+async def test_pace_keeps_the_unanswered_probe(monkeypatch):
+    plan, pace = setup(monkeypatch)
+    pace["probes"] = {"pending": {"board_id": "b", "type": "slip"}}
+    out, sent = await say((plan, pace), "来点难的", question=OLD + SLOW)
+    assert not sent and out["decision"]["pace"] == "harder"
+    assert out["next_step"] == out["followup_question"] == OLD + SLOW
+
+
 async def test_check_the_final_wording(monkeypatch):
     old = "如果请求超时3秒，你会继续等还是转人工？"
     new = old.replace("3秒", "30秒")

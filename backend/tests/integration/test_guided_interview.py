@@ -78,7 +78,7 @@ async def test_rewording_drops_false_claims(client, monkeypatch):  # noqa: F811
     assert turn["followup_question"] == turn["next_step"] == "提交时你会先检查哪一步？"
 
 
-async def test_help_climbs_marks_the_answer_and_resets_on_the_next_question(client, monkeypatch):  # noqa: F811
+async def test_the_next_hint_starts_where_it_worked(client, monkeypatch):  # noqa: F811
     at = await room(client, monkeypatch)
     first = await at.say("这个我不会。")
     second = await at.press("hint")
@@ -87,8 +87,13 @@ async def test_help_climbs_marks_the_answer_and_resets_on_the_next_question(clie
     assert "control_text" not in second
     answered = await at.say(SAID)
     assert answered["assisted"] == {"level": 3} and answered["question_id"] == first["question_id"]
-    third = await at.say("不会。")
-    assert third["decision"]["help"]["level"] == 1 and third["question_id"] == answered["next_question_id"]
+    # 换出的题可能是判断题。只说“不会”也可能是在答题。
+    third = await at.say("这个我说不上来。")
+    assert third["decision"]["help"]["level"] == 2 and third["question_id"] == answered["next_question_id"]
+    helped = await at.say(SAID)
+    assert helped["assisted"] == {"level": 2}
+    fourth = await at.say("这个我说不上来。")
+    assert fourth["decision"]["help"]["level"] == 2 and fourth["question_id"] == helped["next_question_id"]
 
 
 async def test_the_same_submission_never_moves_the_help_twice(client, monkeypatch):  # noqa: F811
