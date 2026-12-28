@@ -55,7 +55,7 @@ _OTHERS = re.compile(
     r"|^(?:另外|其他|其余|剩下)的?[一二两三四五几\d]*(?:个|位|名)?" + _PEOPLE
     + r"|(?i:\b(?:built|written|designed|done|implemented|developed|handled|maintained|owned) by (?!me\b|myself\b))"
     r"|(?:由|交给).{0,10}(?:团队|部门|小组|项目组).{0,4}(?:负责|维护)"
-    r"|(?:我|^)(?:并未|没有|没|未|不)(?:负责|参与|实现)|(?:不是|并非)(?:由)?我(?:负责|做|实现|完成|写)"
+    r"|(?:我|^)(?:并未|没有|没|未|不)(?:负责|参与|实现)|(?:不是|并非|不)(?:由|归)?我(?:负责|做|实现|完成|写)"
     r"|^(?:[-*•]\s*)?[他她]们?(?:负责|实现|完成|做|写)"
     r"|(?:另外|其他|其余)[一二两三四五\d]*(?:个|位|名)?(?:人|成员)|(?i:\bteammates?\b|\bcolleagues?\b|\bmentor\b)"
 )
@@ -383,8 +383,9 @@ def personal_scope(statement: str) -> str:
         clause = clause.strip()
         if not clause or _OTHERS.search(clause) or _SHARED.search(clause):
             continue
-        if re.search(r"未参与|不负责|并非|不做|没做|不是我|其他人|同伴|队友|同事|小组|团队", clause):
-            continue
+        if re.search(r"未参与|不负责|并非|不做|没做|不是我|其他人|同伴|队友|同事|小组|团队"
+                     r"|(?:刚才|刚刚|之前|前面|原来|简历|档案|材料)[^，。；]{0,10}(?:说|写|讲|记|填)(?:的|成|了)?(?:是)?(?:我|本人)", clause):
+            continue  # “刚才说我负责前端”是在转述错话
         if "负责" in clause and not re.search(r"(?:我|本人|个人|^)(?:(?:只|仅|主要|实际|具体)负责|负责)", clause):
             continue
         parts.append(clause)

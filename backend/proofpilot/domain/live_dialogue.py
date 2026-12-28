@@ -447,7 +447,7 @@ _PREMISE = re.compile(
     r"|(?:题目|问题|问法)(?:本身)?(?:不对|有问题|错了)|你(?:理解|说|问)错了"
 )
 _HANDBACK = re.compile(r"刚才(?:问|聊)的是|想(?:先|接着|继续)聊|要(?:接着|继续)聊|想聊哪|" + guide.ASKS_TOPIC)
-_REASSIGN = re.compile(r"(?:更正|纠正|说错)[^。！？]{0,30}不是我(?:做|负责|写)")
+_REASSIGN = re.compile(r"(?:更正|纠正|说错)[^。！？]{0,30}(?:不是(?:由|归)?|不(?:由|归))我(?:做|负责|写)")
 # 打字或听写清楚时说“没听清”是编的。
 _MISHEARD = re.compile(r"没(?:太)?听清")
 _PULL_BACK = "这个咱们先放一放。回到刚才的问题："
@@ -1639,7 +1639,7 @@ async def _respond(mission_id, plan, stage, turns, question, body, pace, last, g
             return _model_control(body, stage, question, catalog, target, control, result, policy=policy, english=english)
         if (interaction in {"role", "role_answer"} and target and not stage.get("probe")
                 and isinstance(duty, str) and duty.strip() and duty in body.answer):
-            switch = interview_control.responsibility_change(target, duty)
+            switch = interview_control.responsibility_change(target, interview_control.own_words(body.answer, duty))
             if interaction == "role":
                 return _model_control(body, stage, question, catalog, target, "correct_role", result, switch, policy=policy)
         if interaction in {"decline", "topic", "amend", "ask_employer", "rephrase"}:
@@ -1914,7 +1914,7 @@ async def _respond(mission_id, plan, stage, turns, question, body, pace, last, g
             "restricted_to_run": bool(receipt or previous_check),
         }
         if online and case and not (receipt or previous_check):
-            told = shelf.receipt(shown, evidence, sources, cited, basis or "")
+            told = shelf.receipt(shown, evidence, sources, cited, basis or "", line)
             out["decision"]["case_refs"] = told["case_refs"]
             if recall:
                 used = recall["used"] and wording == "generated" and not out["decision"].get("reworded")

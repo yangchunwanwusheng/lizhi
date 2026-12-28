@@ -47,3 +47,31 @@ def test_what_was_given_is_filled_back_without_the_interviewers_own_words():
     found.unfold(evidence, {"rows": ["past:a", "job:jd#1"]})
     read = {e["id"]: e["excerpt"] for e in evidence}
     assert read["case"] == "七次。" and read["job"] == '{"岗位":"后端"}\n懂重试。'
+
+
+POSTING = (
+    Item("job:role", "job", "应聘岗位", "后端开发实习生"),
+    Item("job:jd", "job", "招聘信息", "负责交易消息队列。会写后端。"),
+    Item("job:context", "job", "公司背景", "公司为零售商提供运营服务。"),
+)
+
+
+def cited(items, line="", basis="", rows=("job:jd#0", "job:context#0")):
+    who = SimpleNamespace(project_id="p1", name="订单台", corrected=False, code=())
+    found = Case(items).shelf(who, [{"id": key} for key in ("job", "cv", "reply")], {})
+    told = found.receipt({"given": ["job"], "rows": list(rows)}, [{"id": "job"}], {}, ["job"], basis, line)
+    return [row["id"] for row in told["case_refs"]]
+
+
+def test_the_part_of_the_posting_that_was_used_is_the_one_shown():
+    """引的是招聘信息，本子上就写招聘信息，不看两份材料谁排在后面。"""
+    for items in (POSTING, POSTING[::-1]):
+        for rows in (("job:jd#0", "job:context#0"), ("job:context#0", "job:jd#0")):
+            assert cited(items, basis="负责交易消息队列", rows=rows) == ["job:jd"]
+            assert cited(items, "岗位要管交易消息队列，积压的时候你先看什么？", rows=rows) == ["job:jd"]
+            assert cited(items, "给零售商提供运营服务，你会先看哪个指标？", rows=rows) == ["job:context"]
+            # 认不出引的是哪一份，算招聘信息，不挂到公司背景上。
+            assert cited(items, "缓存丢了怎么办？", "先查缓存", rows) == ["job:jd"]
+    assert cited(POSTING, "你先查什么？", rows=("job:context#0",)) == ["job:context"]
+    assert cited(POSTING, "你先查什么？", rows=()) == ["job:role"]
+    assert cited(POSTING, "你先查什么？", "后端开发实习生") == ["job:role"]

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import re
+from difflib import SequenceMatcher
 
 from proofpilot.domain import guide
 from proofpilot.domain.candidate_materials import disclaimer
@@ -26,7 +27,7 @@ _CUES = {
                 r"|(?i:what do you mean|(?:don't|didn't) (?:quite |really )?(?:understand|follow|get) (?:the|your|that)|rephrase)",
     "wait": r"让我(?:先)?.{0,3}(?:想|组织|整理|理一下|缓)|我(?:再|先)?想(?:一)?想|稍等|等我|等一下(?!游)|停一下|给我.{0,6}(?:时间|秒|分钟|想)|还没说完"
             r"|(?i:let me think|give me (?:a|one) (?:second|moment|minute)|(?:one|just a) (?:second|moment)|hold on)",
-    "role": r"不是我|不由我|没参与|(?:队友|同事|别人|其他人)[^。！？]{0,10}(?:做|负责|写|实现)|(?:由|是)[^，。]{0,10}(?:做|负责|写)的"
+    "role": r"不是(?:由|归)?我|不由我|不归我(?:做|负责|写)|没参与|(?:队友|同事|别人|其他人)[^。！？]{0,10}(?:做|负责|写|实现)|(?:由|是)[^，。]{0,10}(?:做|负责|写)的"
             r"|我(?:只|仅)(?:是)?(?:做|负责|参与|写)|我负责的是|分工",
     "decline": r"不知道|不清楚|不记得|忘了|记不(?:清|得)|没(?:有)?做过|没(?:有)?参与|没接触过|不了解|不太会|答不(?:上|了)|没想过"
                r"|不想(?:说|聊|谈|回答)|不(?:太)?方便(?:说|透露|聊)?|无可奉告|不归我",
@@ -512,6 +513,12 @@ def cite_code(line, evidence, cited, known) -> list[str]:
         return cited
     found = [key for key, text in code.items() if key not in cited and any(word in text for word in loose)]
     return [*cited, *found[:2]]
+
+
+def shared_run(one, other) -> int:
+    """两段话里最长的一截一模一样的字有多长。"""
+    a, b = _flat(one or ""), _flat(other or "")
+    return SequenceMatcher(None, a, b, autojunk=False).find_longest_match().size
 
 
 def quoted(quote, sources) -> bool:

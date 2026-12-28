@@ -206,7 +206,17 @@ class Shelf:
         exact = [row["id"] for row in rows if basis and turn_rules.quoted(basis, [row["text"]])]
         return exact[:3] or [i for i in given if any(row["id"] == i for row in rows)][-1:]
 
-    def receipt(self, result, evidence, sources, cited, basis="") -> dict:
+    def posted(self, given, basis: str, line: str) -> list[str]:
+        """引用了岗位那一组时，是其中的哪一份。先认抄下来的原话，再认问句里用到的字；都认不出算招聘信息，不挂到公司背景上。"""
+        parts = [(row["id"].split("#")[0], row["text"]) for row in self.rows if row["group"] == "job" and row["id"] in given]
+        parts += [(i.id, i.text) for i in self.case.items if i.id in {"job:role", "job:priority"} and i.state == "on"]
+        if exact := next((i for i, text in parts if basis and turn_rules.quoted(basis, [text])), None):
+            return [exact]
+        size, near = max(((turn_rules.shared_run(line, text), i) for i, text in parts), key=lambda pair: pair[0], default=(0, ""))
+        listed = list(dict.fromkeys(i for i, _ in parts))
+        return [near] if size >= 4 else ["job:jd"] if "job:jd" in listed else [i for i in listed if i == "job:context"] or ["job:role"]
+
+    def receipt(self, result, evidence, sources, cited, basis="", line="") -> dict:
         """这一问给了什么、没给什么、为什么没给。只存编号和标题，正文按编号回读。"""
         used, target = result or {}, self.target
         rows, given = used.get("rows") or [], set(used.get("given") or [e["id"] for e in evidence])
@@ -231,7 +241,7 @@ class Shelf:
             left.append({"id": i.id, "why": _WHY.get(i.state) or ("别的项目" if i.project_id and i.project_id != here else "和这一问关系不大")})
         order = {"已撤回": 0, "已更正": 1, "本场不用": 2, "预算不够": 3, "只列了题目": 4}
         left.sort(key=lambda row: order.get(row["why"], 9))
-        exact = [i for key in cited for i in (self.cited(key, rows, basis) if key in {"case", "code_more"} else refs.get(key, ())[-1:] if key == "job" else refs.get(key, ()))]
+        exact = [i for key in cited for i in (self.cited(key, rows, basis) if key in {"case", "code_more"} else self.posted(rows, basis, line) if key == "job" else refs.get(key, ()))]
         short = [*(i for key in used.get("shortened", ()) for i in refs.get(key, ())), *(i for i in dropped if i.startswith("job:") and i in shown)]
         return {
             # 题目落在哪个项目上由后端定，那份分工每次都在材料里；其余只列模型引用到的。
