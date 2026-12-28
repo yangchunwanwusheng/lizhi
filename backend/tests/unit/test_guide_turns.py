@@ -333,11 +333,11 @@ async def test_just_tell_me_goes_straight_to_the_explanation(monkeypatch):
     assert out["decision"]["help"] == {"level": 3, "asked": True}
 
 
-async def test_a_new_question_starts_from_the_first_step_again(monkeypatch):
+async def test_a_new_question_starts_with_the_clue_that_worked(monkeypatch):
     fresh = {"turn_id": "t9", "session_id": "s", "stage_id": "resume", "question": ASKED, "question_id": "opening:resume", "next_question_id": "t9",
              "followup_question": "落库失败时怎么办？", "answer": ANSWER, "next_action": "clarify", "decision": {"intent": "ask"}}
     out, _ = await say(setup(monkeypatch), "不会。", turns=(hinted(1), hinted(2), fresh), question="落库失败时怎么办？")
-    assert out["decision"]["help"]["level"] == 1
+    assert out["decision"]["help"]["level"] == 2
 
 
 async def test_pressure_waits_until_he_asks(monkeypatch):

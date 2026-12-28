@@ -96,7 +96,7 @@ def state(turns, session_id, level=2) -> Tempo:
         if not _counts(turn):
             continue
         mark = signal(turn)
-        if mark < 0 and helped:
+        if mark < 0 and helped and (turn.get("decision") or {}).get("clarity") != "clear":
             mark = -1  # 提示过还是接不上，是真吃力，不再算半次
         weights[turn.get("turn_id")] = mark
         helped = bool(mark < 0 and guide.read(turn.get("answer") or turn.get("control_text") or "").help)
@@ -109,7 +109,7 @@ def state(turns, session_id, level=2) -> Tempo:
         # 只说了个大概，连着讲清就断了；连着吃力不因此就算缓过来。
         clear, hard = ([*clear, turn], []) if mark > 0 else ([], [*hard, turn]) if mark < 0 else ([], hard)
         streak = clear if sum(map(signal, clear)) >= _UP else hard if -sum(weights[t.get("turn_id")] for t in hard) >= _DOWN else []
-        if mark < 0 and now.gear == DEEP:
+        if mark <= -1 and now.gear == DEEP:
             streak = hard  # 往深里问，他一次没接上，就先回到平常的难度，不等他连着卡第二次
         if not streak:
             continue

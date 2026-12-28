@@ -161,6 +161,25 @@ def test_the_model_writes_nothing_that_is_thrown_away(monkeypatch, actions):
     assert "expect" not in prompt and "observed" not in prompt and "key=" not in prompt
 
 
+def test_library(monkeypatch):
+    _, prompt = built(monkeypatch, ["hint"])
+    example = prompt.split("【讲明白】", 1)[1].split("差：", 1)[0]
+    assert "只改一个" in prompt and "条件" in prompt and "给全" in prompt
+    assert "又借" in example and "为什么" not in example and "你用自己的话" not in example
+
+
+def test_after_hint(monkeypatch):
+    for config in ({"aside": True}, {"listen": True, "awaiting": ("题意",)}):
+        _, prompt = built(monkeypatch, ["observe", "pivot"], **config)
+        assert "提示过" in prompt and "两问" in prompt
+
+
+def test_still_trying(monkeypatch):
+    _, prompt = built(monkeypatch, ["observe", "pivot", "explain", "hint"])
+    assert "没测过" in prompt and "现在补" in prompt and "换个方向" in prompt
+    assert "没做过、没参与、不想聊" not in prompt
+
+
 def test_open_guiding_is_offered_only_when_allowed(monkeypatch):
     _, prompt = built(monkeypatch, ["observe", "pivot", "explain", "hint"])
     assert "candidate_asks.explain" in prompt and "unknown.hint" in prompt
