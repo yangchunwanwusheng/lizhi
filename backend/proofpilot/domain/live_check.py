@@ -25,7 +25,7 @@ from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, T
 from proofpilot.core.config import get_settings
 from proofpilot.core.datetime import utc_now
 from proofpilot.core.db import Base, db_manager
-from proofpilot.domain import beliefs, duel, mind, mind_sources, mind_words, relay, turn_rules
+from proofpilot.domain import beliefs, duel, guide, mind, mind_sources, mind_words, relay, turn_rules
 from proofpilot.domain.interview_agenda import TECHNICAL
 from proofpilot.domain.interview_catalog import scans_of
 from proofpilot.domain.interview_revisit import plain
@@ -441,11 +441,11 @@ def premises(turn, quote):
     return {(m["name"] or "", m["value"]) for m in _PRECONDITION.finditer(context)}
 
 
-def _same_inputs(turn, quote, proof):
+def _missing_input(turn, quote, proof) -> str:
     """只看实参和末次调用前的状态，不能拿返回值或别的参数凑数。"""
     required = premises(turn, quote)
     if not required:
-        return True
+        return ""
     inputs, prior = {}, {}
     for facts, values in ((proof["conditions"], inputs), ((proof.get("view") or {}).get("before", ()), prior)):
         for line in facts:
@@ -458,17 +458,17 @@ def _same_inputs(turn, quote, proof):
                 value = single[1]
             values[name.casefold()] = value
     actual = {**inputs, **prior}
-    for name, expected in required:
+    for name, expected in sorted(required):
         if not name:
             if not any(prior.get(key.casefold()) == expected for key, _ in required if key) and list(prior.values()) != [expected]:
-                return False
+                return f"上一次调用后状态是{expected}"
         elif name in _BOUND:
             matches = [v for key, v in actual.items() if key == name or re.search(rf"(?:^|_)(?:{_BOUND[name]})(?:_|$)", key)]
             if matches != [expected]:
-                return False
+                return f"{name}是{expected}"
         elif actual.get(name.casefold()) != expected:
-            return False
-    return True
+            return f"{name}是{expected}"
+    return ""
 
 
 def _grounded(text: str, facts: str) -> bool:
@@ -490,7 +490,7 @@ async def _word(duel_id: str, *, owed: bool = False) -> None:
         scenario, alike = chosen["scenario"], _same_count(said.log["results"][part]["text"], chosen)
         bench = await duel.bench_for(db, await db.get(duel.Board, said.board_id), duel_id, part)
         turn = await db.get(Record, row.turn_id)
-    if turn and not _same_inputs(turn.data, row.quote, chosen):
+    if turn and _missing_input(turn.data, row.quote, chosen):
         return
     real = claims.example(bench, scenario, kept=_kept(bench, scenario))
     asked = {"claim": found["text"][:300], "head": mind_words.signature(bench.function_text, bench.entry), "conditions": real["conditions"][:20], "observed": _endless(real["text"])[:3000],
@@ -560,7 +560,7 @@ def brief(row: LiveCheck, said: duel.Duel, *, owed: bool = False, turn=None) -> 
     found = settled(row, said, mixed=owed or bool(row.told_turn))
     if not found or found["kind"] == "holds":
         return found
-    if found.get("quote") and not _same_inputs(turn or {}, found["quote"], _plainest(said.log["results"][found["part_id"]])):
+    if found.get("quote") and _missing_input(turn or {}, found["quote"], _plainest(said.log["results"][found["part_id"]])):
         return None
     if row.fair == "wrong":
         return {**found, "kind": "fails"}
@@ -667,8 +667,7 @@ def line_for(found: dict, *, asks: bool = True) -> str:
     """面试官说出口的话。对的只说一声，不对的只摆情形和结果，不说原因。asks为假时没工夫细聊，不请他找是哪一步。"""
     which = "把改过的那一版" if found["altered"] else ""
     if found["kind"] == "unsure":
-        which_one = f"“{found['text']}”" if found.get("text") else ""
-        return f"你刚才问对不对的那句{which_one}，我这边没跑出结论，先不算对，也不算错。"
+        return f"你说的“{found['text']}”，{found['why']}，没跑出结论，先不算对，也不算错。"
     if found["kind"] == "holds":
         return (f"你刚才问“{found['text']}”对不对，我{which}真跑了一下，确实是这样。" if found.get("asked")
                 else f"刚才你说“{found['text']}”，我{which}跑了一下，确实是这样。")
@@ -702,6 +701,27 @@ async def can_run(db, mission_id: str, material: dict, stage: dict, question: st
     return {"among": among} if among else None
 
 
+def _unsettled(row, said, turn) -> str:
+    """只说执行记录能确认的缺口，不把试跑的条件当成他说的。"""
+    if not row:
+        return "我这边没拿到这次调用的执行记录"
+    if said.state != "done":
+        return {"timeout": "核对超时了", "busy": "这次没排上", "connect": "核对时连接断了",
+                "stopped": "核对中断了"}.get(getattr(said, "why", ""), "我这边没拿到完整的执行记录")
+    for part in ((said.log or {}).get("results") or {}).values():
+        if part["kind"] in {"opinion", "holds"}:
+            continue
+        if _unreadable(part):
+            return "只拿到了返回的对象，看不出它接下来会做什么"
+        if part.get("proof"):
+            proof = _plainest(part)
+            if missing := _missing_input(turn, row.quote, proof):
+                return f"我这边缺{missing}时的执行记录"
+            if proof["conditions"]:
+                return f"只看“{plain(proof['conditions'][0])[:48]}”这组记录还不够"
+    return f"我这边缺能验证这句话的{row.entry}调用记录"
+
+
 def _reply_to(turn_id: str, rows: list[tuple], busy: bool, turn=None) -> dict | None:
     """他开口问过对不对的那句。还在跑就先等着，跑完一定给回话：站得住、站不住，或者直说没跑出结论。"""
     row, said = next(((c, d) for c, d in rows if c.turn_id == turn_id), (None, None))
@@ -709,7 +729,11 @@ def _reply_to(turn_id: str, rows: list[tuple], busy: bool, turn=None) -> dict | 
         return None
     found = (brief(row, said, owed=True, turn=turn) or agreement(row, said)) if row else None
     if not found or not sayable(found):
-        found = {"id": row.id if row else "", "type": "check", "kind": "unsure", "turn_id": turn_id, "text": "", "altered": False}
+        answer = (turn or {}).get("answer") or (turn or {}).get("control_text") or ""
+        quote = row.quote if row and row.quote and row.quote in answer else next(reversed(guide.sentences(_said(answer))), "")
+        text = plain(quote).strip(" 。")
+        found = {"id": row.id if row else "", "type": "check", "kind": "unsure", "turn_id": turn_id, "altered": False,
+                 "text": text if len(text) <= 52 else text[:51] + "…", "why": _unsettled(row, said, turn or {})}
     return {**found, "asked": True}
 
 
@@ -757,10 +781,6 @@ async def standing(db, session_id: str, heard: list[dict], asking: set[str], rep
     # 同一种情形当面说过结果了，他之前还有一句也错在这儿，不再拿出来说第二遍，复盘里照写。
     known = {_run(b) for c, d in rows if c.told_turn and c.told_turn != replacing and (b := brief(c, d)) and b["when"]}
     ready = _reply_to(debts[0], rows, (session_id, debts[0]) in _tasks, turns[debts[0]]) if debts else None
-    if ready and ready["kind"] == "unsure" and len(debts) > 1:
-        # 连问几句时，让他分得清回的是哪句。只引用仍可见的这一答。
-        answer = plain(_said(turns[debts[0]].get("answer") or "")).strip(" 。")
-        ready["text"] = answer if len(answer) <= 52 else answer[:51] + "…"
     ready = ready or (None if told >= MOST else next((b for c, d in rows if c.id in good and (not c.told_turn or c.told_turn == replacing) and c.id not in late
                                                                and c.turn_id not in debts and (b := brief(c, d, turn=turns[c.turn_id])) and sayable(b) and _run(b) not in known), None))
     asked = next((b for c, d in rows if c.id in good and c.question_id and c.question_id in asking and c.told_turn != replacing
@@ -824,8 +844,25 @@ async def view(db, user_id: int, mission_id: str, session_id: str) -> dict:
 def reason(row: LiveCheck, turns: dict[str, dict]) -> dict:
     """他后来怎么解释的。解释原因的那一答停用、撤回，或者更正以后没有那句了，就当没解释过。"""
     turn = turns.get(row.answer_turn) or {}
-    kept = row.answer_turn and not turn.get("muted") and ("first_said" not in turn or bool(row.said) and row.said in turn["answer"])
-    return {"answer_turn": row.answer_turn, "verdict": row.verdict, "said": row.said} if kept else {"answer_turn": "", "verdict": "", "said": ""}
+    kept = turn and not turn.get("muted") and ("first_said" not in turn or bool(row.said) and row.said in turn["answer"])
+    if not kept:
+        return {"answer_turn": "", "verdict": "", "said": "", "assisted": False}
+    return {"answer_turn": row.answer_turn, "verdict": row.verdict, "said": row.said,
+            "assisted": bool(turn.get("assisted") or (turn.get("review") or {}).get("hint"))}
+
+
+def review_line(found: dict) -> str:
+    """案卷和笔记都跟着被核对的那一答写，找原因时给的提示另算。"""
+    head = f"当场跑过{'（题目里改过的那一版）' if found['altered'] else ''}：他说“{found['text']}”，实际"
+    if found["kind"] == "holds":
+        return head + "确实是这样。"
+    when = "，并且".join(found["when"])
+    where = f"{found['scene']}，{found['outcome']}" if found["outcome"] else f"{when + '时，' if when else ''}{found['observed']}"
+    where = where if len(where) <= 400 else where[:400] + "……"
+    line = f"{head}{'大体是这样，有一种情形不一样' if found['kind'] == 'partial' else '不是这样'}：{where}。"
+    if found["verdict"] == "right":
+        line += "他在提示后指对了是哪一步。" if found["assisted"] else "他后来自己指对了是哪一步。"
+    return line
 
 
 def stands(row: LiveCheck, turns: dict[str, dict]) -> bool:
@@ -851,7 +888,7 @@ async def report(db, session_id: str, turns: list[dict], *, outdated: bool = Fal
         old = not stands(row, by_id)
         if row.id not in good or not stands(row, as_said) or old and (for_review or not outdated):
             continue
-        if found := brief(row, said, turn=by_id.get(row.turn_id)):
+        if found := brief(row, said, turn=by_id.get(row.turn_id)) or (outdated and agreement(row, said)):
             out.append({**{k: v for k, v in found.items() if k != "type"},
                         "told": bool(row.told_turn), **reason(row, by_id), **({"basis_note": casefile.OLD_WORDS} if old else {})})
         elif for_review and said.state != "running":

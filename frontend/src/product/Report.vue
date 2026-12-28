@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { lineLabel } from './lineLabel';
-import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -20,6 +20,7 @@ import {
 import { api, type DutyRevision, type CoachingNotes, type Rehearsal, type ReviewAttempt, type ReviewOriginalTurn, type SessionFeedback, type StudioReport } from '../api';
 import { post, uid } from './model';
 import { reviewError } from './reviewError';
+import { caseChanges } from './casefile';
 import { sessionIndex } from './sessionIndex';
 import type { Gap } from './mind';
 import ObservationDemo from './ObservationDemo.vue';
@@ -71,7 +72,8 @@ const data = ref<StudioReport>(),
   session = ref(props.sid),
   focus = ref(''),
   view = ref<View>('verdict');
-const loadFailure = ref(''),
+const exportNotice = ref(''),
+  loadFailure = ref(''),
   practiceFailure = ref(''),
   goalFailure = ref(''),
   traceFailure = ref(''),
@@ -294,7 +296,7 @@ function saveFile(name: string, body: string, kind = 'text/markdown') {
   URL.revokeObjectURL(url);
 }
 function backup() {
-  saveFile('砺知-投递目标记录.json', JSON.stringify(data.value, null, 2), 'application/json');
+  return run(() => readReport('json'));
 }
 const entry = computed(() => sessionOptions.value.find((s) => s.sid === session.value));
 // 只有一场时没有下拉框，自己起的标题写在页名旁边。
@@ -338,12 +340,18 @@ function diagnostic() {
   saveFile('砺知-通话时序.json', trace, 'application/json');
 }
 function exportSession() {
-  const body = data.value?.session_markdown?.[session.value];
-  if (body) saveFile('砺知-面试复盘.md', body);
+  return run(() => readReport('session'));
 }
 function exportAll() {
-  const bodies = sessionOptions.value.map((s) => data.value?.session_markdown?.[s.sid]).filter(Boolean);
-  if (bodies.length) saveFile('砺知-全部面试复盘.md', bodies.join('\n---\n\n'));
+  return run(() => readReport('all'));
+}
+type ExportKind = 'session' | 'all' | 'json';
+function saveReport(latest: StudioReport, kind: ExportKind) {
+  if (kind === 'json') return saveFile('砺知-投递目标记录.json', JSON.stringify(latest, null, 2), 'application/json');
+  const ids = kind === 'all' ? sessions.value : [session.value];
+  const body = ids.map(id => latest.session_markdown?.[id]).filter(Boolean).join('\n---\n\n');
+  if (body) saveFile(kind === 'all' ? '砺知-全部面试复盘.md' : '砺知-面试复盘.md', body);
+  else loadFailure.value = '还没有可导出的复盘笔记。';
 }
 const retryAnswer = ref<InstanceType<typeof RetryAnswer>>();
 async function followRecommendation() {
@@ -422,21 +430,49 @@ function visit(sid: string, place = '') {
   arrive(place);
 }
 defineExpose({ visit });
-async function load() {
+const changes = inject(caseChanges)!;
+const materialVersion = ref(0);
+let requestId = 0;
+onBeforeUnmount(() => requestId++);
+watch(changes.revision, () => void readReport('change'), { flush: 'sync' });
+const load = () => readReport();
+async function readReport(reason?: 'change' | ExportKind) {
+  const mine = ++requestId, sid = session.value;
+  const exporting = reason && reason !== 'change';
   const first = !data.value;
-  loadFailure.value = '';
+  loadFailure.value = exportNotice.value = '';
+  let latest: StudioReport;
   try {
-    data.value = await api.getStudioReport(props.mid);
+    latest = await api.getStudioReport(props.mid);
+    if (mine !== requestId) return;
+    if (latest?.mission?.id !== props.mid) throw Error('返回的复盘不属于这份投递。');
   } catch (e) {
-    loadFailure.value = (data.value ? '没能更新，现在看到的是上次的内容。' : '暂时无法读取本场复盘。') + reviewError(e);
+    if (mine !== requestId) return;
+    if (reason === 'change') {
+      materialVersion.value++;
+      data.value = undefined;
+    }
+    loadFailure.value = (exporting ? '没能核实最新材料，未导出。' : data.value ? '没能更新，现在看到的是上次的内容。' : '暂时无法读取本场复盘。') + reviewError(e);
     return;
   }
+  // 广播可能漏收。连笔记里没列出的原始记录也要对过才能下载。
+  if (reason && !first && JSON.stringify(latest) === JSON.stringify(data.value)) {
+    if (reason !== 'change' && sid === session.value) saveReport(latest, reason);
+    return;
+  }
+  data.value = latest;
   cached.value = {};
   for (const item of [...(data.value.session_notes || []), ...(data.value.retry_notes || [])])
     cached.value[item.retry_id || item.session_id] = item;
   feedback.value = {};
   for (const item of data.value.session_feedback || []) feedback.value[item.session_id] = item;
   if (!session.value || !sessions.value.includes(session.value)) session.value = defaultSession(data.value, sessions.value);
+  if (reason && !first) {
+    // 材料改动可能让旧讲评失效，刷新时不自动重评。
+    materialVersion.value++;
+    requested.add(session.value);
+    exportNotice.value = '材料有改动，已换成最新的。请确认后再点一次导出。';
+  }
   if (first) arrive(props.focus);
 }
 async function loadCoach() {
@@ -483,6 +519,7 @@ async function run(fn: () => Promise<void>) {
 }
 async function coach(retry?: string, sid = session.value) {
   const key = retry || sid;
+  const version = materialVersion.value;
   if (!props.online || pending.value || cached.value[key] || !timeline.value?.finished_at) return;
   pending.value = key;
   delete coachFailures.value[key];
@@ -491,6 +528,7 @@ async function coach(retry?: string, sid = session.value) {
       '/api/studio/report/' + props.mid + '/sessions/' + sid + '/notes' + (retry ? '?retry_id=' + retry : ''),
       {},
     );
+    if (version !== materialVersion.value) return;
     if (val.session_id !== sid || val.retry_id !== retry) throw Error('返回的不是这一场的内容，没有采用，原来的回答还在。');
     cached.value[key] = val;
     if (!retry && session.value === sid) splitMessage.value = '';
@@ -502,6 +540,7 @@ async function coach(retry?: string, sid = session.value) {
 }
 async function loadFeedback(redo = false, renew = false) {
   const sid = session.value;
+  const version = materialVersion.value;
   const current = feedback.value[sid];
   if (!props.online || feedbackPending.value || !timeline.value?.finished_at) return;
   // 只补上次没讲到的问；全部讲完后再点不重复调用模型。
@@ -513,6 +552,7 @@ async function loadFeedback(redo = false, renew = false) {
       '/api/studio/report/' + props.mid + '/sessions/' + sid + '/feedback' + (renew ? '?renew=true' : redo ? '?retry=true' : ''),
       {},
     );
+    if (version !== materialVersion.value) return;
     if (val.session_id !== sid) throw Error('返回的不是这一场的内容，没有采用，原来的回答还在。');
     feedback.value[sid] = val;
     if ((redo || renew) && session.value === sid) await load();
@@ -594,7 +634,8 @@ watch(() => [session.value, timeline.value?.finished_at, eligible.value.length, 
   if (!sid || requested.has(sid) || feedback.value[sid] || !timeline.value?.finished_at || !eligible.value.length
       || !props.online || feedbackPending.value) return;
   requested.add(sid);
-  void loadFeedback().then(() => run(load));
+  const version = materialVersion.value;
+  void loadFeedback().then(() => { if (version === materialVersion.value) return run(load); });
 });
 const place = computed(() => !selected.value ? '' : view.value === 'turns' ? selected.value.turn_id : view.value);
 watch([session, place], () => {
@@ -617,20 +658,21 @@ onMounted(() =>
         <select v-if="sessions.length > 1" aria-label="选择场次" :value="session" :disabled="busy" @change="visit(($event.target as HTMLSelectElement).value)">
           <option v-for="s in sessionOptions" :key="s.sid" :value="s.sid">{{ s.label }}</option>
         </select>
-        <button v-if="data?.session_markdown?.[session]" class="lz-secondary" @click="exportSession"><Download />导出笔记</button>
+        <button v-if="data?.session_markdown?.[session]" class="lz-secondary" :disabled="busy" @click="exportSession"><Download />导出笔记</button>
         <button class="lz-secondary" @click="emit('again')">准备新面试<ArrowRight /></button>
         <div v-if="data" class="more" @keydown.esc="closeMore" @focusout="closeMore">
           <button ref="moreButton" class="lz-secondary" aria-label="更多操作" title="更多操作" :aria-expanded="more" @click="more = !more"><Ellipsis /></button>
           <div v-if="more" class="lz-menu" @click="closeMore()">
             <button v-if="entry" @click="manage('rename')"><PencilLine />{{ entry.title ? '改标题' : '起个标题' }}</button>
-            <button v-if="sessions.length > 1" @click="exportAll"><FileText />导出全部场次的笔记</button>
+            <button v-if="sessions.length > 1" :disabled="busy" @click="exportAll"><FileText />导出全部场次的笔记</button>
             <button v-if="spoken" @click="diagnostic"><Download />导出本机通话时序</button>
-            <button @click="backup"><Download />备份原始数据（JSON）</button>
+            <button :disabled="busy" @click="backup"><Download />备份原始数据（JSON）</button>
             <button v-if="entry" class="drop" @click="manage('remove')"><Trash2 />删除这一场</button>
           </div>
         </div>
       </div>
     </header>
+    <p v-if="exportNotice" class="lz-note" role="status">{{ exportNotice }}</p>
     <p v-if="traceFailure" class="lz-error" role="alert">{{ traceFailure }}</p>
     <div v-if="loadFailure" role="alert" class="lz-error lz-split">
       <span>{{ loadFailure }}</span>
@@ -726,7 +768,7 @@ onMounted(() =>
         </template>
         <ProbeReview
           v-if="data?.probes?.[session]"
-          :key="'probes-' + session"
+          :key="'probes-' + session + '-' + materialVersion"
           :mission="mid"
           :sid="session"
           :probes="data.probes[session]"

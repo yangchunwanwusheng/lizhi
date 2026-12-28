@@ -1,12 +1,13 @@
 <script setup lang="ts">
 /** 面试官手上的材料，一条条列出来。每条写明从哪来，能停用、更正、撤回。面试间的本子和“面试官知道什么”共用。 */
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { HttpError } from '../api';
 import { errText } from './model';
-import { can, casefile, materials, pastOf, sourceText, sourceUrl, STANDING, standing, type CaseGroup, type CaseItem, type Choice } from './casefile';
+import { can, caseChanges, casefile, materials, pastOf, sourceText, sourceUrl, STANDING, standing, type CaseGroup, type CaseItem, type Choice } from './casefile';
 import Toggle from './Toggle.vue';
 
 const props = defineProps<{ mission: string; session?: string; compact?: boolean; role?: string }>();
+const changes = inject(caseChanges)!;
 const groups = ref<CaseGroup[]>();
 const problem = ref('');
 const kind = ref('');
@@ -22,14 +23,31 @@ async function load(quiet = false) {
   problem.value = '';
   try {
     const { groups: rows } = await casefile.read(props.mission, props.session);
-    if (mine === turn) groups.value = materials(rows);
+    if (mine !== turn) return;
+    const next = materials(rows);
+    if (editing.value) {
+      const edited = (items: CaseGroup[]) => items.flatMap(g => g.items).find(i => i.id === editing.value);
+      const current = edited(next);
+      if (!current || !can(current, 'correct') || current.text !== edited(groups.value || [])?.text) {
+        editing.value = text.value = '';
+      }
+    }
+    groups.value = next;
   } catch (e) {
     // 改完以后的刷新没成，手上这份还能看。
     if (mine === turn && !quiet) problem.value = e instanceof HttpError && e.status === 404 ? '这份投递的材料还看不到。' : '材料没读出来。' + errText(e);
   }
 }
 onBeforeUnmount(() => turn++);
-watch(() => [props.mission, props.session], () => { groups.value = undefined; void load(); }, { immediate: true });
+watch(() => [props.mission, props.session], () => {
+  groups.value = undefined;
+  editing.value = leaving.value = text.value = said.value = '';
+  void load();
+}, { immediate: true });
+watch(changes.revision, () => {
+  leaving.value = said.value = '';
+  void load();
+});
 defineExpose({ load });
 
 const sorted = computed(() => groups.value?.map((g) => ({ ...g, ...pastOf(g.items, props.role) })) || []);
@@ -59,7 +77,9 @@ async function choose(item: CaseItem, action: Choice, value?: string) {
   wrong.value = undefined;
   said.value = '';
   try {
-    const next = await casefile.choose(props.mission, item.id, action, value);
+    const mission = props.mission;
+    const next = await casefile.choose(mission, item.id, action, value);
+    changes.announce(mission);
     Object.assign(item, next, next.id ? {} : { id: item.id });
     editing.value = leaving.value = '';
     // 停用一个项目、打开往期，会牵动别的条目。

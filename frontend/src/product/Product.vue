@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue';
 import {
   ArrowUpRight, AudioLines, BookMarked, BookOpen, ChevronDown, Code2, FileText, FolderOpen,
   History, Layers2, LogOut, Monitor, Moon, Pause, Plus, Search, ShieldCheck, Sun, Trash2, UserRound, X,
@@ -46,6 +46,7 @@ import './product.css';
 import Room from './Room.vue';
 import Report from './Report.vue';
 import CaseFile from './CaseFile.vue';
+import { caseChanges } from './casefile';
 import Duel from './Duel.vue';
 import Echo from './Echo.vue';
 import Find from './Find.vue';
@@ -515,6 +516,13 @@ function newTarget() {
 type Revoked = { mission: string; versions: string[]; sessions: string[] };
 const withdrawals = typeof BroadcastChannel === 'function' ? new BroadcastChannel('lz.file-withdrawn') : null;
 onBeforeUnmount(() => withdrawals?.close());
+const revision = ref(0);
+provide(caseChanges, {
+  revision,
+  announce(mission) {
+    if (!disposed && user.value) withdrawals?.postMessage({ user: user.value.id, mission });
+  },
+});
 function invalidateLocal(rows: Revoked[], fileId: string) {
   ++indexRequest;
   revokedFiles.add(fileId);
@@ -566,7 +574,9 @@ function sessionRemoved(item: Chosen, last = false) {
   });
 }
 if (withdrawals) withdrawals.onmessage = async e => {
-  if (e.data?.user !== user.value?.id || !Array.isArray(e.data?.rows)) return;
+  if (!user.value || e.data?.user !== user.value.id) return;
+  if (e.data.mission && e.data.mission === mid.value) revision.value++;
+  if (!Array.isArray(e.data.rows)) return;
   invalidateLocal(e.data.rows, e.data.fileId);
   try { await refresh(); } catch (e) { error.value = errText(e); }
 };

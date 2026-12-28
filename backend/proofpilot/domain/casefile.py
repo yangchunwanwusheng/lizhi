@@ -15,7 +15,19 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 from uuid import uuid4
 
-from sqlalchemy import JSON, Column, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, delete, select
+from sqlalchemy import (
+    JSON,
+    Column,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    delete,
+    select,
+    tuple_,
+)
 
 from proofpilot.core.datetime import format_utc_datetime, utc_now
 from proofpilot.core.db import Base
@@ -28,6 +40,7 @@ from proofpilot.domain import (
     interview_catalog,
     live_check,
     live_context,
+    mind_sources,
     turn_rules,
     withheld,
 )
@@ -921,11 +934,16 @@ def snapshot(choices) -> Case:
 
 async def open_case(db, user_id: int, mission_id: str, plan: dict, records, turns) -> Case:
     """汇成这一场的案卷。只读本人这份投递，别的投递和别人的材料查询时就不进来。"""
+    from proofpilot.domain.reporting.interview_notes import review_turns
+
     choices = await choices_for(db, mission_id)
     shown, heard = _overlay(plan, turns, choices)
-    checks = await _checks(db, mission_id, plan, records, spoken(turns, choices))
+    reviewed = review_turns(shown_turns(records, turns, choices))
+    checks = await _checks(db, mission_id, choices, records, reviewed)
+    by_id = {t["turn_id"]: t for t in reviewed}
+    original = [{**t, "review": by_id[t["turn_id"]]["review"]} for t in turns]
     items = [*_job_items(plan, choices), *_resume_items(plan, choices), *_project_items(plan, shown, heard, choices),
-             *_live_items(plan, turns, choices, checks), *_past_items(plan, shown, heard, records, turns, choices, checks),
+             *_live_items(plan, original, choices, checks), *_past_items(plan, shown, heard, records, original, choices, checks, by_id),
              *await _gap_items(db, user_id, mission_id, plan, choices), *note_items(plan, choices),
              *await _coach_items(db, mission_id, records, choices), *_approach_items(plan)]
     return Case(tuple(items), shown, tuple(heard), _stamp(choices),
@@ -1009,18 +1027,33 @@ def _project_items(plan, shown, heard, choices):
             yield piece
 
 
-def _asked(turn) -> str:
-    """列表里只写题目，不带面试官的接话。"""
-    from proofpilot.domain.reporting.questions import bare_question
+def _as_asked(item: Item, turn: dict) -> Item:
+    """标题仍是原题，换过的问法和给过的提示写在回答旁。"""
+    from proofpilot.domain.reporting.questions import of
 
-    text = bare_question(turn.get("question") or "", (turn.get("decision") or {}).get("reply") or "").replace("`", "")
-    return text if len(text) <= 60 else text[:59].rstrip("，、；：,;: ") + "…"
+    root = of(turn)
+    note = item.note
+    if item.state != "withdrawn":
+        if root["hint"]:
+            note += "作答前给过提示。"
+        if asked := root.get("asked"):
+            note += "当时问的是“" + asked.replace("`", "") + "”"
+    return replace(item, title=root["question"].replace("`", ""), note=note)
 
 
-async def _checks(db, mission_id: str, plan, records, heard) -> dict[str, list[dict]]:
+async def _checks(db, mission_id: str, choices, records, heard) -> dict[str, list[dict]]:
     """拿他的话真跑过、有结论的，按出自哪一答分好。正在面的这一场只收已经当面说过的，散场以后全都收。"""
-    rows = await db.execute(select(live_check.LiveCheck, duel.Duel).join(duel.Duel, duel.Duel.id == live_check.LiveCheck.duel_id)
-                            .where(live_check.LiveCheck.mission_id == mission_id).order_by(live_check.LiveCheck.created_at))
+    query = (select(live_check.LiveCheck, duel.Duel).join(duel.Duel, duel.Duel.id == live_check.LiveCheck.duel_id)
+             .where(live_check.LiveCheck.mission_id == mission_id).order_by(live_check.LiveCheck.created_at))
+    if off := _off_code(choices):
+        functions = [{**f, "scan_id": r.id} for r in records if r.kind == "studio_scan" for f in mind_sources.from_scan(r.data)]
+        left = _available(records, off, functions)
+        blocked = {live_check._place(f) for f in functions} - {live_check._place(f) for f in left}
+        if blocked:
+            origin = duel.Board.origin
+            where = tuple_(origin["refs"][0].as_string(), origin["path"].as_string(), live_check.LiveCheck.entry)
+            query = query.join(duel.Board, duel.Board.id == duel.Duel.board_id).where(where.not_in(blocked))
+    rows = await db.execute(query)
     over = {r.data["session_id"] for r in records if r.kind == "event" and r.data.get("action") == "studio_interview" and r.data.get("status") == "finished"}
     out, turns = {}, {t["turn_id"]: t for t in heard}
     for row, said in rows:
@@ -1028,7 +1061,7 @@ async def _checks(db, mission_id: str, plan, records, heard) -> dict[str, list[d
             continue
         found = live_check.brief(row, said, turn=turns.get(row.turn_id)) or live_check.agreement(row, said)
         if found:
-            out.setdefault(row.turn_id, []).append({**found, "found_why": live_check.reason(row, turns)["verdict"] == "right"})
+            out.setdefault(row.turn_id, []).append({**found, **live_check.reason(row, turns)})
     return out
 
 
@@ -1036,7 +1069,7 @@ def _check_items(item: Item, key: str, answer: str, checks, *, kind: str, title:
     """由一答引出的核对结果，停用、撤回、更正都跟着那一答走。"""
     redone = item.state == "on" and item.text != answer
     for found in checks.get(key, ()):
-        seen = _seen(found)
+        seen = live_check.review_line(found)
         yield Item(f"check:{found['id']}", kind, title, "" if item.state == "withdrawn" else seen, {"label": "当场跑过"}, state="corrected" if redone else item.state,
                    project_id=item.project_id, at=item.at if kind == "past" else "", say=seen, refs=(key,), note="你改过那一答，核对的是旧说法。" if redone else "")
 
@@ -1052,30 +1085,24 @@ def _live_items(plan, turns, choices, checks=None):
         if turn.get("session_id") != plan.get("session_id") or not (turn.get("answer") or "").strip() or turn.get("control") and not skipped:
             continue
         state = "corrected" if turn.get("corrected_by") else "withdrawn" if turn.get("retracted") else "on"
-        item = Item("live:" + turn["turn_id"], "live", _asked(turn), "" if state == "withdrawn" else turn["answer"],
+        item = Item("live:" + turn["turn_id"], "live", "", "" if state == "withdrawn" else turn["answer"],
                     {"label": turn.get("stage_title") or "这一场"}, state=state, project_id=(turn.get("decision") or {}).get("project_id"), refs=(turn["turn_id"],))
-        item = _decide(item, choices, actions=("mute", "forget") if skipped else ("mute", "correct", "forget"))
-        yield item
+        choice = choices.get(item.id)
+        if past := choices.get("past:" + turn["turn_id"]):
+            # 散场后的更正和撤回也管这一场，往期的开关只管下一场。
+            current, text = ruling(choices, turn["turn_id"])
+            choice = SimpleNamespace(state=current, text=text, updated_at=past.updated_at, since={})
+        item = _decide(item, {item.id: choice}, actions=("mute", "forget") if skipped else ("mute", "correct", "forget"))
+        yield _as_asked(item, turn)
         yield from _check_items(item, turn["turn_id"], turn["answer"], checks or {}, kind="live", title="当场核对过的一句")
         if receipt := turn.get("challenge_receipt"):
             yield Item("run:" + turn["turn_id"], "live", "动手题的运行结果", receipt.get("question", ""), {"label": "实际运行"}, state=state)
 
 
-def _seen(found) -> str:
-    """核对的那句话、结果和情形，都取自执行记录。"""
-    head = f"当场跑过{'（题目里改过的那一版）' if found['altered'] else ''}：他说“{found['text']}”，实际"
-    if found["kind"] == "holds":
-        return head + "确实是这样。"
-    when = "，并且".join(found["when"])
-    where = f"{found['scene']}，{found['outcome']}" if found["outcome"] else f"{when + '时，' if when else ''}{found['observed']}"
-    where = where if len(where) <= 400 else where[:400] + "……"
-    return f"{head}{'大体是这样，有一种情形不一样' if found['kind'] == 'partial' else '不是这样'}：{where}。" + ("他后来自己指对了是哪一步。" if found["found_why"] else "")
-
-
-def _past_items(plan, shown, heard, records, turns, choices, checks):
+def _past_items(plan, shown, heard, records, turns, choices, checks, by_id):
     """往期只用已经结束、仍然有效的原答。项目分工后来改过的，那时的说法不再给任何角色。"""
     # 复盘要读这里的选择，两边互相引用
-    from proofpilot.domain.reporting.interview_notes import review_turns, saved_feedback
+    from proofpilot.domain.reporting.interview_notes import saved_feedback
 
     answers = [(key, data) for key, data in coach.eligible_turns(records, skipped=True).items() if data["session_id"] != plan.get("session_id")]
     if not answers:
@@ -1085,8 +1112,8 @@ def _past_items(plan, shown, heard, records, turns, choices, checks):
     yield Item(PAST, "past", "把往期面试带给面试官", "打开后，下一问起会按相关程度带上你以前讲过的内容。", state=default, actions=("mute", "use"))
     plans = {r.data["session_id"]: r.data for r in records if r.kind == "interview_plan"}
     dates = {r.data["session_id"]: format_utc_datetime(r.created_at) for r in records if r.kind == "interview_plan"}
-    said = spoken(turns, choices)
-    feedback = saved_feedback(records, review_turns(said))
+    reviewed = list(by_id.values())
+    feedback = saved_feedback(records, reviewed)
     notes = {row["turn_id"]: row for one in feedback.values() for row in one.get("turns", ())}
     open_points = {p["turn_id"] for one in feedback.values() for p in one.get("points", ()) if p.get("kind") == "gap"}
     now = interview_catalog.catalog_for(shown, heard, plan.get("session_id"))
@@ -1096,7 +1123,7 @@ def _past_items(plan, shown, heard, records, turns, choices, checks):
         if data.get("premise_slip") or sid not in plans:
             continue
         if sid not in then:
-            then[sid] = interview_catalog.catalog_for(plans[sid], said, sid)
+            then[sid] = interview_catalog.catalog_for(plans[sid], reviewed, sid)
         pid = (data.get("decision") or {}).get("project_id")
         old, new = (then[sid].entry(pid), now.entry(pid)) if pid else (None, None)
         state, why = "on", ""
@@ -1106,7 +1133,7 @@ def _past_items(plan, shown, heard, records, turns, choices, checks):
             state, why = "corrected", "你后来改过这个项目的分工，那时的说法不再给面试官。"
         shaky = key in open_points or (notes.get(key) or {}).get("grade") in _SHAKY
         question, answer = live_context.dialogue_excerpt(data["question"], 80), live_context.dialogue_excerpt(data["answer"], 600)
-        item = Item(f"past:{key}", "past", _asked(data), data["answer"], {"label": "往期面试"}, state=state, project_id=pid, at=dates.get(sid, ""),
+        item = Item(f"past:{key}", "past", "", data["answer"], {"label": "往期面试"}, state=state, project_id=pid, at=dates.get(sid, ""),
                     say=f"问：{question}{_REPLIED}{answer}" + ("（当时没讲清）" if shaky else ""), note=why or ("当时没讲清" if shaky else ""), refs=(key,))
         # 面试时就停用、更正或撤回过的，到了往期还是那样，直到他在往期里另做选择。更正过不等于同意带上往期。
         row = choices.get(item.id) or choices.get("live:" + key)
@@ -1117,7 +1144,7 @@ def _past_items(plan, shown, heard, records, turns, choices, checks):
             item = replace(item, at=dates.get(sid, ""), say=f"问：{question}{_REPLIED}{live_context.dialogue_excerpt(row.text, 600)}")
         if item.state == "muted":  # 单独打开过的，还能再停用
             item = replace(item, actions=("use", *item.actions[1:]))
-        yield item
+        yield _as_asked(item, by_id.get(key, data))
         yield from _check_items(item, key, data["answer"], checks, kind="past", title="以前当场核对过的一句")
     listed = {key for key, _ in answers}
     ended = {data["session_id"] for _, data in answers}
@@ -1126,9 +1153,10 @@ def _past_items(plan, shown, heard, records, turns, choices, checks):
         text = turn.get("answer") if turn.get("corrected_by") else turn.get("control_text") if turn.get("control") else ""
         if text and turn["turn_id"] not in listed and turn.get("session_id") in ended:
             key = turn["turn_id"]
-            item = Item(f"past:{key}", "past", _asked(turn), text, {"label": "往期面试"}, state="corrected" if turn.get("corrected_by") else "out", at=dates.get(turn["session_id"], ""),
+            item = Item(f"past:{key}", "past", "", text, {"label": "往期面试"}, state="corrected" if turn.get("corrected_by") else "out", at=dates.get(turn["session_id"], ""),
                         note="你当场更正过，用的是更正后的那句。" if turn.get("corrected_by") else "当时按现场操作处理，不算一答。", refs=(key,))
-            yield _decide(item, {item.id: choices.get(item.id) or choices.get("live:" + key)}, actions=("forget",))
+            item = _decide(item, {item.id: choices.get(item.id) or choices.get("live:" + key)}, actions=("forget",))
+            yield _as_asked(item, turn)
 
 
 async def _gap_items(db, user_id, mission_id, plan, choices):

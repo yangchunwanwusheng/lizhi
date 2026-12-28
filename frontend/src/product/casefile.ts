@@ -1,4 +1,5 @@
 /** 面试官知道的全部上下文：一条条列出来，能停用、更正、撤回，也能在这里补。 */
+import type { InjectionKey, Ref } from 'vue';
 import { request } from '../api';
 import { post } from './model';
 import { publicUrl } from './sourceLinks';
@@ -12,6 +13,7 @@ export type CaseItem = {
 export type CaseGroup = { kind: string; title: string; items: CaseItem[] };
 export type CaseFile = { groups: CaseGroup[]; budget?: { limit: number; used: number } };
 export type Choice = 'mute' | 'use' | 'correct' | 'forget';
+export const caseChanges: InjectionKey<{ revision: Ref<number>; announce: (mission: string) => void }> = Symbol();
 
 const path = (mission: string) => '/api/casefile/' + encodeURIComponent(mission);
 export const casefile = {

@@ -1171,7 +1171,7 @@ export const api = {
   evalReference: (payload: { mission_id?: string | null; card_id: string; user_snippet: string; question: string; answer: string }) =>
     request<VerificationResult>('/api/studio/reference/evaluate', { method: 'POST', body: JSON.stringify(payload) }),
   getBoraCockpit: (missionId: string) => request<BoraCockpitData>(`/api/studio/bora/${missionId}`),
-  getStudioReport: (missionId: string) => request<StudioReport>(`/api/studio/report/${missionId}`),
+  getStudioReport: (missionId: string) => request<StudioReport>(`/api/studio/report/${missionId}`, { cache: 'no-store' }),
   renameSession: (missionId: string, sid: string, title: string) =>
     request<{ title: string }>(`/api/studio/report/${missionId}/sessions/${sid}`, { method: 'PATCH', body: JSON.stringify({ title }) }),
   sessionRemoval: (missionId: string, sid: string) => request<SessionRemoval>(`/api/studio/report/${missionId}/sessions/${sid}/removal`),

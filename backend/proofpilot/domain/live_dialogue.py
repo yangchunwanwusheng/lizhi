@@ -1050,16 +1050,18 @@ async def _respond(mission_id, plan, stage, turns, question, body, pace, last, g
     if taught and cue.help == "show" and cue.question and not cue.asks:
         cue = replace(cue, asks="usual", help="")
     runs = (pace.get("probes") or {}).get("runs") if guided and cue.asks == "check" else None  # 他问对不对的那段话能真跑一遍
+    unidentified = False
     if runs and runs.get("among") and not runs["known"]:
         from proofpilot.domain import live_check
 
         # 没点名的先认一认说的是哪个函数，认不出来就不答应跑。
         about = await live_check.point(runs["question"], runs["answer"], runs["among"])
+        unidentified = not about
         runs = {**runs, "about": about} if about else None
     # 说的是代码会怎么跑，又没有真跑过的那一句。只问了一句“对吗”，说的是上一答。
     told = {"question": question, "answer": body.answer} if cue.said.strip() else next(
         (r for r in reversed(catalog_rows) if (r.get("answer") or "").strip() and not r.get("control")), {})
-    unrun = guide.code_claim(told.get("answer"), told.get("question") or "", bool(stage.get("probe"))) if guided and not runs else ""
+    unrun = guide.code_claim(told.get("answer"), told.get("question") or "", unidentified or bool(stage.get("probe"))) if guided and not runs else ""
     strict = plan["profile"].get("style", "formal") != "coaching"
     # 压力面和说过“要提示我会开口”的人，等他开口再给。
     waits = plan["profile"].get("style") == "pressure" or knobs.value("offer") == "ask"
@@ -1099,7 +1101,7 @@ async def _respond(mission_id, plan, stage, turns, question, body, pace, last, g
         mission_id=mission_id, plan=plan, stage=stage, turns=turns, rows=catalog_rows, question=question, posed=posed, asked_id=asked_id,
         body=body, catalog=catalog, target=target, following=following, cue=cue, knobs=knobs, gear=gear, policy=policy,
         english=english, strict=strict, online=online, generate=generate, sid=sid, chain=chain, level=level, taught=taught, make_up=make_up, last=room, closing=closing,
-        case=pace.get("case"), origin=standing.origin, style=style, easy=easy, form=form, half=False, runs=runs, unrun=unrun,
+        case=pace.get("case"), origin=standing.origin, style=style, easy=easy, form=form, half=False, runs=runs, unrun=unrun, unidentified=unidentified,
         recalled="", asking=adrift, fillers=guide.only_fillers(body.answer))
     if not online and cue.asks == "check" and not runs:
         out = _handed_back(scene, "explain", "check", {})
@@ -2636,10 +2638,10 @@ def _words(scene, action, kind, result, level, *, evidence=(), locators=None):
         from proofpilot.domain import live_check
 
         return live_check.at_once(scene.runs["known"]) if scene.runs["known"] else guide.WILL_RUN[english], "", "run"
+    elif kind in {"check", "nod"} and scene.unrun:
+        return guide.not_run(scene.unrun, english, unidentified=scene.unidentified), "", "none"
     elif kind == "check" and not scene.online:
         return guide.NO_MODEL[english], "", "none"
-    elif kind in {"check", "nod"} and scene.unrun:
-        return guide.not_run(scene.unrun, english), "", "none"
     elif kind == "past" or guide.forgets(raw) and guide.asks_memory(scene.body.answer):
         reply, source, scene.recalled = _remembered(scene)
         return reply, "", source
@@ -2675,6 +2677,10 @@ def _words(scene, action, kind, result, level, *, evidence=(), locators=None):
                 reply = reply if guide.either(reply) else guide.ANY_OF_THEM[0]  # 说了都算，后面点名先讲哪样的那句也留着
             elif not scene.taught:
                 reply = guide.only_which(reply)
+        elif kind == "check" and verdict == "unclear" and (condition := guide.depends(result["second"], scene.strict, english)):
+            claim = next(reversed(guide.sentences(scene.cue.said)), "").strip(" ，。")
+            reply = condition + (f"你说的“{claim[:52]}”，现在还不能确定。" if claim and claim in scene.body.answer else "")
+            source = "general"
         elif reply and kind == "check" and source != "none":
             # 有对错的事，不拿“没有标准答案”应付
             reply = "".join(s for s in guide.sentences(reply) if not _NO_RIGHT_OR_WRONG.search(s))

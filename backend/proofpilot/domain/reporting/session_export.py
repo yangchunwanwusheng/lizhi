@@ -44,7 +44,14 @@ def _attempt_label(attempt: dict, receipts: dict) -> str:
     return "面试实战" + mode + helped
 
 
-def session_markdown(*, profile, turns, feedback, review, corrections, retry_notes, online, waiting, title="") -> str:
+def question_notes(root: dict) -> list[str]:
+    notes = ["作答前给过提示。"] if root.get("hint") else []
+    if root.get("asked"):
+        notes.extend(["当时的问法：", _quoted(root["asked"])])
+    return notes
+
+
+def session_markdown(*, profile, turns, feedback, review, corrections, retry_notes, online, waiting, title="", checks=None) -> str:
     """turns是本场全部记录；review按轮次给出题面代码、重答和实战提交。"""
     by_turn = {row["turn_id"]: row for row in review}
     attempts = {row["turn_id"]: list(row.get("attempts", ())) for row in review}
@@ -107,14 +114,14 @@ def session_markdown(*, profile, turns, feedback, review, corrections, retry_not
         if turn.get("withdrawn"):
             blocks.append([*lines, "这一答已撤回。"])
             continue
-        if root.get("asked") and root.get("hint"):
-            lines.extend(["作答前的提示或追问", _quoted(root["asked"])])
+        lines.extend(question_notes(root))
         lines.extend(["我的回答：", _quoted(turn.get("answer") or "")])
         if turn.get("muted"):
             blocks.append([*lines, "你停用了这一答，没有评。"])
             continue
         if turn.get("first_said"):
             lines.extend(["后来在案卷里更正过，当时说的是：", _quoted(turn["first_said"])])
+        lines.extend((checks or {}).get(key, ()))
         for text in added.get(key, ()):
             lines.extend(["后来补充：", _quoted(text)])
         if replaced:

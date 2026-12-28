@@ -151,6 +151,16 @@ async def test_a_result_not_told_yet_is_dropped_with_the_code(room, action):  # 
         assert STILL in (await room.answer("查不到再去读库。"))["followup_question"]
 
 
+async def test_muted_code_loses_its_check(room):  # noqa: F811
+    await two_projects(room)
+    await room.answer("create_order里" + WRONG, says(ZERO, "那就直接抛异常了"))
+    assert "live_check" in await room.answer("下单之前会先查一遍缓存。")
+    (piece,) = await pieces(room.http, room.mid, "create_order")
+    await choose(room.http, room.mid, piece, "mute")
+    assert await room.finish() == []
+    assert not any(key.startswith("check:") for key in await items(room.http, room.mid))
+
+
 @pytest.mark.parametrize(("action", "text"), [("mute", ""), ("forget", ""), ("correct", "金额是0的时候什么都不返回。")])
 async def test_a_check_still_in_line_is_not_run_for_an_answer_taken_back(room, action, text):  # noqa: F811
     """前一句还在跑、这一句在排队，他把这一答停用、撤回或改了口：轮到它时不再跑。只是停用的，再打开以后面完补上。"""

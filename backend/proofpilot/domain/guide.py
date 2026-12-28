@@ -1630,8 +1630,6 @@ RUN_BRIEF = ("他答完以后问自己说得对不对。这段话会真跑一遍
 # 说的是代码会怎么跑，又没真跑过：对错都由后端按住，不请人判断。
 UNRUN_BRIEF = ("他答完以后问自己说得对不对。他说的是代码会怎么跑，这句没有真跑过，后端会照实告诉他。reply留空。"
                "line不评他说得对不对，也不能把他说的次数、返回值、报错当成事实往下问，接着他讲的做法问一处还没讲到的。")
-_NOT_RUN = (("这句我没真跑过，先不说对，也不说错。", "I haven't run that, so I won't call it right or wrong."),
-            ("“{}”这句，我没真跑过，先不说对，也不说错。", "I haven't run that one: \"{}\". So I won't call it right or wrong."))
 SHOW_ME_WHERE = ("你是照哪一行代码，或者文档里哪句话看出来的？", "Which line of code, or which bit of the docs, tells you that?")
 _LATIN_L, _LATIN_R = r"(?<![A-Za-z0-9_])", r"(?![A-Za-z0-9_])"
 # 代码里的东西：带括号的调用、异常名、a.b这样的调用、关键字，或者他说的“那个函数”“这一行”。“哪类工作”“那行，我先说”不是在说代码。
@@ -1666,11 +1664,16 @@ def code_claim(text, question="", on_screen=False) -> str:
     return ""
 
 
-def not_run(claim, english=False) -> str:
+def not_run(claim, english=False, *, unidentified=False) -> str:
     """点明是哪一句没跑过。一整段里只有这一句说的是代码，别让他以为整段都没人听。"""
-    said = [c for c in map(_bare, re.split(r"[，,；;。！？!?]", claim)) if c and not (_asks(c) or _REMEMBER.search(c))]
+    said = [c.strip() for c in re.split(r"[，,；;。！？!?]", claim) if c.strip() and not (_asks(c) or _REMEMBER.search(c))]
     piece = next((c for c in reversed(said) if _SURE_OF_CODE.search(c) and 4 <= size(c) <= 24), "")
-    return _NOT_RUN[bool(piece) and bool(_HAN.search(piece)) is not english][english].format(piece)
+    piece = piece or (said[-1] if said else claim.strip(" 。？?"))[:52]
+    if unidentified:
+        return f'For "{piece}", I can\'t tell which function to run.' if english else f"你说的“{piece}”，我没认出是哪个函数，没法跑。"
+    if english:
+        return f'I haven\'t run that one: "{piece}". I have no execution record to check it against.'
+    return f"“{piece}”这句，我没真跑过，先不说对，也不说错。我这边还缺这次调用的执行记录。"
 
 
 def shows_where(text) -> bool:

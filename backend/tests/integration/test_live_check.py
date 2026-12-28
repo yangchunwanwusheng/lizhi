@@ -474,6 +474,8 @@ async def test_withdraw_after_build(room):
     assert first.board_id == second.board_id and other["turn_id"] != turn["turn_id"]
     await room.call("POST", f"casefile/{room.mid}/choice", {"item_id": f"live:{turn['turn_id']}", "action": "forget"})
     assert (await room.http.get(f"duel/claims/{first.id}")).status_code == 404
+    report = await room.call("GET", f"studio/report/{room.mid}")
+    assert not any(t.get("live_check", {}).get("turn_id") == turn["turn_id"] for t in report["turns"])
     assert (await room.call("GET", "duel/boards"))["items"][0]["said"] == 1
     shown = await room.call("GET", f"duel/boards/{first.board_id}")
     assert [d["id"] for d in shown["duels"]] == [second.id]
@@ -556,8 +558,85 @@ async def test_he_hears_back_even_when_nothing_could_be_concluded(room):
     await room.open(check=True)
     assert (await room.answer(ASKS))["decision"]["explain"]["source"] == "run"
     told = await room.answer("下单之前会先查一遍缓存。")
-    assert told["followup_question"].startswith("你刚才问对不对的那句，我这边没跑出结论，先不算对，也不算错。") and "live_check" not in told
+    assert told["followup_question"].startswith("你说的“金额要是0，那就直接抛异常了”，我这边没拿到这次调用的执行记录，没跑出结论，先不算对，也不算错。") and "live_check" not in told
     assert "没跑出结论" not in (await room.answer("查不到才去请求下单接口。"))["followup_question"]
+
+
+async def test_unmatched_claims_keep_the_quote(room):
+    await room.open(check=True)
+    lead = "这个项目去年做过一次迁移。当时我们拆开了读和写，前面的几个页面由另一位同事维护，我只接手了提交订单的这一部分。"
+    await room.answer(lead + ASKS)
+    told = await room.answer("下单之前会先查一遍缓存。")
+    line = told["followup_question"]
+    assert "金额要是0，那就直接抛异常了" in line and "执行记录" in line and "迁移" not in line
+    assert "live_check" not in told and "不算对，也不算错" in line
+
+
+async def test_unknown_functions_prevent_a_verdict(room):
+    await room.open(TWO, check=True, stages=INTRO)
+    room.served.update(reply="你说得对。", points={"quote": "没说过", "line": "", "n": 0})
+    first = await room.answer(UNNAMED)
+    line = first["followup_question"]
+    assert "那就直接抛异常了" in line and "哪个函数" in line
+    assert "没说过" not in line and "你说得对" not in line and "run" != first["decision"]["explain"]["source"]
+
+
+async def test_review_case_and_exports_agree(room):
+    await room.open(check=True)
+    question, asked = "金额是0的时候，它会返回什么？", "想想金额是0的情况，你会怎么做？"
+    room.served["line"] = question
+    await room.answer("下单之前会先查一遍缓存。")
+    room.served["line"] = asked
+    await room.answer("给点提示吧。")
+    room.served.pop("line")
+    answer = "金额要是0，那就直接抛异常了。"
+    turn = await room.answer(answer, says(ZERO, "那就直接抛异常了"))
+    told = await room.answer("订单保存在缓存里，避免重复下单。")
+    room.served.update(verdict={"verdict": "right", "quote": "小于等于0就先返回了"}, reply="先看函数最前面那几行。")
+    await room.answer("给点提示吧。")
+    room.served["reply"] = ""
+    await room.answer("哦，最前面有个判断，小于等于0就先返回了。")
+    (check,) = await room.finish()
+    key = turn["turn_id"]
+    assert check["turn_id"] == key and check["verdict"] == "right" and check["assisted"]
+    expected = (question, asked, answer, True, "fails", "返回None")
+    report = await room.call("GET", f"studio/report/{room.mid}")
+    row = next(t for t in report["turns"] if t["turn_id"] == key)
+    root = row["review"]
+    assert (root["question"], root["asked"], row["answer"], bool(root["hint"]), check["kind"], check["observed"]) == expected
+
+    # 备份保留当时的题面和说出核对结果的那一轮，按来源找回这一答。
+    backup = json.loads((await room.http.get(f"studio/report/{room.mid}")).content)
+    event = next(e for s in backup["interview_timelines"] for e in s["events"] if e.get("turn_id") == key)
+    result = next(t for t in backup["turns"] if t["turn_id"] == told["turn_id"])["live_check"]
+    assert result["turn_id"] == key
+    original = next(t for t in backup["turns"] if t["turn_id"] == key)
+    assert (original["origin"]["text"], event["question"], event["answer"], bool(event.get("assisted")), result["kind"], result["observed"]) == expected
+
+    case = await room.call("GET", f"casefile/{room.mid}")
+    items = {i["id"]: i for g in case["groups"] for i in g["items"]}
+    item, seen = items["past:" + key], items["check:" + check["id"]]["text"]
+    assert item["title"] == question and asked in item["note"] and item["text"] == answer and "给过提示" in item["note"]
+    assert "实际不是这样" in seen and check["observed"] in seen and "提示后" in seen and "自己指对" not in seen
+
+    part = report["session_markdown"][room.sid].split(f"### 第{row['answer_position']}问 · ")[1].split("### ")[0]
+    assert part.startswith(question + "\n") and asked in part and "> " + answer in part and "给过提示" in part
+    assert "实际不是这样" in part and check["observed"] in part and "提示后" in part and "自己指对" not in part
+
+    corrected = "我得先看看这个条件。"
+    await room.call("POST", f"casefile/{room.mid}/choice", {"item_id": "past:" + key, "action": "correct", "text": corrected})
+    updated = await room.call("GET", f"studio/report/{room.mid}")
+    assert next(t for t in updated["turns"] if t["turn_id"] == key)["answer"] == corrected
+    assert corrected in updated["session_markdown"][room.sid] and "按旧说法" in updated["session_markdown"][room.sid]
+    session = await room.call("GET", f"casefile/{room.mid}?session_id={room.sid}")
+    assert next(i for g in session["groups"] for i in g["items"] if i["id"] == "live:" + key)["text"] == corrected
+    await room.call("POST", f"casefile/{room.mid}/choice", {"item_id": "past:" + key, "action": "forget"})
+    fresh = await room.call("GET", f"studio/report/{room.mid}")
+    assert not fresh["probes"][room.sid]["checks"]
+    assert not any(t.get("live_check", {}).get("turn_id") == key for t in fresh["turns"])
+    assert answer not in fresh["session_markdown"][room.sid]
+    session = await room.call("GET", f"casefile/{room.mid}?session_id={room.sid}")
+    assert next(i for g in session["groups"] for i in g["items"] if i["id"] == "live:" + key)["text"] == ""
 
 
 ZERO_SAID = "你刚才问“金额是0时会抛出异常”对不对。我真跑了一下，传进来的金额是0的时候，什么都不做，直接返回None。"

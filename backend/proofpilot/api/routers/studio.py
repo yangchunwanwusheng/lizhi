@@ -102,7 +102,7 @@ from proofpilot.domain.reporting.interview_notes import (
 )
 from proofpilot.domain.reporting.practice import attach_drills
 from proofpilot.domain.reporting.reading import reading_for
-from proofpilot.domain.reporting.session_export import session_markdown
+from proofpilot.domain.reporting.session_export import question_notes, session_markdown
 from proofpilot.domain.reporting.studio_review import (
     assisted_families,
     elective_retest,
@@ -2781,6 +2781,19 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
     timelines = veil(casefile.timelines(records, turns, choices))
     probes = await interview_probes.report(
         db, user.id, mission.id, turns, {s["session_id"] for s in timelines if s.get("finished_at")})
+    checks = {}
+    visible_checks = {}
+    for session_probes in probes.values():
+        for check in session_probes.get("checks", ()):
+            visible_checks[check["id"]] = check
+            checks.setdefault(check["turn_id"], []).append(check.get("basis_note", "") + live_check.review_line(check))
+    # 当面告知的那一轮还存着一份核对，备份也按现在能看到的结论来。
+    for turn in turns:
+        if told := turn.get("live_check"):
+            if current := visible_checks.get(told["id"]):
+                turn["live_check"] = {**told, **current}
+            elif turn.get("session_id") in probes or casefile.ruling(choices, told["turn_id"])[0] != "on":
+                turn.pop("live_check")
     waiting = {sid: _feedback_wait(sid, records, timelines) for sid in sessions}
     readings = {}
     for session in timelines:
@@ -3002,9 +3015,11 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
             md_lines.extend(
                 [
                     (f"### 第 {t['answer_position']} 轮 · {label}" if t.get("answer_position") else f"### 对话记录 · {label}"),
-                    f"- **问题**：{t.get('question')}",
+                    f"- **问题**：{t['review']['question']}",
+                    *(question_notes(t["review"]) if not t.get("withdrawn") else []),
                     f"- **你的回答**：{'这一答已撤回。' if t.get('withdrawn') else t.get('answer')}",
                     *([f"- **当时的说法**：{t['first_said']}"] if t.get("first_said") else []),
+                    *checks.get(t["turn_id"], ()),
                     f"- **作答反馈**：{remark}",
                     "",
                 ]
@@ -3048,6 +3063,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
             turns=[t for t in turns if t.get("session_id") == session["session_id"]],
             feedback=feedback.get(session["session_id"]),
             review=interview_review["turns"],
+            checks=checks,
             corrections=readings[session["session_id"]]["corrections"],
             title=session_titles.get(session["session_id"], ""),
             retry_notes=notes_by_retry,

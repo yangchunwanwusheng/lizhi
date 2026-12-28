@@ -488,8 +488,7 @@ async def report(db, user_id: int, mission_id: str, turns: list[dict], finished:
                     "said": (answer.get("answer") or "")[:160] if kept else "",
                 }
         if row.data.get("check"):
-            entry["checks"] = [{**item, "assisted": bool(by_id.get(item["answer_turn"], {}).get("assisted"))}
-                               for item in await live_check.report(db, row.session_id, turns, outdated=True)]
+            entry["checks"] = await live_check.report(db, row.session_id, turns, outdated=True)
         out[row.session_id] = entry
     return out
 

@@ -192,6 +192,8 @@ async def test_when_it_depends_he_is_told_on_what(monkeypatch, verdict, because,
     out, _ = await say(setup(monkeypatch, style=style), "超时以后直接重新提交，后端那边应该没执行过。我这样理解对吗？", {
         "reply": "这个我拿不准。", "basis_quote": "超时以后直接重新提交"})
     assert out["followup_question"].startswith(said) and out["decision"]["explain"]["kind"] == "check"
+    if verdict == "unclear":
+        assert "后端那边应该没执行过" in out["followup_question"]
 
 
 @pytest.mark.parametrize(("verdict", "because", "opens", "asks"), [

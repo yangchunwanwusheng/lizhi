@@ -144,10 +144,11 @@ async def test_agreement_needs_support_in_each_surface(kind, fits, expected):
     assert live_check._reply_to("t", [(row, said)], False)["kind"] == expected
     assert (await grounds.heard(db, "s", turns))[0]["kind"] == expected
     items = await casefile._checks(db, "m", {}, [], turns)
+    shown = await live_check.report(db, "s", turns, outdated=True)
     if expected == "holds":
-        assert items["t"][0]["kind"] == "holds"
+        assert items["t"][0]["kind"] == shown[0]["kind"] == "holds"
     else:
-        assert items == {}
+        assert items == {} and shown == []
 
 
 @pytest.mark.parametrize("other", ["fails", "unclear"])
@@ -184,6 +185,26 @@ async def test_distinguish_pending_questions_even_when_the_first_check_was_incon
     ready = (await live_check.standing(None, "s", heard, set(), owed=["t1", "t2"], mission_id="m", material={}))["ready"]
     line = live_check.line_for(ready)
     assert "fetch_order失败时会一直重试" in line and "没跑出结论" in line and "后面那句" not in line
+
+
+def test_checks_name_missing_inputs():
+    row, said = checked(claim="第二次会直接返回")
+    row.claim = "擅自改写的结论"
+    row.fair = "wrong"
+    said.log["results"]["p"]["proof"][0]["conditions"] = ["other是8"]
+    turn = {"answer": "第二次调用时ticket_id是8，第二次会直接返回。"}
+    ready = live_check._reply_to("t", [(row, said)], False, turn)
+    line = live_check.line_for(ready)
+    assert ready["kind"] == "unsure" and "第二次会直接返回" in line and "ticket_id" in line
+    assert "擅自改写" not in line and "不算对" in line and "不算错" in line
+
+
+def test_timeouts_quote_the_claim():
+    row, said = checked()
+    said.state, said.why, said.log = "failed", "timeout", {}
+    ready = live_check._reply_to("t", [(row, said)], False, {"answer": row.quote + "，对吗？"})
+    line = live_check.line_for(ready)
+    assert ready["kind"] == "unsure" and row.quote in line and "超时" in line
 
 
 @pytest.mark.parametrize("state", ["done", "failed"])
