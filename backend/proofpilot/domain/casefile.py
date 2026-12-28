@@ -50,6 +50,7 @@ _LABELS = {"note": "他写给面试官的话，尽量照顾", "coach": "他愿�
 _REPLIED = " 他答："
 _SHAKY = {"partial", "missing", "unsure"}
 OLD_WORDS = "你改过那一答，这是按旧说法来的。"
+CODE_GONE = "本题引用的源码已撤回，不再显示题面代码。"
 # 一答收回以后，这一轮里跟着它走的字段：他说的、画的，和当时照着它写的评语
 _HIS = {"first_said", "retained_quote", "control_text", "board", "summary", "reason", "unresolved", "strengths", "gaps", "quote_alignments", "rejected_false_gaps",
         "suggestion", "rule_offer", "evidence_decision", "case_decision", "static_summary"}
@@ -110,6 +111,9 @@ class Case:
     def stage(self, stage: dict) -> dict:
         """考察目标摘自岗位说明。那段说明停用或改过以后，这个目标不再作数。原定要聊的项目停用了，还没聊到就换成另一个。"""
         planned = next((s for s in self.plan.get("stages", ()) if s["id"] == stage["id"]), stage)
+        if stage.get("probe") and not planned.get("probe"):
+            stage = {**stage, "opening": planned["opening"]}
+            stage.pop("probe")
         if planned.get("project_id") != stage.get("project_id") and any(i.id == f"project:{stage.get('project_id')}" and i.state in {"muted", "withdrawn"} for i in self.items) and not any(
                 t.get("stage_id") == stage["id"] and t.get("session_id") == self.plan.get("session_id") and (t.get("decision") or {}).get("project_id") == stage["project_id"] for t in self.turns):
             stage = {**stage, "project_id": planned.get("project_id"), "project_name": planned.get("project_name", "")}
@@ -359,22 +363,35 @@ def _settled(profile: dict, material: dict, choices, view: str = "model") -> tup
         if claim and (owner := next((pid for pid, p in projects if (p.get("contribution") or "").strip()[:800] == claim), None)) in stale:
             material["claim"] = (said.get(owner) or next((p["contribution"] for p in dossier["projects"] if (p.get("contribution") or "").strip()), ""))[:800]
         rows, dropped = interview_catalog.build(old[1], old[0]).projects, set()
+        # 单独绑定的仓库和主扫描可能各存了一份不同长度的摘录，主张也不一定写了项目名。
+        main = [p for a in material.get("code_audits") or () for p in a.get("evidence") or ()]
+        main.extend(material.get("code_evidence") or ())
+        spans = [{**_span(material.get("scan_id"), p), "item": p} for p in main]
+        blocked = {id(p) for p in main} - {id(s["item"]) for s in _left_on(codes, old[1], spans)} if codes else set()
 
-        def left(owner, pieces, off):
-            kept = [p for p in pieces if owner not in off and code_id(owner or "", SimpleNamespace(path=p["path"], excerpt=(p.get("excerpt") or "")[:1100])) not in codes]
-            dropped.update((p["path"], p.get("excerpt")) for p in pieces if p not in kept)
+        def left(owner, pieces, off, scan_id):
+            kept = []
+            for p in pieces:
+                ref = SimpleNamespace(path=p["path"], excerpt=(p.get("excerpt") or "")[:1100])
+                if owner not in off and id(p) not in blocked and code_id(owner or "", ref) not in codes:
+                    kept.append(p)
+                elif scan_id == material.get("scan_id"):
+                    dropped.add((p["path"], p.get("line"), ref.excerpt))
             return kept
         if audits := material.get("code_audits"):
             off = stale - {pid for pid in fresh if sources[pid].get("scan_id") == material.get("scan_id")}
             material["code_audits"] = [{**a, "evidence": kept} for a in audits
-                                       if (kept := left(interview_catalog.owner_for_claim(rows, a.get("claim")), a.get("evidence") or (), off)) or not a.get("evidence")]
+                                       if (kept := left(interview_catalog.owner_for_claim(rows, a.get("claim")), a.get("evidence") or (), off, material.get("scan_id"))) or not a.get("evidence")]
         if sources:
             off = stale - fresh
-            material["project_sources"] = {pid: {**src, "pieces": left(pid, src["pieces"], off)} for pid, src in sources.items() if pid not in off}
-            for pid in off & sources.keys():
-                left(pid, sources[pid]["pieces"], off)
+            material["project_sources"] = {}
+            for pid, src in sources.items():
+                pieces = left(pid, src["pieces"], off, src.get("scan_id"))
+                if pid not in off:
+                    material["project_sources"][pid] = {**src, "pieces": pieces}
         if pooled := material.get("code_evidence"):
-            material["code_evidence"] = [p for p in pooled if not any(p["path"] == path and (p.get("excerpt") or "")[:200] == (text or "")[:200] for path, text in dropped)]
+            material["code_evidence"] = [p for p in pooled if id(p) not in blocked and not any(
+                p["path"] == path and p.get("line") == line and text.startswith(p.get("excerpt") or "") for path, line, text in dropped)]
     if dossier:
         material["dossier"] = dossier
     return profile, material
@@ -385,6 +402,8 @@ def planned(choices, request, source: dict, scan):
     if not choices:
         return request, source, scan
     profile, seen = _settled(request.profile.model_dump(), source, choices, view="plan")
+    if scan and (probes := scan.get("counterfactual_probes")) and _blocked_probe(source, probes[0], _off_code(choices)):
+        scan = None
     reading = {pid for pid, p in _projects(source, request.profile.model_dump()) if source.get("scan_id") and p.get("repository_scan") == source["scan_id"]}
     if reading and reading <= {key.partition(":")[2] for key, row in choices.items() if key.startswith("project:") and row.state != "on"}:
         scan, seen = None, {**seen, "scan_id": None, "repository": "", "commit": "", "code_evidence": [], "code_audits": []}
@@ -431,6 +450,12 @@ def _overlay(plan: dict, turns, choices, *, shown: bool = False) -> tuple[dict, 
             read = _reread(row, (plan["material"].get("project_sources") or {}).get(key))
             roles[key] = {"ownership": "confirmed", "responsibility": text, "after": (row.since or {}).get("turn"), **({"reread": True} if read else {})}
     out = {**plan, "profile": profile, "material": material, **({"case_roles": roles} if roles else {})}
+    blocked = _off_code(choices, "withdrawn" if shown else "")
+    if blocked and plan.get("stages"):
+        out["stages"] = [
+            {**{k: v for k, v in stage.items() if k != "probe"}, "opening": CODE_GONE}
+            if stage.get("probe") and _blocked_probe(plan["material"], stage["probe"], blocked) else stage
+            for stage in plan["stages"]]
     if carried := plan.get("handoff_roles"):
         # 上一场口头改过的分工，跟着说它的那一答走。
         heard = plan.get("handoff_basis") or {}
@@ -735,6 +760,8 @@ def timelines(records, turns, choices) -> list[dict]:
                 event = emptied(event)
             elif "first_said" in turn:
                 event = {**event, "answer": turn["answer"], "first_said": turn["first_said"], "retained_quote": None}
+            if turn.get("source_withdrawn"):
+                event = _without_code(event)
             session["events"][i] = {**_unechoed(event, echoes), **{k: True for k in ("muted", "withdrawn") if turn.get(k)}}
     return out
 
@@ -770,24 +797,81 @@ def _within(ref, function: dict) -> bool:
     return function["line"] <= ref.line + ref.excerpt.count("\n") and ref.line <= last
 
 
-async def _off(db, mission_id: str, only: str = "") -> set[str]:
-    return {key for key, row in (await choices_for(db, mission_id)).items() if (row.state == only if only else row.state != "on") and key.startswith(("project:", "code:"))}
+def _off_code(choices, only: str = "") -> set[str]:
+    return {key for key, row in choices.items() if (row.state == only if only else row.state != "on") and key.startswith(("project:", "code:"))}
+
+
+def _span(scan_id, piece):
+    """让题面、扫描摘录和可运行函数按同一份扫描、文件和行段核对。"""
+    line, last = piece.get("line_start") or piece.get("line"), piece.get("line_end")
+    source = piece.get("before_code") or piece.get("excerpt") or ""
+    return {"scan_id": scan_id, "path": piece.get("path"), "line": line, "source": source,
+            "lines": last - line + 1 if line and last else source.count("\n") + 1}
+
+
+def _blocked_probe(material, probe, off):
+    piece = _span(probe.get("scan_id") or material.get("scan_id"), probe)
+    return bool(off and not _left_on(off, material, [piece]))
+
+
+def code_turns(records, turns, choices):
+    """源码题的复盘会按扫描和题号重新取差异与证据。撤回后断开这条引用，保留回答。"""
+    off = _off_code(choices, "withdrawn")
+    if not off:
+        return turns
+    pieces = [{**_span(r.id, p), "key": (r.id, i, p["probe_id"])} for r in records if r.kind == "studio_scan"
+              for i, p in enumerate(r.data.get("counterfactual_probes") or ())]
+    gone = {p["key"] for p in pieces} - {p["key"] for p in _available(records, off, pieces)}
+    return [_without_code(t) if (t.get("scan_id"), t.get("probe_index"), t.get("probe_id")) in gone else t for t in turns]
+
+
+def _without_code(turn):
+    decision = {k: v for k, v in (turn.get("decision") or {}).items() if k not in {"cited_code", "basis_quote"}}
+    return {**{k: v for k, v in turn.items() if k not in {"probe_index", "origin", "rule_offer", "source_diff", "sources", "unified_diff"}},
+            "question": CODE_GONE, "decision": decision, "source_withdrawn": True}
+
+
+def shown_session(view, choices):
+    """场次回执和复盘用同一份题面。"""
+    if view and (agenda := view.get("agenda")) and choices:
+        agenda["plan"] = _overlay(agenda["plan"], (), choices, shown=True)[0]
+    return view
+
+
+def shown_scan(scan, records, choices):
+    """刷新时也去掉已撤回的题面和摘录，保留原题序号。"""
+    off = _off_code(choices, "withdrawn")
+    if not off:
+        return scan
+    probes = scan.get("counterfactual_probes") or []
+    evidence = [p for a in scan["audits"] for p in a.get("evidence") or ()]
+    pieces = [{**_span(scan["scan_id"], p), "item": p} for p in [*probes, *evidence]]
+    left = {id(part["item"]) for part in _available(records, off, pieces)}
+    audits = [{**a, "evidence": [p for p in a.get("evidence") or () if id(p) in left]} for a in scan["audits"]]
+    public = ("probe_id", "path", "symbol", "mutation_label", "mutation_type", "skill_domain")
+    kept = [p if id(p) in left else {**{k: p[k] for k in public if k in p}, "question": CODE_GONE,
+                                     "before_code": "", "after_code": "", "unified_diff": ""} for p in probes]
+    return {**scan, "audits": audits, "counterfactual_probes": kept}
 
 
 async def runnable(db, mission_id: str, material: dict, functions: list[dict]) -> list[dict]:
     """能拿去跑的函数。本人停用、撤回的项目和片段不算。material要开场时冻结的那一份，叠过选择的已经看不出去掉了哪几段。"""
-    off = await _off(db, mission_id)
+    off = _off_code(await choices_for(db, mission_id))
     return _left_on(off, material, functions) if off else functions
 
 
 async def usable(db, mission_id: str, functions: list[dict], *, only: str = "") -> list[dict]:
     """这份投递里还能用的函数，不论出自哪一次扫描。每一版档案都查一遍，旧扫描里的同一段也算停用。"""
-    if not functions or not (off := await _off(db, mission_id, only)):
+    if not functions or not (off := _off_code(await choices_for(db, mission_id), only)):
         return functions
     records = list(await db.scalars(select(Record).where(Record.mission_id == mission_id, Record.kind.in_(("dossier", "studio_scan", "interview_plan")))
                                     .order_by(Record.created_at, Record.id)))
+    return _available(records, off, functions)
+
+
+def _available(records, off, functions):
     for row in records:
-        if row.kind != "studio_scan":
+        if row.kind in {"interview_plan", "dossier"}:
             material = row.data["material"] if row.kind == "interview_plan" else _draft_plan(row, records)["material"]
             functions = _left_on(off, material, functions)
     return functions
@@ -839,7 +923,7 @@ async def open_case(db, user_id: int, mission_id: str, plan: dict, records, turn
     checks = await _checks(db, mission_id, plan, records, spoken(turns, choices))
     items = [*_job_items(plan, choices), *_resume_items(plan, choices), *_project_items(plan, shown, heard, choices),
              *_live_items(plan, turns, choices, checks), *_past_items(plan, shown, heard, records, turns, choices, checks),
-             *await _gap_items(db, user_id, mission_id, plan, choices), *_note_items(plan, choices),
+             *await _gap_items(db, user_id, mission_id, plan, choices), *note_items(plan, choices),
              *await _coach_items(db, mission_id, records, choices), *_approach_items(plan)]
     return Case(tuple(items), shown, tuple(heard), _stamp(choices),
                 veiled(turns, choices, records, shown["profile"], shown["material"]))
@@ -1073,7 +1157,7 @@ async def sourced(db, mission_id: str, rows) -> dict[str, str]:
     return out
 
 
-def _note_items(plan, choices):
+def note_items(plan, choices):
     for item_id, row in choices.items():
         if not item_id.startswith("note:"):
             continue
@@ -1151,12 +1235,32 @@ def _draft_plan(row: Record, records) -> dict:
                          "origin": main.data.get("evidence_origin") if main else "role"}}
 
 
-def _clear_twin(choices, item_id: str) -> None:
-    """同一答在当场和往期各有一条选择。撤回哪一条，两条里更正过的说法都清掉。"""
+async def _clear_copies(db, mission_id, choices, item_id: str) -> None:
+    """撤回一答或备注时，把另一处保存的原话也清掉。恢复旧备份时同样处理。"""
+    from proofpilot.domain import approach_rules
+    from proofpilot.domain.approach import Study
+
     kind, _, key = item_id.partition(":")
     if twin := choices.get({"past": "live:", "live": "past:"}.get(kind, "-") + key):
         _retire(twin)
         twin.text = ""
+    if kind == "note":
+        row = choices.get(item_id)
+        marks = ((row.since or {}).get("was") or {}).get("whole", ()) if row else ()
+
+        def without_note(feedback):
+            text = (feedback or {}).get("note") or ""
+            for sentence in approach_rules.wishes(text, written=True):
+                if spelled(sentence) in marks:
+                    text = text.replace(sentence, "")
+            return {**feedback, "note": text} if feedback and "note" in feedback else feedback
+
+        for study in await db.scalars(select(Study).filter_by(mission_id=mission_id)):
+            notes = (study.log or {}).get("noted", ())
+            if any(n["id"] == item_id for n in notes):
+                study.feedback = without_note(study.feedback)
+                study.log = {**study.log, "noted": [n for n in notes if n["id"] != item_id],
+                             "feedback": without_note(study.log.get("feedback") or {})}
 
 
 async def carry(db, user_id: int, source: str, target: str, moved: dict[str, str]) -> list[str]:
@@ -1217,7 +1321,7 @@ async def choose(db, user_id: int, mission_id: str, case: Case, item_id: str, ac
         row.since = {**{k: v for k, v in (row.since or since or {}).items() if k != "follow"}, **kept}
     row.text = "" if action == "forget" else text if action == "correct" else row.text or ""
     if action == "forget":
-        _clear_twin(choices, item_id)
+        await _clear_copies(db, mission_id, choices, item_id)
     row.refs = list(item.refs)
     row.updated_at = utc_now()
     await db.flush()
@@ -1245,7 +1349,7 @@ async def replay(db, mission_id: str, user_id: int, item_id: str) -> None:
     else:
         _retire(row)
         row.state, row.text = "withdrawn", ""
-    _clear_twin(choices, item_id)
+    await _clear_copies(db, mission_id, choices, item_id)
 
 
 async def forget(db, *, mission_id: str, refs: set[str]) -> int:

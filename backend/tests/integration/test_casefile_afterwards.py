@@ -11,7 +11,7 @@ from proofpilot.core.db import db_manager
 from proofpilot.domain import approach, approach_study, casefile, echo, gaps, interview_probes, live_check, withheld
 from proofpilot.domain import interview_dialogue as dialogue
 from proofpilot.domain.models import Mission, Record
-from proofpilot.domain.reporting import interview_notes
+from proofpilot.domain.reporting import grounds, interview_notes
 from tests.integration.test_casefile import (  # noqa: F401
     JD,
     NEW,
@@ -129,6 +129,27 @@ async def test_a_question_that_quoted_him_is_covered(web, sent):  # noqa: F811
     assert sent and not any("七千并发" in s for s in sent) and any("略去" in s for s in sent)
     await finish(web, session)
     assert "七千并发" not in text_of(await report(web, target.mid))
+
+
+@pytest.mark.parametrize("kind", ["answer", "control"])
+async def test_replay_receipt(web, kind):  # noqa: F811
+    target = await delivery(web)
+    session = await start(web, target)
+    url = f"studio/interview-session/{target.mid}"
+    web.words = {"evidence_ids": ["reply"], "basis_quote": "先压到七千并发", "line": "你说先压到七千并发，这个数是怎么定的？"}
+    body = {"session_id": session.sid, "expected_revision": session.revision, "client_submission_id": uuid4().hex,
+            "answer": "上线以前先压到七千并发，再慢慢放量。"}
+    first = (await web.post(url + "/answer", json=body)).json()
+    prior = first
+    if kind == "control":
+        body = {"session_id": session.sid, "expected_revision": first["session_revision"], "client_submission_id": uuid4().hex, "action": "repeat"}
+        prior = (await web.post(url + "/control", json=body)).json()
+    assert "七千并发" in prior["followup_question"]
+    await choose(web, target.mid, f"live:{first['turn_id']}", "forget")
+    again = await web.post(f"{url}/{kind}", json=body)
+    assert again.is_success and "七千并发" not in again.text
+    assert again.json()["turn_id"] == prior["turn_id"] and again.json()["session_revision"] == prior["session_revision"]
+    assert [r.id for r in await records(target.mid) if r.kind == "counterfactual_turn"] == list(dict.fromkeys([first["turn_id"], prior["turn_id"]]))
 
 
 async def test_the_reviewer_does_not_get_a_question_quoting_a_muted_answer(web, monkeypatch):  # noqa: F811
@@ -564,6 +585,97 @@ async def test_the_review_does_not_list_code_he_turned_off(web, action):  # noqa
     for text in (json.dumps(shown["source_review"]), shown["markdown"]):
         assert "def retry_after" not in text and "def give_up" in text
     assert shown["source_review"]["claims"][0]["held_back"] == 1 and "有1段摘录你停用或撤回了，不再列出。" in shown["markdown"]
+
+
+async def test_probe_withdrawal(web, monkeypatch):  # noqa: F811
+    source, claim = "def retry(x):\n    return x >= 3", "assert retry(3) == True"
+    projects = [{"id": "p1", "name": "订单台", "contribution": claim}]
+    target = await delivery(web, projects)
+    scan = (await web.post("studio/quickscan", json={"mission_id": target.mid, "resume_text": claim,
+                                                    "source_file": {"name": "retry.py", "text": source}})).json()
+    assert scan["counterfactual_probes"][0]["before_code"] == source
+    saved = await save(web, target.mid, projects, scan_id=scan["scan_id"])
+    url = f"studio/interview-session/{target.mid}"
+    began = await web.post(url, json={"operation": "start", "duration_minutes": 15, "expected_revision": 0, "plan": {
+        "profile": {"role": "后端开发", "company": "星海科技（示例）", "jd": JD}, "dossier_id": saved["id"], "scan_id": scan["scan_id"], "minutes": 15,
+        "live": {"kind": "sprint", "round": "technical", "focus": "project", "practice": "oral"},
+        "stages": [{"id": "project", "minutes": 8}, {"id": "questions", "minutes": 7}]}})
+    assert began.is_success, began.text
+    session = SimpleNamespace(mid=target.mid, sid=began.json()["session_id"], revision=began.json()["revision"], turns=[])
+    answered = await web.post(url + "/answer", json={"session_id": session.sid, "expected_revision": session.revision,
+                                                      "answer": "我判断样例能通过，因为三也包含在内。", "client_submission_id": uuid4().hex})
+    assert answered.is_success, answered.text
+    session.revision = answered.json()["session_revision"]
+    code, = [i for i in (await items(web, target.mid)).values() if i["id"].startswith("code:") and "def retry" in i["text"]]
+    assert "return x >= 3" in text_of(await report(web, target.mid))
+    await choose(web, target.mid, code["id"], "forget")
+    done = await web.post(url, json={"operation": "finish", "expected_revision": session.revision})
+    assert done.is_success, done.text
+    seen = []
+
+    async def inspect(mid, plan, selected, **extra):
+        seen.append(grounds.evidence(plan, selected, extra["ran"]))
+        raise HTTPException(503, "已核对讲评依据")
+
+    monkeypatch.setattr(dialogue, "feedback", inspect)
+    reply = await web.post(f"studio/report/{target.mid}/sessions/{session.sid}/feedback?renew=true", json={})
+    assert reply.status_code == 503 and seen == [[]]
+    shown = await report(web, target.mid)
+    assert "return x >= 3" not in text_of(shown) and "def retry(" not in text_of(shown)
+    assert shown["turns"][0].get("probe_index") is None and shown["interview_review"]["turns"][0]["sources"] == []
+    assert "撤回" in shown["turns"][0]["question"] and "撤回" in shown["session_markdown"][session.sid]
+    assert shown["turns"][0]["answer"] == answered.json()["answer"]
+    assert "return x >= 3" not in done.text
+    state = await web.get(f"studio/state/{target.mid}")
+    assert state.is_success and "return x >= 3" not in state.text
+
+
+def test_probe_scope():
+    path, source = "retry.py", "def retry(x):\n    return x >= 3"
+    piece = {"path": path, "line": 1, "excerpt": source}
+    probe = {"path": path, "line_start": 1, "line_end": 2, "before_code": source}
+    material = {"scan_id": "s1", "dossier": {"projects": [{"id": "p1", "name": "订单台", "contribution": OLD}]},
+                "project_sources": {"p-p1": {"scan_id": "s1", "version": "v1", "pieces": [piece]}},
+                "code_audits": [{"claim": "核对重试", "evidence": [piece]}], "code_evidence": [piece]}
+    plan = {"profile": {}, "material": material, "stages": [{"id": "project", "probe": probe}]}
+    key = casefile.code_id("p-p1", SimpleNamespace(**piece))
+    choices = {key: SimpleNamespace(state="withdrawn")}
+    shown, _ = casefile._overlay(plan, (), choices, shown=True)
+    assert "return x >= 3" not in text_of(shown)
+    for change in ({"scan_id": "s2"}, {"path": "other.py"}, {"line_start": 8, "line_end": 9}):
+        other = {**plan, "stages": [{"id": "project", "probe": {**probe, **change}}]}
+        shown, _ = casefile._overlay(other, (), choices, shown=True)
+        assert shown["stages"][0]["probe"]["before_code"] == source
+
+
+async def test_cross_material_quote(web):  # noqa: F811
+    school = "白桦学院金融信息专业"
+    mid = (await web.post("proofpilot/missions", json={"title": "订单台", "role": "后端开发"})).json()["id"]
+    files = {"学历.txt": school, "项目.txt": OLD}
+    refs = []
+    for name, text in files.items():
+        raw = await web.post(f"proofpilot/missions/{mid}/materials", files={"file": (name, text.encode(), "text/plain")})
+        refs.append(next(r["id"] for r in raw.json()["records"] if r["kind"] == "material" and r["id"] not in refs))
+    projects = [{"id": "p1", "name": "订单台", "contribution": OLD, "material_ids": [refs[1]]}]
+    saved = await save(web, mid, projects, sources=list(files), material_ids=refs, education=school)
+    session = await start(web, SimpleNamespace(mid=mid, dossier=saved["id"]))
+    web.record = {"gate": "on", "whole": True, "tokens": 500, "given": ["job", "cv", "reply", "case"], "turns": [],
+                  "rows": ["resume:education"], "recalled": [], "shortened": [], "left": []}
+    web.words = {"evidence_ids": ["case"], "basis_quote": school, "line": f"在{school}学到的哪些东西用到了这个项目里？"}
+    first = await say(web, session, "订单提交先查缓存。")
+    assert "resume:education" in {i["id"] for i in first["decision"]["case_refs"]}
+    web.record, web.words = None, {}
+    second = await say(web, session, "用事务保证数据一致。")
+    assert school in second["question"]
+    await finish(web, session)
+    done = await web.post(f"proofpilot/missions/{mid}/commands", json={
+        "request_id": uuid4().hex, "action": "delete_record", "payload": {"record_id": refs[0]}})
+    assert done.is_success, done.text
+    kept = [r.data for r in await records(mid) if r.kind == "counterfactual_turn"]
+    assert [t["answer"] for t in kept] == [first["answer"], second["answer"]]
+    assert school not in text_of(kept) and "resume:education" not in text_of(kept)
+    assert [ref["id"] for ref in kept[0]["decision"]["case_refs"]] == ["project:p-p1"]
+    assert school not in text_of(await report(web, mid)) and school not in text_of(await items(web, mid))
 
 
 # ---- 正在核对的那一行 ----

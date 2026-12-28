@@ -447,6 +447,39 @@ async def test_what_was_taken_back_is_not_run_later(room):
     assert [r.turn_id for r in await rows(live_check.LiveCheck)] == [first["turn_id"]] and spared["turn_id"] not in str(live_check._left)
 
 
+async def test_withdraw_during_build(room, monkeypatch):
+    started, resume, build = asyncio.Event(), asyncio.Event(), live_check._board
+
+    async def pause(*args, **kwargs):
+        started.set()
+        await resume.wait()
+        return await build(*args, **kwargs)
+
+    monkeypatch.setattr(live_check, "_board", pause)
+    await room.open(check=True)
+    turn = await room.answer("金额要是0，那就直接抛异常了。", says(ZERO, "那就直接抛异常了"), wait=False)
+    await asyncio.wait_for(started.wait(), 5)
+    await room.call("POST", f"casefile/{room.mid}/choice", {"item_id": f"live:{turn['turn_id']}", "action": "forget"})
+    resume.set()
+    await room.settle()
+    assert not await rows(duel.Duel) and not await rows(live_check.LiveCheck)
+    assert not (await room.call("GET", "duel/boards"))["items"]
+
+
+async def test_withdraw_after_build(room):
+    await room.open(check=True)
+    turn = await room.answer("金额要是0，那就直接抛异常了。", says(ZERO, "那就直接抛异常了"))
+    other = await room.answer("再说一遍，金额要是0就返回None。", says(QUIET, "金额要是0就返回None"))
+    first, second = await rows(duel.Duel)
+    assert first.board_id == second.board_id and other["turn_id"] != turn["turn_id"]
+    await room.call("POST", f"casefile/{room.mid}/choice", {"item_id": f"live:{turn['turn_id']}", "action": "forget"})
+    assert (await room.http.get(f"duel/claims/{first.id}")).status_code == 404
+    assert (await room.call("GET", "duel/boards"))["items"][0]["said"] == 1
+    shown = await room.call("GET", f"duel/boards/{first.board_id}")
+    assert [d["id"] for d in shown["duels"]] == [second.id]
+    assert (await room.call("GET", f"duel/claims/{second.id}"))["text"] == QUIET[0]
+
+
 async def test_the_review_does_not_wait_for_ever(room, monkeypatch):
     monkeypatch.setattr(live_check, "CATCH_UP", 0.2)
     room.served["gate"].clear()
@@ -848,6 +881,21 @@ def test_explicit_name_beats_the_function_on_screen(answer):
     qualified = [shown, _fn("Client.fetch_order"), _fn("Other.fetch_order")]
     assert live_check.subject(qualified, stage, question, "Client.fetch_order和dispatch_order_job都会重试吗？") is None
     assert live_check.subject(qualified, stage, question, "Client.fetch_order也会重试吗？")["entry"] == "Client.fetch_order"
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_bound_scan(reverse):
+    versions = [{**_fn("create_order", source=code, path="orders.py"), "scan_id": scan}
+                for scan, code in [("s1", SOURCE.replace("amount <= 0", "amount < 0")), ("s2", SOURCE)]]
+    if reverse:
+        versions.reverse()
+    stage = {"id": "project", "probe": {"path": "orders.py", "symbol": "create_order", "before_code": SOURCE}}
+    material = {"scan_id": "s2", "dossier": {"projects": [{"repository_scan": k, "name": "订单台"} for k in ("s1", "s2")]}}
+    one = {"stage": stage, "material": material, "question": "金额为0呢？", "answer": "金额为0会直接返回空值。"}
+    assert live_check._meant(versions, one)["scan_id"] == "s2"
+    assert live_check._meant(versions, {**one, "answer": "create_order会直接返回空值。"})["scan_id"] == "s2"
+    assert live_check._meant(versions, {**one, "material": {}}) is None
+    assert live_check._meant([f for f in versions if f["scan_id"] == "s1"], one) is None
 
 
 async def test_offscreen_selection_is_still_bound_when_the_queue_runs(monkeypatch):

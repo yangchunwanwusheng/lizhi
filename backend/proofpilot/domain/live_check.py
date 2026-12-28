@@ -30,6 +30,7 @@ from proofpilot.domain.interview_agenda import TECHNICAL
 from proofpilot.domain.interview_catalog import scans_of
 from proofpilot.domain.interview_revisit import plain
 from proofpilot.domain.models import Record
+from proofpilot.domain.workbench_repository import lock_mission_write
 
 MOST, TRIES = 2, 4  # 一场里最多主动说出几次，最多去跑几句。多出来的写进复盘
 LATE = 4  # 说过之后又答了几问就不再回头提，只写进复盘
@@ -118,14 +119,22 @@ def nearby(functions: list[dict], stage: dict, question: str, answer: str, named
     return [f for f in functions if f.get("scan_id") in scans][:NEARBY] if len(scans) == 1 else []
 
 
-def subject(functions: list[dict], stage: dict, question: str, answer: str = "", named: dict[str, str] | None = None) -> dict | None:
+def subject(functions: list[dict], stage: dict, question: str, answer: str = "", named: dict[str, str] | None = None, *, scan_id=None) -> dict | None:
     """这一问在说哪个函数。明确点名的优先，没点名才看屏幕，其余环节要问答里提到过它。提到的只是一层壳时，跑的是壳和它里面真正干活的那个。
 
     named是各份代码属于哪个项目。"""
     if probe := stage.get("probe"):
-        here, name = [f for f in functions if f["path"] == probe.get("path")], _leaf(probe.get("symbol"))
-        found = next((f for k in ("entry", "inner") for f in here if name and _leaf(f.get(k)) == name), None)
+        scan_id = probe.get("scan_id") or scan_id
+        name = _leaf(probe.get("symbol"))
+        here = [f for f in functions if f["path"] == probe.get("path") and name and name in {_leaf(f.get(k)) for k in ("entry", "inner")}]
+        bound = [f for f in here if not scan_id or f.get("scan_id") == scan_id]
+        candidates = [f for f in bound if _leaf(f["entry"]) == name] or bound
+        found = mind_sources.same_work(candidates) if candidates and len({f.get("scan_id") for f in bound}) == 1 else None
         explicit = mind_sources.named_functions(functions, answer)
+        if any(f in here for f in explicit):
+            if not found:
+                return None
+            explicit = [f for f in explicit if f not in here or f in bound]
         if explicit:
             target = mind_sources.same_work(explicit)
             if target is None:
@@ -144,7 +153,7 @@ def _meant(functions: list[dict], one: dict, every: list[dict] | None = None) ->
         found = next((f for f in functions if all(f.get(k) == v for k, v in about.items())), None)
         return found and {**found, "altered": "", "after": ""}
     source = every if every is not None and one["stage"].get("probe") else functions
-    target = subject(source, one["stage"], one["question"], one["answer"], scans_of(one["material"]))
+    target = subject(source, one["stage"], one["question"], one["answer"], scans_of(one["material"]), scan_id=one["material"].get("scan_id"))
     return target if target and any(_place(item) == _place(target) for item in functions) else None
 
 
@@ -290,17 +299,15 @@ def _start(one: dict, before: asyncio.Task | None = None, *, spare: bool = False
     task.add_done_callback(lambda t: _tasks.pop(key, None) if _tasks.get(key) is t else None)
 
 
-async def _board(user_id: int, item: dict, mission_id: str, altered: bool) -> str:
-    """把这个函数的情形跑出来。上一段代码还在执行、位子都占着时等一会儿。返回对质板的编号。"""
+async def _board(user_id: int, item: dict, mission_id: str, altered: bool) -> duel.Board:
+    """先跑出这个函数的情形，核实来源以后再保存。"""
     body = SimpleNamespace(sample=None, scan_id=item["scan_id"], mission_id=mission_id, entry=item["entry"], path=item["path"], source="", lang="zh",
                            title=_leaf(item["entry"]) + ("（题目里改过的一版）" if altered else ""))
     for left in reversed(range(PATIENCE)):
         if not left or user_id not in mind.building and not relay.crowded():
             try:
                 async with db_manager.get_async_session_context() as db:
-                    board = await duel.open_board(db, user_id, body, altered=item["altered"] if altered else "", live=True)
-                    await db.commit()
-                    return board.id
+                    return await duel.prepare_board(db, user_id, body, altered=item["altered"] if altered else "", live=True)
             except HTTPException as error:
                 if error.status_code != 429 or not left:
                     raise
@@ -343,9 +350,16 @@ async def _follow(one: dict, before: asyncio.Task | None = None, spare: bool = F
         async with db_manager.get_async_session_context() as db:
             if await _wanted(db, one) is None:  # 听的这会儿他改了主意
                 return
-        board_id = await _board(user_id, item, mission_id, heard["altered"])
+        prepared = await _board(user_id, item, mission_id, heard["altered"])
         async with db_manager.get_async_session_context() as db:
-            board = await db.get(duel.Board, board_id)
+            await lock_mission_write(db, mission_id, user_id)
+            turn = await db.get(Record, turn_id)
+            if not turn or turn.mission_id != mission_id or turn.data.get("session_id") != session_id:
+                return
+            current = await _wanted(db, one)
+            if not current or _place(current) != _place(item):
+                return
+            board = await duel.save_board(db, prepared)
             row = await duel.say(db, board, SimpleNamespace(request_id=uuid4().hex, text=heard["claim"], bet="", previous_id=None))
             await db.flush()
             db.add(LiveCheck(session_id=session_id, user_id=user_id, mission_id=mission_id, duel_id=row.id, turn_id=turn_id, entry=item["entry"], **heard))
@@ -362,7 +376,9 @@ async def _check(key: str) -> None:
     """交给对质小组。位子都占着就等一会儿再去，他没在等这个结果。"""
     for pause in (*BUSY, None):
         async with db_manager.get_async_session_context() as db:
-            row = await db.get(duel.Duel, key)
+            row = await db.scalar(select(duel.Duel).where(duel.Duel.id == key, duel.visible()))
+            if row is None:
+                return
             board = await db.get(duel.Board, row.board_id)
             row.state, row.why = "running", ""
             await db.commit()
@@ -463,7 +479,8 @@ def _grounded(text: str, facts: str) -> bool:
 async def _word(duel_id: str, *, owed: bool = False) -> None:
     """说他不对之前先请人看是不是抠字眼，再把情形和结果说成人话，说清和他那句差在哪。走了样就不用，照旧念执行记录。"""
     async with db_manager.get_async_session_context() as db:
-        pair = (await db.execute(select(LiveCheck, duel.Duel).join(duel.Duel, duel.Duel.id == LiveCheck.duel_id).where(duel.Duel.id == duel_id))).first()
+        pair = (await db.execute(select(LiveCheck, duel.Duel).join(duel.Duel, duel.Duel.id == LiveCheck.duel_id)
+                                 .where(duel.Duel.id == duel_id, duel.visible()))).first()
         found = pair and settled(*pair, mixed=owed)
         if not found or found["kind"] == "holds":
             return
@@ -487,7 +504,15 @@ async def _word(duel_id: str, *, owed: bool = False) -> None:
     scene, outcome = (re.sub(r"他(?=说|讲|以为|认为)", "你", str(words.get(k, ""))).strip(" 。，") for k in ("scene", "outcome"))  # 是当面对他说的
     usable = scene and outcome and _grounded(scene + outcome, json.dumps(asked, ensure_ascii=False))
     fair = str(words.get("fair", ""))[:8]
-    await relay.save(LiveCheck, row.id, fair="edge" if alike and fair == "wrong" else fair, **({"scene": scene, "outcome": outcome} if usable else {}))
+    async with db_manager.get_async_session_context() as db:
+        await lock_mission_write(db, row.mission_id, row.user_id)
+        current = await db.scalar(select(LiveCheck).join(duel.Duel, duel.Duel.id == LiveCheck.duel_id)
+                                  .where(LiveCheck.id == row.id, duel.visible()))
+        if current:
+            current.fair = "edge" if alike and fair == "wrong" else fair
+            if usable:
+                current.scene, current.outcome = scene, outcome
+            await db.commit()
 
 
 async def catch_up(session_id: str, turns: set[str]) -> None:
@@ -515,7 +540,7 @@ async def release() -> None:
 
 async def _rows(db, session_id: str) -> list[tuple[LiveCheck, duel.Duel]]:
     found = await db.execute(select(LiveCheck, duel.Duel).join(duel.Duel, duel.Duel.id == LiveCheck.duel_id)
-                             .where(LiveCheck.session_id == session_id).order_by(LiveCheck.created_at))
+                             .where(LiveCheck.session_id == session_id, duel.visible()).order_by(LiveCheck.created_at))
     rows = [tuple(r) for r in found]
     for _, said in rows:
         relay.settle_stale(said)  # 服务重启时没跑完的不会再有结果，别一直等它
@@ -666,7 +691,7 @@ async def can_run(db, mission_id: str, material: dict, stage: dict, question: st
         return None
     every, functions = await _scope(db, mission_id, material)
     scans = scans_of(material)
-    if target := subject(every if stage.get("probe") else functions, stage, question, answer, scans):
+    if target := subject(every if stage.get("probe") else functions, stage, question, answer, scans, scan_id=material.get("scan_id")):
         if not any(_place(item) == _place(target) for item in functions):
             return None
         if stage.get("probe") and not target["altered"] and not target["after"]:

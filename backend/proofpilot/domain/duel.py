@@ -104,14 +104,15 @@ class Duel(Base):
     updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
 
 
-async def open_board(db, user_id: int, body, *, altered: str = "", live: bool = False) -> Board:
+async def prepare_board(db, user_id: int, body, *, altered: str = "", live: bool = False) -> Board:
     """执行一次函数，收下全部情形。同一段代码只执行一次。altered是面试题里改过一处的那一版，来源仍记原来的。
 
     live是当场核对开的，引擎会想办法多跑起来一些。单独存一份，别处看到的情形和说法不受影响。"""
     source, origin, line = await mind.resolve_source(db, body, user_id)
     if altered:
         source, origin, line = altered, {**origin, "altered": True}, None
-    fingerprint = sha256(json.dumps([source, body.entry, body.mission_id, body.lang, *(["live"] if live else [])]).encode()).hexdigest()
+    binding = ["live", body.scan_id, body.path] if live else []
+    fingerprint = sha256(json.dumps([source, body.entry, body.mission_id, body.lang, *binding]).encode()).hexdigest()
     prior = await db.scalar(select(Board).filter_by(user_id=user_id, fingerprint=fingerprint))
     if prior is not None:
         return await renew(db, prior)
@@ -130,10 +131,17 @@ async def open_board(db, user_id: int, body, *, altered: str = "", live: bool = 
         mind.building.discard(user_id)
     if line is not None:
         bench.origin_line = line
-    if origin.get("refs") and await db.scalar(select(Record.id).filter_by(id=origin["refs"][0], mission_id=body.mission_id)) is None:
+    return Board(user_id=user_id, mission_id=body.mission_id, fingerprint=fingerprint, title=(body.title or bench.entry)[:200], origin=origin,
+                 bench=bench.dump(), hints=[s["text"] for s in pick(said, 4, fingerprint)], rounds=[])
+
+
+async def save_board(db, row: Board) -> Board:
+    """当场核对等本人那一答也核实了，再把板和那句话一起存。"""
+    if row.id:
+        return await find_board(db, row.id, row.user_id)
+    user_id, fingerprint = row.user_id, row.fingerprint
+    if row.origin.get("refs") and await db.scalar(select(Record.id).filter_by(id=row.origin["refs"][0], mission_id=row.mission_id)) is None:
         raise StateConflictError("这份源码刚刚被撤回，没有保存。")
-    row = Board(user_id=user_id, mission_id=body.mission_id, fingerprint=fingerprint, title=(body.title or bench.entry)[:200], origin=origin,
-                bench=bench.dump(), hints=[s["text"] for s in pick(said, 4, fingerprint)], rounds=[])
     try:
         async with db.begin_nested():
             db.add(row)
@@ -143,6 +151,10 @@ async def open_board(db, user_id: int, body, *, altered: str = "", live: bool = 
     if old:
         await db.execute(delete(Board).where(Board.id.in_(old)))
     return row
+
+
+async def open_board(db, user_id: int, body) -> Board:
+    return await save_board(db, await prepare_board(db, user_id, body))
 
 
 async def renew(db, board: Board) -> Board:
@@ -174,8 +186,19 @@ async def find_board(db, board_id: str, user_id: int, *, lock: bool = False) -> 
     return row
 
 
+def visible():
+    """从面试来的主张跟着那一答撤回，手动写在同一块板上的照旧。"""
+    from proofpilot.domain.casefile import CaseChoice
+    from proofpilot.domain.live_check import LiveCheck
+
+    gone = select(LiveCheck.id).join(CaseChoice, CaseChoice.mission_id == LiveCheck.mission_id).where(
+        LiveCheck.duel_id == Duel.id, CaseChoice.state == "withdrawn",
+        CaseChoice.item_id.in_(["live:" + LiveCheck.turn_id, "past:" + LiveCheck.turn_id]))
+    return ~gone.correlate(Duel).exists()
+
+
 async def find(db, duel_id: str, user_id: int, *, lock: bool = False) -> Duel:
-    query = select(Duel).where(Duel.id == duel_id, Duel.user_id == user_id)
+    query = select(Duel).where(Duel.id == duel_id, Duel.user_id == user_id, visible())
     row = await db.scalar(query.with_for_update() if lock else query)
     if row is None:
         raise ResourceNotFoundError("找不到这次对质。")
@@ -183,9 +206,10 @@ async def find(db, duel_id: str, user_id: int, *, lock: bool = False) -> Duel:
 
 
 async def say(db, board: Board, body) -> Duel:
-    prior = await db.scalar(select(Duel).filter_by(user_id=board.user_id, request_id=body.request_id))
+    submitted = select(Duel.id).filter_by(user_id=board.user_id, request_id=body.request_id)
+    prior = await db.scalar(submitted)
     if prior is not None:
-        return prior
+        return await find(db, prior, board.user_id)
     relay.admit(WHY)
     if body.previous_id and (await find(db, body.previous_id, board.user_id)).board_id != board.id:
         raise InvalidInputError("上一次说的是另一段代码。")
@@ -194,7 +218,7 @@ async def say(db, board: Board, body) -> Duel:
         async with db.begin_nested():
             db.add(row)
     except IntegrityError:
-        return await db.scalar(select(Duel).filter_by(user_id=board.user_id, request_id=body.request_id))
+        return await find(db, await db.scalar(submitted), board.user_id)
     board.updated_at = utc_now()
     return row
 
@@ -249,7 +273,7 @@ async def _finish(board: Board, bench: Bench, duel_id: str, log: dict) -> None:
     used = {ticket for r in log["results"].values() for ticket in r.get("labs", ())}
     log = {**log, "labs": {k: v for k, v in log.get("labs", {}).items() if k in used}}  # 没用上的实验不留
     async with db_manager.get_async_session_context() as db:
-        row = await db.scalar(select(Duel).where(Duel.id == duel_id).with_for_update())
+        row = await db.scalar(select(Duel).where(Duel.id == duel_id, visible()).with_for_update())
         if row is None:
             return
         row.log, row.state = log, "done"
@@ -440,7 +464,7 @@ async def view(db, row: Duel) -> dict:
         checked = [p["kind"] for p in parts if p["kind"] in BETTER]
         out["score"] = {"holds": checked.count("holds"), "checked": len(checked)}
         out["kept"] = sorted(await _kept(db, row, parts))
-        if row.previous_id and (before := await db.get(Duel, row.previous_id)) and before.state == "done":
+        if row.previous_id and (before := await db.scalar(select(Duel).where(Duel.id == row.previous_id, visible()))) and before.state == "done":
             kinds = [r["kind"] for r in before.log["results"].values() if r["kind"] in BETTER]
             out["before"] = {"text": before.text, "holds": kinds.count("holds"), "checked": len(kinds)}
     return out
@@ -639,7 +663,7 @@ async def run_again(bench: Bench, scenario: int) -> dict:
 
 async def board_view(db, board: Board) -> dict:
     bench = Bench(**board.bench)
-    rows = await db.scalars(select(Duel).where(Duel.board_id == board.id).order_by(Duel.created_at.desc()).limit(12))
+    rows = await db.scalars(select(Duel).where(Duel.board_id == board.id, visible()).order_by(Duel.created_at.desc()).limit(12))
     current = board.rounds[-1] if board.rounds else None
     return {
         "id": board.id, "title": board.title, "entry": bench.entry, "mission_id": board.mission_id, "lang": bench.lang,
@@ -662,7 +686,7 @@ async def listing(db, user_id: int, mission_id: str | None = None) -> list[dict]
     if mission_id:
         query = query.where(b.mission_id == mission_id)
     rows = list(await db.execute(query.order_by(b.updated_at.desc()).limit(12)))
-    said = dict(list(await db.execute(select(Duel.board_id, func.count()).where(Duel.board_id.in_([r.id for r in rows])).group_by(Duel.board_id))))
+    said = dict(list(await db.execute(select(Duel.board_id, func.count()).where(Duel.board_id.in_([r.id for r in rows]), visible()).group_by(Duel.board_id))))
     return [{"id": r.id, "title": r.title, "origin": {k: v for k, v in r.origin.items() if k != "refs"}, "mission_id": r.mission_id, "said": said.get(r.id, 0),
              "updated_at": format_utc_datetime(relay.aware(r.updated_at))} for r in rows]
 

@@ -182,6 +182,11 @@ async def _settle_tryout(user_id, mission_id, session_id) -> None:
     await tryout.settle(user_id, plan, casefile.spoken(_interview_turns(records), choices))
 
 
+def _feedback_stamp(feedback):
+    """只比较这次反馈是否处理过，不把备注原话再抄进日志。"""
+    return {**feedback, "note": casefile.spelled(feedback["note"])} if feedback.get("note") else dict(feedback)
+
+
 async def _open(user_id, mission_id, session_id) -> tuple[str, Talk] | None:
     """读这一场自己的记录，建一条学习记录。场次已经删掉就不学。
 
@@ -200,7 +205,7 @@ async def _open(user_id, mission_id, session_id) -> tuple[str, Talk] | None:
             db.add(row)
         # 刚才先办好的那几条留着，不再办一遍。
         talk.feedback, talk.log = dict(row.feedback or {}), {k: v for k, v in (row.log or {}).items() if k in {"said", "noted", "spoken"}}
-        talk.log["feedback"] = dict(row.feedback or {})
+        talk.log["feedback"] = _feedback_stamp(talk.feedback)
         talk.signs = rules.signs_in(talk.turns, talk.feedback)
         talk.log["seen"] = [sorted(s) for s in talk.signs.values() if s]
         row.refs, row.log, row.state, row.why = [talk.plan_id, *(t["turn_id"] for t in [*talk.turns, *talk.closing])], talk.log, "running", ""
@@ -426,8 +431,12 @@ async def _told(key: str, talk: Talk, *, again=False) -> None:
         row = await db.get(Study, key)
         if row is None:
             raise asyncio.CancelledError
-        noted = [{"id": item, "quote": quote} for quote, turn in notes if (item := await _note(db, talk, quote, turn))]
-        row.log = talk.log = {**talk.log, "noted": [*talk.log.get("noted", ()), *noted]}
+        # 原话只存案卷，进度按编号取他现在的说法。
+        noted = [{"id": n["id"]} for n in (row.log or {}).get("noted", ())]
+        for quote, turn in notes:
+            if item := await _note(db, talk, quote, turn):
+                noted.append({"id": item})
+        row.log = talk.log = {**talk.log, "noted": noted}
         for idea in said:
             # 没照着变的那几处不拿给他看，免得把随口的差别说成是照他的意思改的。
             clean = [r for r in idea["rows"] if idea["breach"] or not r.get("breach") and r.get("shows") is not False]
@@ -441,6 +450,11 @@ async def _told(key: str, talk: Talk, *, again=False) -> None:
 
 async def _note(db, talk: Talk, quote: str, turn_id: str) -> str:
     """没有哪一项能照办的要求不硬套，原话记成他写给面试官的话。那一轮删了，这句也跟着删。"""
+    choices = await casefile.choices_for(db, talk.mission_id)
+    mark = casefile.spelled(quote)
+    if any(mark in ((r.since or {}).get("was") or {}).get("whole", ())
+           for key, r in choices.items() if key.startswith("note:")):
+        return ""
     try:
         item = await casefile.add_note(db, talk.user_id, talk.mission_id, quote, talk.session_id)
     except StateConflictError:
@@ -684,9 +698,10 @@ async def _add_feedback(user_id, mission_id, session_id) -> None:
     async with db_manager.get_async_session_context() as db:
         row = await db.scalar(select(Study).where(Study.session_id == session_id))
         talk = await _read(db, user_id, mission_id, session_id) if row else None
-        if talk is None or (row.log or {}).get("feedback") == row.feedback:
+        if talk is None or (row.log or {}).get("feedback") == _feedback_stamp(row.feedback or {}):
             return
-        talk.feedback, talk.log = dict(row.feedback or {}), {**(row.log or {}), "feedback": dict(row.feedback or {})}
+        talk.feedback = dict(row.feedback or {})
+        talk.log = {**(row.log or {}), "feedback": _feedback_stamp(talk.feedback)}
         talk.signs = rules.signs_in(talk.turns, talk.feedback)
         study = row.id
     async with _seats:
@@ -724,7 +739,12 @@ async def _progress(db, user_id: int, session_id: str) -> dict:
     dropped |= {i["line"]: (i.get("ruling") or {}).get("why", "") for i in trying if row.state == "done" and not i.get("kept")}
     step = "reading" if not trying and not said else "judging" if trying and trying[-1]["votes"] else "trying"
     reason = WHY.get(row.why, "") if row.state == "failed" or row.why else log.get("note", "")
-    noted = [{"id": n["id"], "line": f"记下了你说的“{n['quote']}”，下一场面试官看得到。"} for n in log.get("noted", ())]
+    noted = []
+    if log.get("noted"):
+        choices = await casefile.choices_for(db, row.mission_id)
+        active = {item.id: item.text for item in casefile.note_items({}, choices) if item.state == "on"}
+        noted = [{"id": n["id"], "line": f"记下了你说的“{active[n['id']]}”，下一场面试官看得到。"}
+                 for n in log["noted"] if n["id"] in active]
     if row.state == "done" and not reason and not ideas and not said and not noted:
         reason = NOTHING
     return {"state": row.state, "step": step, "found": [{"id": i["id"], "line": i["line"]} for i in [*said, *trying]], "kept": kept, "trying": trials, "asking": waiting, "dropped": [{"line": k, "why": v} for k, v in dropped.items()],

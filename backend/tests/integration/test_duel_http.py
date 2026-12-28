@@ -431,6 +431,17 @@ async def test_others_see_nothing(web):
         assert (await call).status_code == 404
 
 
+async def test_sample_owner(web):
+    mission = (await web.post("proofpilot/missions", json={"title": "订单台", "role": "后端开发"})).json()["id"]
+    owner = web.headers["Authorization"]
+    await sign_in(web)
+    sample = await board(web)
+    opened = await web.post("duel/boards", json={"entry": "create_order", "sample": "create_order", "mission_id": mission})
+    assert opened.status_code == 404
+    assert (await web.delete(f"proofpilot/missions/{mission}", headers={"Authorization": owner})).is_success
+    assert (await web.get(f"duel/boards/{sample['id']}")).is_success
+
+
 async def test_withdrawn_source_takes_its_words_along(web):
     where = await board(web)
     run = await say(web, where, EVERY)

@@ -294,8 +294,15 @@ def asks_back(text: str) -> bool:
     return bool(_MEANT.search(text) or re.search(r"(?:[？?]|(?:对吗|对不对|是吗|对吧|是不是)[。.]?)[”」\s]*$", text))
 
 
+_QUOTED = re.compile(r"""“[^”]*”|‘[^’]*’|「[^」]*」|『[^』]*』|"[^"]*"|(?<![a-zA-Z])'[^']*'(?![a-zA-Z])""")
+_WRITTEN = re.compile(r"我写的(?:是|话是)|(?:模板|提示语|文案|邮件)(?:里|中|上)?(?:写(?:的|着)?(?:是)?|是)")
+
+
 def _sentences(text):
-    return [s for part in re.split(r"[。！？!?；;\n]+|\.(?=\s|$)", text or "") if (s := part.strip(" ，,、"))]
+    """只听他直接说的话。引文可能跨句，先去掉，再分句。"""
+    for part in re.split(r"[。！？!?；;\n]+|\.(?=\s|$)", _QUOTED.sub("。", text or "")):
+        if (s := part.strip(" ，,、")) and not _WRITTEN.search(s):
+            yield s
 
 
 def wishes(text: str, *, written=False) -> list[str]:

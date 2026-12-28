@@ -825,7 +825,7 @@ async def get_studio_state(mission_id: str, user: User = Depends(get_required_us
     mission = await service.owned(db, mission_id, user.id)
     records = await records_for(db, mission.id)
     choices, original = await casefile.choices_for(db, mission_id), _interview_turns(records)
-    turns = casefile.spoken(original, choices)
+    turns = casefile.code_turns(records, casefile.spoken(original, choices), choices)
     clock = studio_interview.latest_clock(records)
     anchor = ((clock.get("challenge") or clock.get("return_anchor") or {}) if clock and clock["status"] != "finished" else {})
     if clock and clock["status"] != "finished" and (plan := interview_plan.plan_for(records, clock)):
@@ -836,6 +836,7 @@ async def get_studio_state(mission_id: str, user: User = Depends(get_required_us
     passed_probes = set()
     if latest_scan:
         latest_scan["audits"] = casefile.standing(latest_scan.get("audits") or [], records, choices)
+        latest_scan = casefile.shown_scan(latest_scan, records, choices)
         current_probes = latest_scan.get("counterfactual_probes") or []
         for turn in turns:
             if turn.get("retracted") or turn.get("muted"):
@@ -866,7 +867,7 @@ async def get_studio_state(mission_id: str, user: User = Depends(get_required_us
     veil = casefile.hushed(original, choices, records, mission.jd or "")
     running = clock["session_id"] if clock and clock["status"] != "finished" else None
     timelines = casefile.timelines(records, turns, choices)
-    view = studio_interview.session_view(records, clock, latest_scan, utc_now())
+    view = casefile.shown_session(studio_interview.session_view(records, clock, latest_scan, utc_now()), choices)
 
     return {
         "mission": {"id": mission.id, "title": mission.title, "role": mission.role, "jd": mission.jd, "daily_minutes": mission.daily_minutes},
@@ -1076,7 +1077,7 @@ async def update_interview_session(mission_id: str, body: InterviewSessionReques
     if body.operation in {"pause", "finish"}:
         interview_video.release_video(mission_id, updated["session_id"])
     scan = _selected_material(records, plan["material"]["scan_id"]) if plan else _read_scan(records)
-    return studio_interview.session_view(records, updated, scan, now)
+    return casefile.shown_session(studio_interview.session_view(records, updated, scan, now), await casefile.choices_for(db, mission_id))
 
 
 class CancelPreparation(BaseModel):
@@ -1117,6 +1118,20 @@ async def answer_stage(mission_id: str, body: StageAnswer, request: Request, use
                                    require_prepared=x_require_prepared)
 
 
+async def _replay_receipt(db, mission_id, records, prior):
+    """重发只回读原轮次，原话和引过它的追问按当前案卷显示。"""
+    receipt = {**prior.data, "turn_id": prior.id}
+    choices = await casefile.choices_for(db, mission_id)
+    if not choices:
+        return receipt
+    turns = _interview_turns(records)
+    [shown] = casefile.code_turns(records, casefile.spoken([receipt], choices), choices)
+    if shown.get("muted"):
+        shown = casefile.emptied(shown)
+    shown.pop("first_said", None)
+    return casefile.veiled(turns, choices, records, sid=receipt.get("session_id"))(shown)
+
+
 async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparations: PreparedAnswers,
                         *, prepare_only=False, require_prepared=False):
     mission_id = mission.id
@@ -1140,7 +1155,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
                            and r.data.get("session_id") == prior.data.get("session_id")), None)
         if prior_plan and (prior_plan.get("context_selection") or body.boundary_choice):
             await interview_context.current(db, mission_id, prior_plan, records)
-        return {**prior.data, "turn_id": prior.id}
+        return await _replay_receipt(db, mission_id, records, prior)
     clock = studio_interview.latest_clock(records)
     reopened = bool(body.continues and clock and (clock.get("handoff") or {}).get("turn_id") == body.continues)
     if reopened:
@@ -1553,7 +1568,7 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
         if not original or mission.status == "archived":
             raise HTTPException(409, "原场次已不可用。")
         await interview_context.current(db, mission_id, original, records)
-        return {**prior.data, "turn_id": prior.id}
+        return await _replay_receipt(db, mission_id, records, prior)
     clock = studio_interview.latest_clock(records)
     plan = interview_plan.plan_for(records, clock)
     if (mission.status == "archived" or not plan or clock["session_id"] != body.session_id
@@ -1812,7 +1827,7 @@ async def open_interview_challenge(mission_id: str, body: ChallengeRequest, user
         key = f"studio-interview:{updated['revision']}"
         db.add(Record(mission_id=mission.id, kind="event", request_id=key, data=updated))
         await _commit_interview_record(db, mission.id, key)
-        return studio_interview.session_view(records, updated, scan, now)
+        return casefile.shown_session(studio_interview.session_view(records, updated, scan, now), await casefile.choices_for(db, mission_id))
     updated = studio_interview.change_clock(clock, "pause", None, now)
     updated["challenge"] = {"id": uuid4().hex, "lab_id": lab, "lab_title": labs[lab]["title"], "turn_id": turn["turn_id"],
                             "origin": "interviewer" if invited else "candidate",
@@ -1844,7 +1859,7 @@ async def open_interview_challenge(mission_id: str, body: ChallengeRequest, user
     db.add(Record(mission_id=mission.id, kind="event", request_id=key, data=updated))
     await _commit_interview_record(db, mission.id, key)
     interview_video.release_video(mission_id, updated["session_id"])
-    return studio_interview.session_view(records, updated, scan, now)
+    return casefile.shown_session(studio_interview.session_view(records, updated, scan, now), await casefile.choices_for(db, mission_id))
 
 
 async def _check_mission_owner(mission_id: str | None, authorization: str, db: AsyncSession):
@@ -3091,7 +3106,8 @@ async def _heard(db, mid, records):
 
 
 def _reviewed(records, choices):
-    return review_turns(casefile.spoken(_interview_turns(records), choices))
+    turns = casefile.spoken(_interview_turns(records), choices)
+    return review_turns(casefile.code_turns(records, turns, choices))
 
 
 async def _review_input(db, mid, records, sid, retry_id):

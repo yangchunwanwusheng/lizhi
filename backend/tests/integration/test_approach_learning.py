@@ -11,6 +11,7 @@ import pytest_asyncio
 from sqlalchemy import select
 
 from proofpilot.api.main import create_app
+from proofpilot.core.datetime import utc_now
 from proofpilot.core.db import db_manager
 from proofpilot.core.errors import StateConflictError
 from proofpilot.domain import approach, approach_rules, approach_study, casefile, guide, relay
@@ -489,7 +490,7 @@ async def test_a_request_no_dial_can_meet_is_noted_in_his_own_words(web, monkeyp
     async def add_note(db, user_id, mission_id, text, session_id):
         if any(r.text == text for r in rows.values()):
             raise StateConflictError("这句话已经写过了。")
-        rows[key := "note:" + uuid4().hex] = SimpleNamespace(text=text, refs=[], session=session_id)
+        rows[key := "note:" + uuid4().hex] = SimpleNamespace(text=text, refs=[], session=session_id, state="on", since={}, created_at=utc_now())
         return key
 
     async def choices_for(db, mission_id):
@@ -514,6 +515,57 @@ async def test_a_request_no_dial_can_meet_is_noted_in_his_own_words(web, monkeyp
             break
         await asyncio.sleep(0.02)
     assert [r.text for r in rows.values()] == [wish, "先讲结论的时候别急着追"]
+
+
+async def test_note_stays_forgotten(web, monkeypatch):
+    monkeypatch.setattr(approach_study, "GRACE", 20)
+    mid, dossier = await delivery(web)
+    wish = "我希望你先问思路，再问细节"
+    sid, _ = await interview(web, mid, dossier, answers=[ANSWERS[0] + wish + "。"])
+    for _ in range(200):
+        noted = (await web.get(f"approaches/sessions/{sid}")).json()["noted"]
+        if noted:
+            break
+        await asyncio.sleep(0.02)
+    [note] = noted
+    assert (await web.post(f"casefile/{mid}/choice", json={"item_id": note["id"], "action": "forget"})).is_success
+    approach_study._waiting[sid].set()
+    await settled(web, sid)
+    async with db_manager.get_async_session_context() as db:
+        assert not any(n.text == wish for n in (await casefile.choices_for(db, mid)).values())
+    assert (await web.post(f"casefile/{mid}/notes", json={"text": wish})).json()["state"] == "on"
+
+
+@pytest.mark.parametrize("action", ["forget", "mute", "correct"])
+async def test_note_progress(web, action):
+    mid, dossier = await delivery(web)
+    wish, new = "我希望你先问思路，再问细节", "请先问我做过的项目"
+    sid, _ = await interview(web, mid, dossier, answers=[ANSWERS[0] + wish + "。"])
+    [note] = (await settled(web, sid))["noted"]
+    async with db_manager.get_async_session_context() as db:
+        study = await db.scalar(select(Study).filter_by(session_id=sid))
+        study.log = {**study.log, "noted": [{"id": note["id"], "quote": wish}]}
+        await db.commit()
+    body = {"item_id": note["id"], "action": action, "text": new if action == "correct" else ""}
+    assert (await web.post(f"casefile/{mid}/choice", json=body)).is_success
+    shown = (await settled(web, sid))["noted"]
+    assert shown == ([{"id": note["id"], "line": f"记下了你说的“{new}”，下一场面试官看得到。"}] if action == "correct" else [])
+    if action == "forget":
+        async with db_manager.get_async_session_context() as db:
+            assert wish not in str((await db.scalar(select(Study).filter_by(session_id=sid))).log)
+
+
+async def test_feedback_note(web):
+    mid, dossier = await delivery(web)
+    sid, _ = await interview(web, mid, dossier, answers=ANSWERS[:1])
+    await settled(web, sid)
+    wish = "先讲结论的时候别急着追"
+    assert (await web.post(f"approaches/sessions/{sid}/feedback", json={"note": wish})).status_code == 202
+    [note] = (await settled(web, sid))["noted"]
+    assert (await web.post(f"casefile/{mid}/choice", json={"item_id": note["id"], "action": "forget"})).is_success
+    async with db_manager.get_async_session_context() as db:
+        study = await db.scalar(select(Study).filter_by(session_id=sid))
+        assert wish not in str([study.feedback, study.log])
 
 
 async def test_an_approach_that_changes_nothing_is_not_used_however_the_examiner_votes(web):

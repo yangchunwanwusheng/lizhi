@@ -110,6 +110,8 @@ async def project_functions(db, mission_id: str, user_id: int) -> list[dict]:
 
 async def resolve_source(db, body, user_id: int) -> tuple[str, dict, int | None]:
     """把请求里的来源换成源码、公开的来源说明和原文件行号。"""
+    if body.mission_id:
+        await owned(db, body.mission_id, user_id)
     if body.sample:
         row = mind_sources.samples().get(body.sample)
         if row is None:
@@ -118,7 +120,6 @@ async def resolve_source(db, body, user_id: int) -> tuple[str, dict, int | None]
     if body.scan_id:
         if not body.mission_id:
             raise InvalidInputError("请先选择投递。")
-        await owned(db, body.mission_id, user_id)
         scan = await db.scalar(select(Record).filter_by(id=body.scan_id, mission_id=body.mission_id, kind="studio_scan"))
         if scan is None:
             raise ResourceNotFoundError("这份源码已撤回或不属于当前投递。")
@@ -132,8 +133,6 @@ async def resolve_source(db, body, user_id: int) -> tuple[str, dict, int | None]
                                 "commit": (scan.data.get("commit") or "")[:8], "refs": refs}, item["line"]
     if not body.source.strip():
         raise InvalidInputError("请先放入一段Python代码。")
-    if body.mission_id:
-        await owned(db, body.mission_id, user_id)
     return body.source.removeprefix(mind_sources.BOM), {"kind": "paste", "path": body.path or "snippet.py"}, None
 
 

@@ -57,6 +57,18 @@ def _project_key(row):
     return (decision.get("project_switch") or {}).get("project_id") or decision.get("project_id")
 
 
+def _lost_reference(ref, fields, projects, kept):
+    """问的是乙项目，也可能引了甲文件里的学历或分工。"""
+    kind, _, key = ref["id"].partition(":")
+    if kind in {"job", "resume"}:
+        return {"context": "company_context"}.get(key, key) not in fields
+    if kind in {"project", "limit"}:
+        return key not in projects
+    if kind in {"live", "past"}:
+        return key not in kept
+    return kind == "code"
+
+
 def _retain_session(plan_row, records, version, narrowed, blocked):
     """保留已结束场次中确有本项目自身依据的回答，重新计算有效数量。"""
     plan = plan_row.data
@@ -86,6 +98,14 @@ def _retain_session(plan_row, records, version, narrowed, blocked):
     # 明确关联的回答仍可作为交接、学习记录。其余回答、跨来源的建议和动机推断全部失效。
     removed_turns = {t.id for t in turns} - kept.keys()
     question_keys = {key: uuid4().hex for key in removed_turns}
+    cited = {t.id: (t.data.get("decision") or {}).get("case_refs") or [] for t in turns}
+    surviving = {key: [ref for ref in refs if not _lost_reference(ref, narrowed["field_sources"], allowed, kept)]
+                 for key, refs in cited.items()}
+    lost = {key for key, refs in cited.items() if len(surviving[key]) != len(refs)}
+    # 同一问在上一轮是追问，在下一轮和重听记录里是题面。旧记录可能没有题号。
+    questions = {t.data.get("next_question_id") or t.id for t in turns if t.id in lost}
+    lines = {t.data["followup_question"] for t in turns if t.id in lost and t.data.get("followup_question")}
+    notice = "原问题引用的材料已撤回"
     previous_project = None
     for row in turns:
         project = kept.get(row.id)
@@ -97,14 +117,27 @@ def _retain_session(plan_row, records, version, narrowed, blocked):
         decision = dict(old.get("decision") or {})
         for key in ("cited_code", "confirmed_source", "context_summary", "comparison", "previous_gap", "case_refs", "recall", "held_back"):
             decision.pop(key, None)
+        independent = [ref for ref in surviving[row.id] if ref["id"].startswith(("job:", "resume:", "project:", "limit:"))]
+        if independent:
+            # 保留独立引用的来历，以后撤回另一份文件时还能找到它。
+            decision["case_refs"] = independent
         update = {**old, "decision": decision}
+        if row.id in lost:
+            decision.pop("basis_quote", None)
+            update.pop("lead_in", None)
+        if row.id in lost or old.get("followup_question") in lines:
+            update.update(followup_question=notice, next_step=notice)
         if old.get("question_id") in removed_turns:
             # 切换项目沿用逻辑题号，旧题号可能正是甲项目的回答ID。切断旧边，不能误删乙的独立原话。
             update["question_id"] = question_keys[old["question_id"]]
             if not old.get("control") and previous_project == project:
                 update["question"] = old["question"]
             else:
-                update["question"] = "原问题引用的材料已撤回"
+                update["question"] = notice
+        if old.get("question_id") in questions or old.get("question") in lines:
+            update["question"] = notice
+        if (old.get("origin") or {}).get("text") in lines:
+            update.pop("origin")
         if old.get("next_question_id") in removed_turns:
             update["next_question_id"] = question_keys[old["next_question_id"]]
         previous_project = project
