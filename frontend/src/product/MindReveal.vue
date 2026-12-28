@@ -1,11 +1,11 @@
 <script setup lang="ts">
-/** 猜完之后。错了指出是哪一行，对了告诉他哪些话可以放心说，说不准就直说。 */
+/** 猜完之后，对照问过的题和没问到的行。 */
 import { computed, onMounted, ref } from 'vue';
 import { Check, Copy, Download, Play, RotateCcw } from 'lucide-vue-next';
 import LineRun from './LineRun.vue';
 import OutcomeView from './OutcomeView.vue';
 import RichText from './RichText.vue';
-import { mind, readSeconds, sides, speakable, type Session, type Trace } from './mind';
+import { alignedTitle, mind, readSeconds, sides, speakable, type Session, type Trace } from './mind';
 import { errText } from './model';
 
 /** still是没有后端的试看页：走过的行放录好的，不记清单，也不给补丁。 */
@@ -18,7 +18,6 @@ const pair = computed(() => sides(verdict.value.diff || []));
 const read = readSeconds(props.session.id);
 /** 说不准时不替他打包票，只展示逐题对照。 */
 const safe = computed(() => (verdict.value.kind === 'unclear' ? [] : speakable(marks.value.rows)));
-const open = computed(() => marks.value.rows.filter((row) => row.state === 'open'));
 const best = computed(() => rows.value[(verdict.value.evidence || [0])[0]]);
 const traces = ref<Trace[]>([]);
 const busy = ref('');
@@ -34,8 +33,7 @@ const title = computed(() => {
   if (v.retest === 'practised') return '这次对了，明天再来一次才算数';
   if (v.retest === 'slipped') return '同一类地方，又看错了一次';
   if (v.kind === 'gap') return `第${v.line}行，和你想的不一样`;
-  if (v.kind === 'aligned' && v.slips?.length) return `大体没看错，有${v.slips.length}题和真实结果对不上`;
-  if (v.kind === 'aligned') return open.value.length ? '问到的地方，你都没看错' : '你心里的这份代码，和真实的一致';
+  if (v.kind === 'aligned') return alignedTitle(rows.value);
   return '这几题还说不准';
 });
 const markLines = (side: 'mine' | 'real') => (verdict.value.diff || []).filter((l) => l.kind === side).map((l) => l[side]!);
@@ -83,7 +81,8 @@ function save() {
   <main class="lz-board mind-reveal" :data-kind="verdict.kind">
     <p class="lz-note">{{ session.title }} · {{ read && verdict.kind === 'gap' ? '你读了' + read + '秒，觉得看懂了。' : '' }}猜了{{ rows.length }}题，对了{{ rows.filter((r) => r.matched).length }}题</p>
     <h1 ref="heading" tabindex="-1">{{ title }}</h1>
-    <p v-if="verdict.kind === 'aligned' && verdict.slips?.length" class="lz-note">对不上的是第{{ verdict.slips.map((n) => n + 1).join('、') }}题。几题连起来不像同一处误解，更像手滑，下面逐题对照里能看到。</p>
+    <p v-if="verdict.kind === 'aligned' && verdict.slips?.length" class="lz-note">第{{ verdict.slips.map((n) => n + 1).join('、') }}题和运行结果对不上，下面可以逐题对照。</p>
+    <p v-if="marks.unasked.length" class="lz-note">这次没问到第{{ marks.unasked.join('、') }}行。</p>
     <p v-if="issue" class="lz-error" role="alert">{{ issue }}</p>
 
     <template v-if="verdict.kind === 'gap'">
@@ -180,15 +179,12 @@ function save() {
 
     <section v-if="safe.length" class="lz-card mind-safe">
       <div>
-        <h2>{{ verdict.kind === 'aligned' ? '这些话，面试时可以放心说' : '这些地方你没看错' }}</h2>
+        <h2>问到的这些，你说对了</h2>
         <p class="lz-note">每一句后面都有一道你有把握答对的题，结果来自真实执行。</p>
       </div>
       <ul class="mind-list">
         <li v-for="m in safe" :key="m.fact"><b>第{{ m.line }}行</b><RichText :text="m.fact" /><small>第{{ m.proof.map((n) => n + 1).join('、') }}题</small></li>
       </ul>
-      <details v-if="open.length" :open="verdict.kind === 'aligned'"><summary>还没问到的{{ open.length }}处，先别说得太满</summary>
-        <ul class="mind-list"><li v-for="m in open" :key="m.belief"><b>第{{ m.line }}行</b><RichText :text="m.fact" /></li></ul>
-      </details>
     </section>
 
     <details class="lz-card mind-history">

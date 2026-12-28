@@ -1576,7 +1576,7 @@ def _strange(expect: str, when: str, text: str) -> bool:
     return any(v not in {None, 0, ""} and (repr(v) not in when if isinstance(v, (int, float)) and not isinstance(v, bool) else isinstance(v, str) and v not in text and v not in when) for v in inner)
 
 
-def _claims(bench: Bench, shown: list[dict], when: str, lead: str, implied: str, least: int) -> list[dict]:
+def _claims(bench: Bench, shown: list[dict], names: list[str], when: str, lead: str, implied: str, least: int) -> list[dict]:
     """在when说的情形里能说的话：原代码的共同点是真话，改动过的版本的共同点是抱着那种误解的人会说的话。
 
     after是推翻它的几个情形，whole说明它是不是在每一种情形里都不成立。
@@ -1584,7 +1584,7 @@ def _claims(bench: Bench, shown: list[dict], when: str, lead: str, implied: str,
     # 改坏代码时冒出来的UnboundLocalError之类，没有人会当成这个函数的行为来说
     sensible = {""} | {o["v"] for o in (bench.outcomes[r["base"]] for r in bench.scenarios) if o["o"] == "raise"}
     sensible |= {s["raise"].rsplit(".", 1)[-1] for r in bench.scenarios for k, s in r["knobs"].items() if k.startswith("!") and "raise" in s}
-    names, premise = bench.names()["calls"], compile_rule(when, "when")
+    premise = compile_rule(when, "when")
     about, repeated = _about(premise.used), "repeated" in when
     rows = [i for i, r in enumerate(bench.scenarios) if about(r) and ("@repeat" in r["knobs"]) == repeated and _quiet(premise, bench.outcomes[r["base"]], r)]
     if len(rows) < least:
@@ -1625,7 +1625,10 @@ def propose(bench: Bench) -> list[dict]:
     whole = bench
     bench = replace(bench, scenarios=[r for r in bench.scenarios if "@before" not in r["knobs"]])  # 考人的话只说单独一次调用
     shown = [_shown(bench, r) for r in bench.scenarios]
-    first = [(when, lead, _claims(bench, shown, when, lead, implied, 2)) for when, lead, implied in situations(bench)]
+    # 改动版才出现的调用可能只是把字典取值当成了外部调用，不能据此断言原代码从不调用它。
+    seen = {pretty(p) for r in bench.scenarios for k, p, _ in bench.outcomes[r["base"]]["e"] if k == "call"}
+    names = [n for n in bench.names()["calls"] if n in seen]
+    first = [(when, lead, _claims(bench, shown, names, when, lead, implied, 2)) for when, lead, implied in situations(bench)]
     out = {(r["when"], r["expect"]): r for *_, rows in first for r in rows if r["whole"] and not r["stuck"]}
     usual = {(r["expect"], r["truth"]) for r in out.values() if r["when"] == "normal"}  # 平常就这样的，换个情形再说一遍没有意思
     tried = {}
@@ -1635,7 +1638,7 @@ def propose(bench: Bench) -> list[dict]:
         best = {}
         for option in dict.fromkeys(options):
             if option not in tried:
-                tried[option] = [r for r in _claims(bench, shown, *option, 1) if r["whole"] and not r["stuck"] and (r["expect"], r["truth"]) not in usual]
+                tried[option] = [r for r in _claims(bench, shown, names, *option, 1) if r["whole"] and not r["stuck"] and (r["expect"], r["truth"]) not in usual]
             for r in tried[option]:
                 rank = r.get("family") == "negate", -r["rows"], len(r["text"])
                 if not r["truth"] and wanted(r) and (r["expect"] not in best or rank < best[r["expect"]][0]):

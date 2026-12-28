@@ -179,7 +179,6 @@
    "logic",
    "missing",
    "negate",
-   "repeat",
    "swallow"
   ]
  },
@@ -295,7 +294,6 @@
    "guard_drop",
    "missing",
    "negate",
-   "repeat",
    "rethrow",
    "swallow"
   ]
@@ -346,7 +344,6 @@
    "guard_drop",
    "missing",
    "negate",
-   "repeat",
    "scope"
   ]
  },
@@ -383,7 +380,6 @@
    "guard_drop",
    "missing",
    "negate",
-   "repeat",
    "rethrow",
    "swallow"
   ]
@@ -401,7 +397,6 @@
    "guard_drop",
    "negate",
    "order",
-   "repeat",
    "rethrow",
    "swallow"
   ]

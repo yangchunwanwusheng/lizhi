@@ -62,7 +62,7 @@ const start = (pick: Pick, from: string) =>
     if (from === 'paste') writeDraft('lz.code');
   });
 const reopen = (item: Brief) => act('open', async () => show(await mind.read(item.id)));
-const kindText = (item: Brief) => item.state === 'asking' ? '还没猜完' : item.kind === 'gap' ? '找到一处差异' : item.kind === 'aligned' ? '理解一致' : '说不准';
+const kindText = (item: Brief) => item.state === 'asking' ? '还没猜完' : item.kind === 'gap' ? '找到一处差异' : item.kind === 'aligned' ? '这几题没发现明显误解' : '说不准';
 onMounted(async () => {
   if (!props.signed) return;
   await refresh();

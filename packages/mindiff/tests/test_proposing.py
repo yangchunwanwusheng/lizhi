@@ -111,6 +111,56 @@ def lines(name):
     return bench, propose(bench)
 
 
+def test_a_lookup_can_return_before_the_second_write():
+    from mindiff.analysis import cut
+    from mindiff.variants import build_variants
+
+    source = """
+def save(key, store):
+    old = store.lookup(key)
+    if old is not None:
+        return old
+    return store.insert(key)
+"""
+    assert not any(v.memo for v in build_variants(cut(source, "save")))
+    plain = "def save(key, store):\n    value = str(key)\n    return store.insert(value)\n"
+    assert [v.line for v in build_variants(cut(plain, "save")) if v.memo] == [3]
+
+
+def test_a_zero_limit_still_allows_empty_rows_and_missing_keys():
+    source = """
+def merge_totals(rows, minimum=10, skip=()):
+    totals = {}
+    for row in rows:
+        name = row["name"].strip()
+        if name in skip:
+            continue
+        amount = row.get("amount") or 0
+        if amount < 0:
+            amount = 0
+        totals[name] = totals.get(name, 0) + amount
+    kept = []
+    for name, total in totals.items():
+        if total >= minimum:
+            kept.append((name, total))
+    kept.sort(key=lambda item: item[1], reverse=True)
+    return kept
+"""
+    bench = asyncio.run(build_bench(source, "merge_totals"))
+    when = "exact('minimum') == '0' and normal"
+    result = check(bench, when, "raised == ''")
+    assert result["status"] == "refuted"
+    assert any(e["view"]["head"] == "抛出`KeyError`" for e in result["examples"])
+    cases = [s for s in bench.scenarios if s["knobs"].get("minimum") == {"v": 0}]
+    assert any(s["knobs"].get("rows") == {"n": 0} and bench.outcomes[s["base"]]["v"] == "[]" for s in cases)
+    assert any(s["knobs"].get("rows") == {"n": 1} and bench.outcomes[s["base"]].get("m") == "'name'" for s in cases)
+    claims = propose(bench)
+    assert {r["truth"] for r in claims} == {True, False}
+    for r in claims:
+        if r["when"].startswith("exact('minimum')") and r["when"].count("exact(") == 1:
+            assert r["expect"] not in {"raised == ''", "raised == 'KeyError'", "returned == '[]'"}, r
+
+
 @pytest.mark.parametrize(("name", "fair"), [
     ("run_once", "`job.run`"), ("reserve_stock", "返回`True`"), ("guarded_call", "`service.call`"), ("handle_message", "`'retry'`"), ("split_text", "空列表"),
 ])

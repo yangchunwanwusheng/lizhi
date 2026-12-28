@@ -30,7 +30,7 @@ export type Session = {
   id: string; state: 'asking' | 'done'; title: string; entry: string; mode: 'closed' | 'open'; origin: Origin; mission_id: string | null;
   code: { text: string; line: number }; explored: number; versions: number; skipped: string[]; answered: number; focus: string[];
   retest_of: string | null; question?: Question; words?: boolean; verdict?: Verdict; history?: Answered[];
-  coverage?: { total: number; ruled_out: number; rows: Mark[] }; resolution?: Resolution | null;
+  coverage?: { total: number; ruled_out: number; rows: Mark[]; unasked: number[] }; resolution?: Resolution | null;
 };
 export type Brief = {
   id: string; title: string; entry: string; state: Session['state']; kind: Verdict['kind'] | null; origin: Origin; answered: number;

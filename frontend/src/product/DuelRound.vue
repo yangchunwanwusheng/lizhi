@@ -45,9 +45,10 @@ const mark = (x: Round['items'][number]) => (x.stance === undefined ? '' : x.sta
         <button class="lz-secondary" :disabled="!!busy" @click="emit('answer', item.n, false)"><X />不对</button>
       </div>
       <div v-else class="duel-reveal" :data-right="right" role="status">
-        <h3>{{ right ? (item.truth ? '对，代码就是这样' : '听出来了，这句是错的') : item.truth ? '这句其实是对的' : '这句是错的，你点头了' }}</h3>
+        <h3 v-if="item.truth">试过的{{ item.matched }}种情形都是这样</h3>
+        <h3 v-else>{{ right ? '听出来了，这句是错的' : '这句是错的，你点头了' }}</h3>
         <template v-if="item.truth">
-          <p>符合这个前提的{{ item.matched }}种情形，全都是这样。<template v-if="item.props?.length">分别试过改动第{{ item.props.map((r) => r.line).join('、') }}行，在对应情形下结果和这句话对不上。</template></p>
+          <p v-if="item.props?.length">分别试过改动第{{ item.props.map((r) => r.line).join('、') }}行，在对应情形下结果和这句话对不上。</p>
         </template>
         <template v-else-if="item.proof">
           <p><RichText :text="item.proof.conditions.join('，')" />时，实际会：</p>
@@ -71,7 +72,7 @@ const mark = (x: Round['items'][number]) => (x.stance === undefined ? '' : x.sta
       <p v-else-if="round.nodded" class="lz-note">面试官有时会故意说错，也可能真的记混了。先想代码会怎么走，再决定点不点头。</p>
       <ul class="duel-list">
         <li v-for="x in round.items" :key="x.n" :data-mark="mark(x)">
-          <button @click="emit('look', x.n)"><component :is="x.stance === x.truth ? Check : X" /><span><RichText :text="x.text" /></span><small>{{ x.truth ? '对的' : '错的' }}</small></button>
+          <button @click="emit('look', x.n)"><component :is="x.stance === x.truth ? Check : X" /><span><RichText :text="x.text" /></span><small>{{ x.truth ? `试过的${x.matched}种情形都符合` : '有反例' }}</small></button>
         </li>
       </ul>
       <div class="lz-row">

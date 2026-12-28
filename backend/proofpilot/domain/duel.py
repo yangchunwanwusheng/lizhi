@@ -633,7 +633,7 @@ async def keep_round(db, board: Board, round_id: str, number: int) -> gaps.Gap:
         raise InvalidInputError("这句你判断对了，不用记。")
     shown = show_round(board, row)["items"][number]
     if item["truth"]:
-        return await _record(db, board, "不是这样：" + item["text"], "代码确实是这样", item["family"], shown["line"], [], round_id)
+        return await _record(db, board, "不是这样：" + item["text"], f"试过的{shown['matched']}种情形都是这样", item["family"], shown["line"], [], round_id)
     proof = shown["proof"]
     return await _record(db, board, item["text"], shown["fact"], item["family"], shown["line"],
                          [{"when": proof["conditions"], "said": item["text"], "real": proof["view"]["head"]}], round_id)

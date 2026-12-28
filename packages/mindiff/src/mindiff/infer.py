@@ -4,6 +4,7 @@
 下一题选能最大程度区分剩余假设的场景。没有足够证据时如实说不确定。
 """
 
+import ast
 import hashlib
 import math
 import re
@@ -326,6 +327,17 @@ def judge(deck: Deck, answers: list[dict], belief: dict[str, float], ended: bool
     return {"kind": "unclear", "confidence": round(max(belief.values()), 3), "slips": wrong, "rivals": [k for k in ranked[:3] if belief[k] >= 0.05]}
 
 
+def statement_lines(deck: Deck) -> list[int]:
+    """按语句的起始行列出函数体，跳过定义、注释和说明文字。"""
+    return sorted({
+        deck.origin_line + node.lineno - deck.first_line
+        for node in ast.walk(ast.parse(deck.text))
+        if isinstance(node, (ast.stmt, ast.ExceptHandler)) and deck.first_line <= node.lineno <= deck.last_line
+        and not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+        and not (isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant))
+    })
+
+
 def coverage(deck: Deck, answers: list[dict]) -> dict:
     """按代码行汇总。答对过能把某种误解区分开的题，才算排除了它。没把握的、说不准的都不算。"""
     after = posterior(deck, answers)
@@ -347,7 +359,11 @@ def coverage(deck: Deck, answers: list[dict]) -> dict:
         rows.append({
             "id": v["id"], "line": v["line"], "family": v["family"], "belief": v["belief"], "fact": v["fact"], "state": state, "proof": proof,
         })
-    return {"total": len(rows), "ruled_out": sum(r["state"] == "ruled_out" for r in rows), "rows": rows}
+    # 这一行改了，题目的答案也会变，才算问到了。没有对应误解的语句也要列出来。
+    touched = {vid for a in answers for vid in deck.scenarios[a["scenario"]]["cells"]}
+    asked = {deck.origin_line + v["line"] - 1 for v in deck.variants if v["id"] in touched}
+    return {"total": len(rows), "ruled_out": sum(r["state"] == "ruled_out" for r in rows), "rows": rows,
+            "unasked": [n for n in statement_lines(deck) if n not in asked]}
 
 
 def history(deck: Deck, answers: list[dict]) -> list[dict]:

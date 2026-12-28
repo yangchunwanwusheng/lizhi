@@ -547,7 +547,7 @@ function practice(task: string, mode: 'code' | 'vibe', turn?: string) {
 }
 const questions = computed(() => Object.fromEntries(rows.value.map((t) =>
   [t.turn_id, { label: turnLabels.value[t.turn_id], question: titleOf(t) }])));
-const answered = computed(() => eligible.value.map((t) => ({ id: t.turn_id, label: turnLabels.value[t.turn_id], question: askedOf(t).slice(0, 40) })));
+const answered = computed(() => eligible.value.map((t) => ({ id: t.turn_id, label: turnLabels.value[t.turn_id], question: titleOf(t).slice(0, 40) })));
 /** 答完之后面试官说的那句，是追问、提示还是解释。 */
 const nextTitle = (t: ReviewOriginalTurn) => (t.stage_id === 'questions' ? '面试官回应' : t.decision?.help?.told ? '面试官先讲了关键的一步' : t.decision?.help?.level ? '面试官接着给了提示' : t.decision?.explain ? '面试官接着作了解释' : '接下来的问题');
 // 同一道题答过几次的，讲评和要补的地方合在一条里，点开哪一次都看得到。

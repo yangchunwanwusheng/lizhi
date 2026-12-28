@@ -677,7 +677,10 @@ class Catalogue:
             )
             if touched:
                 guard = f"{_indent(first)}if not {name}:\n{_indent(first)}    return {value}\n"
-                self.add("guard_add", first, self.src.edit((a, a, guard)), "empty.param", 0.6, name=name, value=value)
+                # 多行推导式先读迭代对象，出错时还没走到赋值那一行。
+                value_node = getattr(first, "value", None)
+                at = value_node.generators[0].iter if isinstance(value_node, (ast.ListComp, ast.DictComp, ast.SetComp, ast.GeneratorExp)) else first
+                self.add("guard_add", at, self.src.edit((a, a, guard)), "empty.param", 0.6, name=name, value=value)
         for _, body in _bodies(self.fn):
             for stmt, following in zip(body, body[1:], strict=False):
                 value_node = getattr(stmt, "value", None)
@@ -815,11 +818,18 @@ class Catalogue:
                 self.add("shared", self.fn, text, "shared", 1.0, name=arg.arg)
 
     def repeat(self):
-        if any(self._outside(c, WRITES) for c in _calls(self.fn)):
-            first = self._first()
-            a, _ = self.src.block(_lead(first), first.end_lineno)
-            shown = self.src.edit((a, a, f"{_indent(first)}{REPEAT_NOTE.get(self.lang, REPEAT_NOTE['en'])}\n"))
-            self.add("repeat", first, shown, "repeat", 0.7, memo=True)
+        writes = [c for c in _calls(self.fn) if self._outside(c, WRITES)]
+        if not writes:
+            return
+        # 查到旧记录就返回时，再查一次不能说明重复写入。更新已有记录也算写。
+        write = min(writes, key=lambda c: c.lineno)
+        for node in ast.walk(self.fn):
+            if isinstance(node, ast.Return) and node.lineno < write.lineno and not any(self._outside(c, WRITES | {"update"}) for c in _calls(node)):
+                return
+        first = self._first()
+        a, _ = self.src.block(_lead(first), first.end_lineno)
+        shown = self.src.edit((a, a, f"{_indent(first)}{REPEAT_NOTE.get(self.lang, REPEAT_NOTE['en'])}\n"))
+        self.add("repeat", write, shown, "repeat", 0.7, memo=True)
 
     def normalize(self):
         """文本比较时，模拟“我以为会忽略大小写和首尾空格”。"""

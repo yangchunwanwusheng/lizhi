@@ -100,12 +100,15 @@ def session_markdown(*, profile, turns, feedback, review, corrections, retry_not
         replaced = turn.get("corrected_by")
         head = f"第{position}问" if position else ("后来更正过的回答" if replaced else "对话记录")
         item = by_turn.get(key, {})
-        lines = [f"### {head} · {turn.get('question', '')}"]
+        root = questions.of(turn)
+        lines = [f"### {head} · {root['question']}"]
         if source := item.get("source_diff"):
             lines.extend(["题面代码：", *_code(source)])
         if turn.get("withdrawn"):
             blocks.append([*lines, "这一答已撤回。"])
             continue
+        if root.get("asked") and root.get("hint"):
+            lines.extend(["作答前的提示或追问", _quoted(root["asked"])])
         lines.extend(["我的回答：", _quoted(turn.get("answer") or "")])
         if turn.get("muted"):
             blocks.append([*lines, "你停用了这一答，没有评。"])

@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dueText, sharedSteps, speakable, sides, tally } from '../src/product/mindText.ts';
+import { alignedTitle, dueText, sharedSteps, speakable, sides, tally } from '../src/product/mindText.ts';
+
+test('the summary counts only answers that matched', () => {
+  const rows = Array.from({ length: 3 }, () => ({ matched: true }));
+  assert.equal(alignedTitle(rows), '问到的3题，你都没看错');
+  assert.equal(alignedTitle([...rows, { matched: false }]), '问到的4题，你答对了3题');
+});
 
 const mark = (over) => ({ line: 1, family: 'guard_drop', family_name: '', belief: '', fact: '', state: 'ruled_out', proof: [0], ...over });
 

@@ -1,4 +1,4 @@
-/** 脑内代码的浏览器走查：猜错会定位到行并进入错位清单，猜对能看到可以放心说的话。 */
+/** 脑内代码的浏览器走查：猜错会定位到行并进入错位清单，猜对能看到问过的内容。 */
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import path from 'node:path';

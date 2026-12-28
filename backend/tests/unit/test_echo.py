@@ -6,6 +6,25 @@ LINES = [{"id": 0, "who": "them", "text": "你负责哪部分，规划是谁做�
 POINT = [{"id": "p1", "text": "规划是队友做的"}]
 
 
+def test_sample_points_match_what_the_speaker_actually_said():
+    expected = {
+        "agent": ["partly", "full", "no"],
+        "rag": ["full", "no", "no"],
+        "lora": ["full", "no", "no"],
+    }
+    for sample in echo.samples():
+        record = sample["recorded"]
+        rows = echo.picture(record)["rows"]
+        assert sample["points"] == [row["text"] for row in rows] == [q["truth"] for q in record["log"]["questions"]]
+        assert [row["said"] for row in rows] == expected[sample["name"]]
+        for row, check in zip(rows, record["log"]["check"], strict=True):
+            assert check["id"] == row["id"]
+            if row["said"] == "no":
+                assert row["stage"] == "unsaid" and not row["spans"] and not check["quote"]
+            else:
+                assert row["spans"] and check["quote"] in sample["text"]
+
+
 def log(said="full", quote="规划是队友做的", choices=("A", "A", "A"), states=("full", "full", "full"), basis="规划是队友做的"):
     who = list(echo.LISTENERS)
     return {

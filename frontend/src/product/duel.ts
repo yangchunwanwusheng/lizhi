@@ -113,5 +113,5 @@ export function versus(run: Duel) {
 export function tally(round: Round) {
   const wrong = round.items.filter((x) => x.truth === false).length;
   if (round.nodded) return round.items.length + '句里TA说错了' + wrong + '句，你跟着点了' + round.nodded + '次头';
-  return round.denied ? 'TA说错的你都听出来了，但有' + round.denied + '句对的被你否了' : 'TA说错的' + wrong + '句，你一句都没放过';
+  return round.denied ? '你还否定了' + round.denied + '句暂时没找到反例的话' : 'TA说错的' + wrong + '句，你一句都没放过';
 }

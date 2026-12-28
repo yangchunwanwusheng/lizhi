@@ -58,9 +58,16 @@ PYPI_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple NPM_REGISTRY=https://registr
 |---|---|
 |`port is already allocated`|端口被占了，用上表的变量换一个|
 |卡在下载，或者提示连接超时|换下载源|
-|提示`Cannot connect to proxy`或`Network is unreachable`|容器在走一个连不上的代理，换下载源也没用。看两处：Docker Desktop设置里的代理，和`~/.docker/config.json`（Windows是`%USERPROFILE%\.docker\config.json`）里的`proxies`，后面这处会写进每个容器。把代理程序打开，或者改成能用的地址，再运行一次启动命令|
+|提示`Cannot connect to proxy`或`Network is unreachable`|构建时报`Cannot connect to proxy`，通常是Docker把本机代理带进了构建。能直连下载源时，按下方命令只清空本次构建的代理。需要代理时，检查Docker Desktop的代理设置和`~/.docker/config.json`（Windows是`%USERPROFILE%\.docker\config.json`）里的`proxies`，确认地址可用。|
 |某个容器`unhealthy`|`docker compose logs api`或`docker compose logs jiuwen`看最后几行|
 |页面能开，提问像在念提纲|没配模型，或者没读到。打开`/api/system/ready`，`llm_configured`应为`true`，`workflow_state`应为`ready`|
+
+只清空这次构建的代理，构建完成后再启动。
+
+```bash
+docker compose build --build-arg HTTP_PROXY= --build-arg HTTPS_PROXY= --build-arg http_proxy= --build-arg https_proxy=
+docker compose up -d --wait
+```
 
 ## 给别人用之前
 

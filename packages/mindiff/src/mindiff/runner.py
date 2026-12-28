@@ -15,6 +15,7 @@ import copy
 import dis
 import functools
 import hashlib
+import itertools
 import json
 import posixpath
 import re
@@ -947,6 +948,9 @@ class Probe:
             need = key + 1 if key >= 0 else -key
             return self._pp_resolve({"n": max(2, int(need))}, {"n": int(need) - 1}, {"n": int(need)})[key]
         path = f"{self._pp_path}[{short(key)}]"
+        if MODE["values"] and type(key) is str and _root(path) in self._pp_world.takes and "(" not in path:
+            # 遍历传入的记录时，直接下标取的键也可能缺失。
+            self._pp_world.want(path, {"absent": 1})
         found, spec = self._pp_world.lookup(path)
         if found and "absent" in spec:
             self._pp_world.used[path] = spec
@@ -7128,6 +7132,25 @@ def arguments(fn, world, skip=0, prefix="", named=False):
     return (args, kwargs, params) if named else (args, kwargs)
 
 
+def _empty_inputs(world):
+    """在原有探查次数内，优先把空容器和缺键与其他参数的边界值一起试。"""
+    empty = []
+    for path, choices in world.wants.items():
+        if path in world.takes:
+            empty.extend({path: spec} for spec in choices if spec.get("n") == 0 or spec.get("size") == 0)
+        elif {"absent": 1} in choices and (item := re.fullmatch(r"(\w+)\[0\]\['(\w+)'\]", path)) and item[1] in world.takes:
+            empty.append({item[1]: {"n": 1}, path: {"absent": 1}})
+            if {"v": ""} in choices:
+                # 只给这一项，其他键都缺。提问时能把这条记录原样说清楚。
+                empty.append({item[1]: {"v": [{item[2]: ""}]}})
+    yield from empty
+    for name, choices in world.wants.items():
+        if name in world.takes:
+            for spec in choices:
+                if type(spec.get("v")) in (int, float):
+                    yield from ({**case, name: spec} for case in empty if name not in case)
+
+
 def explore(program, hints, handled, limit, variants=(), late=lambda: False):
     """从默认场景出发，每次改动一个取值，直到没有新的分歧线索或达到上限。"""
     seen, queue, found, shapes, usual, lent, reach, stuck = set(), [({}, 0)], [], {}, set(), set(), 0, False
@@ -7169,6 +7192,8 @@ def explore(program, hints, handled, limit, variants=(), late=lambda: False):
         shapes[shape] = shapes.get(shape, 0) + 1
         if depth and shapes[shape] > (5 if worded else 8):
             continue
+        if not depth and MODE["values"]:
+            queue.extend((case, 1) for case in itertools.islice(_empty_inputs(world), 20))
         wants = dict(world.wants)
         if depth <= 1 and result["o"] != "loop":  # 原代码都停不下来的取值，每个改动版再各跑一遍，时间就全花在这上面了
             for other in programs[1:]:

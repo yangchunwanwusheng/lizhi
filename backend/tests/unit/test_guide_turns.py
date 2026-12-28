@@ -391,6 +391,29 @@ async def test_offline_still_answers_and_helps(monkeypatch):
         assert not sent and key in out["decision"] and out["followup_question"].endswith("？" if key == "help" else guide.UNSURE["term"][0])
 
 
+@pytest.mark.parametrize("stage", ["intro", "match"])
+async def test_offline_hints_link_experience_to_the_role(monkeypatch, stage):
+    ctx = setup(monkeypatch, stage, online=False)
+    out, sent = await say(ctx, "给点提示", question="请讲讲你和这个岗位相关的经历。")
+    assert not sent and out["control"] and out["decision"]["help"] == {"level": 1, "asked": True}
+    line = out["followup_question"]
+    assert "做过" in line and "岗位" in line, line
+
+
+@pytest.mark.parametrize(("stage", "said", "answered"), [
+    ("resume", "我这样理解对吗？", False),
+    ("project", "只要请求出错，它都会重试三次，我这样理解对吗？", True),
+    ("knowledge", "读写两边都得拿锁。这样说对吗？", True),
+])
+async def test_offline_checks_ask_for_evidence_without_judging(monkeypatch, stage, said, answered):
+    out, sent = await say(setup(monkeypatch, stage, online=False), said)
+    line = out["followup_question"]
+    assert not sent and "核对不了" in line and "依据" in line, line
+    assert out["decision"]["explain"] == {"kind": "check", "source": "none"}
+    assert bool(out.get("control")) != answered
+    assert out["answer"] == (said if answered else "")
+
+
 KEY_STEP = "提交前先生成一个单号，两次都带着它，后端认单号，就不会扣两次。"
 
 

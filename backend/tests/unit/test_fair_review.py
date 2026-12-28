@@ -147,6 +147,14 @@ def test_conditions_belong_to_the_question(question):
     assert bare_question(question) == question
 
 
+def test_export_titles_keep_the_question_before_a_hint():
+    turns = [{**t, "answer_position": i} for i, t in enumerate(questions.with_questions(session()), -1)]
+    text = session_markdown(profile={}, turns=turns, feedback=None, review=[], corrections=[], retry_notes={}, online=False, waiting=None)
+    titles = [line for line in text.splitlines() if line.startswith("### 第")]
+    assert titles[:2] == [f"### 第{i}问 · {ORIGINAL}" for i in (1, 2)]
+    assert "提示" in text and "tries传什么值时，一次都不执行？" in text
+
+
 @pytest.mark.asyncio
 async def test_notes_and_practice_show_the_clean_original_question():
     turns = [{**t, "answer_position": i} for i, t in enumerate(notes.review_turns(session()), -1)]

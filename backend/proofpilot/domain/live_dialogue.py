@@ -829,7 +829,7 @@ def _fresh_question(out, turns, sid, stage, english):
     if not text.startswith(opener) or turn_rules.same_core(opener, asked):
         opener = ""
     if decision.get("help"):
-        line = guide.narrowed(decision["help"]["level"], asked, english, sid)
+        line = guide.narrowed(decision["help"]["level"], asked, english, sid, stage["id"])
     elif decision.get("explain") or out.get("next_action") in {"control", "finish", "answer"}:
         line = guide.CONTINUE[english] if out.get("next_action") not in {"finish", "answer"} else ""
     else:
@@ -1101,6 +1101,12 @@ async def _respond(mission_id, plan, stage, turns, question, body, pace, last, g
         english=english, strict=strict, online=online, generate=generate, sid=sid, chain=chain, level=level, taught=taught, make_up=make_up, last=room, closing=closing,
         case=pace.get("case"), origin=standing.origin, style=style, easy=easy, form=form, half=False, runs=runs, unrun=unrun,
         recalled="", asking=adrift, fillers=guide.only_fillers(body.answer))
+    if not online and cue.asks == "check" and not runs:
+        out = _handed_back(scene, "explain", "check", {})
+        if cue.answered:
+            _as_answer(out, scene)
+            out["next_action"] = "clarify"
+        return out
     if scene.fillers:
         scene.level = guide.NARROW
         if bluff or not normal:
@@ -2630,6 +2636,8 @@ def _words(scene, action, kind, result, level, *, evidence=(), locators=None):
         from proofpilot.domain import live_check
 
         return live_check.at_once(scene.runs["known"]) if scene.runs["known"] else guide.WILL_RUN[english], "", "run"
+    elif kind == "check" and not scene.online:
+        return guide.NO_MODEL[english], "", "none"
     elif kind in {"check", "nod"} and scene.unrun:
         return guide.not_run(scene.unrun, english), "", "none"
     elif kind == "past" or guide.forgets(raw) and guide.asks_memory(scene.body.answer):
@@ -2769,7 +2777,7 @@ def _after_explanation(scene, kind, reply, line):
         focus = re.sub(r"哪(?:一)?[个本次条台张份种件]|这时候?|这次|你会|你打算", " ", line)
         if (same_topic(focus, original) or same_topic(focus, reply)) and not _already_asked(line, asked):
             return line
-    if guide.invites(reply):
+    if guide.invites(reply) or reply == guide.NO_MODEL[scene.english]:
         return ""
     count = sum(1 for t in here if (t.get("next_question_id") or t.get("question_id")) in scene.chain)
     return guide.go_on(count, scene.taught, scene.english, told=kind == "usual")
@@ -2794,8 +2802,7 @@ def _handed_back(scene, action, kind, result, *, level=0, topic=None, prompt=Non
         if not kind:
             reply = ""
         elif not reply:
-            spare = guide.NO_MODEL if kind == "check" and not scene.online else guide.UNSURE[kind]
-            reply, source = spare[english] if scene.cue.asks or kind != "check" else "", "none"
+            reply, source = guide.UNSURE[kind][english] if scene.cue.asks or kind != "check" else "", "none"
         if reply and (not kept or kind in guide.ABOUT_ASKING or scene.taught and kind in guide.TRY_AGAIN):
             line = _after_explanation(scene, kind, reply, line)
             generated = source not in {"none", "run"} and kind != "past"
@@ -2814,7 +2821,7 @@ def _handed_back(scene, action, kind, result, *, level=0, topic=None, prompt=Non
         if not reply and not line:
             if result.get("reply") and not english and not guide.concrete_hint(result["reply"]):
                 level = guide.NARROW
-            line = guide.narrowed(level, [*earlier, question], english, scene.sid)
+            line = guide.narrowed(level, [*earlier, question], english, scene.sid, scene.stage["id"])
         line = line or guide.nudge(level, earlier, english, scene.sid)
     elif action == "reword":
         if not line or turn_rules.flat(line) == turn_rules.flat(scene.posed):

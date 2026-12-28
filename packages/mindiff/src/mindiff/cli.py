@@ -23,7 +23,8 @@ TEXT = {
     "zh": {
         "pick": "选一个函数", "inner": "{name}自己不做判断，把活交给了{inner}。下面从{name}调用，问的是{inner}里的行为。", "none": "这份代码里没有值得问的函数。", "when": "当", "ask": "这个函数会怎样？", "none_opt": "都不是", "unsure_opt": "说不准",
         "hint": "输入选项字母。没把握就在后面加问号，例如 b?", "number": "第{n}题", "again": "没看懂这个输入。", "then": "第二次调用：", "bye": "已退出，没有保存。",
-        "gap": "你脑中的代码和仓库里的代码，差在第{line}行。", "maybe": "你脑中的代码可能和仓库里的不一样，最可疑的是第{line}行。", "aligned": "你脑中的代码和仓库里的对得上。",
+        "gap": "你脑中的代码和仓库里的代码，差在第{line}行。", "maybe": "你脑中的代码可能和仓库里的不一样，最可疑的是第{line}行。", "aligned": "问到的{n}题，你都没看错。",
+        "partial": "问到的{n}题，你答对了{right}题。", "unasked": "没问到的行有第{lines}行。",
         "unclear": "这几次回答没有指向同一处，暂时说不清差在哪。", "mine": "你以为", "real": "实际", "evidence": "依据", "said": "你押的", "ran": "实际运行",
         "ruled": "{total}种常见误解里，已经排除{n}种。", "explore": "正在运行 {name} 的{what}……", "versions": "各种可能版本", "changed": "这次改动涉及的函数",
         "nochange": "这段改动里没有值得问的函数。", "supported": "成立", "refuted": "不成立", "vacuous": "没有检查到", "insensitive": "没有真正检验到",
@@ -34,7 +35,8 @@ TEXT = {
     "en": {
         "pick": "Pick a function", "inner": "{name} only passes the work on to {inner}. Calls go through {name}; the questions are about what {inner} does.", "none": "Nothing here is worth asking about.", "when": "When", "ask": "what does this function do?", "none_opt": "none of these", "unsure_opt": "not sure",
         "hint": "Type a letter. Add ? if you are guessing, e.g. b?", "number": "Question {n}", "again": "Sorry, I did not get that.", "then": "Second call: ", "bye": "Stopped. Nothing was saved.",
-        "gap": "The code in your head and the code in the repo differ on line {line}.", "maybe": "Your picture may differ from the code. Line {line} is the most likely spot.", "aligned": "The code in your head matches the code in the repo.",
+        "gap": "The code in your head and the code in the repo differ on line {line}.", "maybe": "Your picture may differ from the code. Line {line} is the most likely spot.", "aligned": "You got all {n} questions right.",
+        "partial": "You got {right} of {n} questions right.", "unasked": "Lines not covered by these questions include {lines}.",
         "unclear": "Your answers do not point to a single spot, so there is no verdict yet.", "mine": "in your head", "real": "in the repo", "evidence": "Evidence", "said": "you said", "ran": "it ran",
         "ruled": "{n} of {total} common misreadings ruled out.", "explore": "Running {name} in {what} ...", "versions": "many versions", "changed": "Functions touched by this change",
         "nochange": "Nothing in this change is worth asking about.", "supported": "holds", "refuted": "does not hold", "vacuous": "checked nothing", "insensitive": "does not really test this",
@@ -187,8 +189,13 @@ def report(screen: Screen, out: dict) -> None:
         screen.say()
         screen.say(f"{screen.t('mine')}: {out['belief']}", "red")
         screen.say(f"{screen.t('real')}: {out['fact']}", "green")
+    elif out["kind"] == "aligned":
+        n, right = len(out["history"]), sum(h["matched"] for h in out["history"])
+        screen.say(screen.t("aligned" if n == right else "partial", n=n, right=right), "bold", "green")
     else:
-        screen.say(screen.t(out["kind"]), "bold", *(("green",) if out["kind"] == "aligned" else ()))
+        screen.say(screen.t("unclear"), "bold")
+    if lines := out["coverage"]["unasked"]:
+        screen.say(screen.t("unasked", lines=("、" if screen.lang == "zh" else ", ").join(map(str, lines))), "dim")
     wrong = [h for h in out["history"] if not h["matched"] and h["choice"] != UNSURE]
     if wrong:
         screen.say()

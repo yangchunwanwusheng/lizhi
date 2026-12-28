@@ -45,7 +45,12 @@ export function sides(diff: DiffLine[], around = 1): { mine: Side[]; real: Side[
   return out;
 }
 
-/** 可以放心说的事实：答对过能区分对应误解的那一题，而且当时有把握。去掉重复。 */
+export function alignedTitle(rows: { matched: boolean }[]): string {
+  const right = rows.filter((row) => row.matched).length;
+  return `问到的${rows.length}题，你${right === rows.length ? '都没看错' : `答对了${right}题`}`;
+}
+
+/** 答对过能区分对应误解的那一题，而且当时有把握。去掉重复。 */
 export function speakable(rows: Mark[]): Mark[] {
   const seen = new Set<string>();
   const proven = rows.filter((row) => row.state === 'ruled_out' && !seen.has(row.fact) && seen.add(row.fact));

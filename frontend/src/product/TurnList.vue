@@ -3,7 +3,7 @@
 import { computed, ref, watch } from 'vue';
 import type { ReviewTurn } from '../api';
 import type { PlaybackTurn, StageGroup } from './reviewTurns';
-import { askedOf } from './sameQuestion';
+import { titleOf } from './sameQuestion';
 
 const props = defineProps<{
   rows: (PlaybackTurn & { review?: ReviewTurn })[];
@@ -21,7 +21,7 @@ const list = ref<HTMLElement>();
 const found = computed(() => {
   const words = search.value.toLowerCase().trim().split(/\s+/);
   return props.rows.filter((t) => {
-    const all = [t.question, t.answer, t.stage_title, t.host, ...(t.review?.answers || []).map((a) => a.answer)].join(' ').toLowerCase();
+    const all = [titleOf(t), t.question, t.answer, t.stage_title, t.host, ...(t.review?.answers || []).map((a) => a.answer)].join(' ').toLowerCase();
     return words.every((w) => all.includes(w));
   });
 });
@@ -84,7 +84,7 @@ watch(list, (box, _, onCleanup) => {
           <span>{{ labels[t.turn_id] }} · {{ t.stage_title || '项目追问' }}{{ t.runs.length ? ' · 有实战' : '' }}{{ t.correction_of ? ' · 更正' : '' }}{{ aided.includes(t.turn_id) ? ' · 提示后答出' : '' }}{{ t.withdrawn ? ' · 已撤回' : t.muted ? ' · 已停用' : '' }}</span>
           <b v-if="marks[t.turn_id]" :data-tone="marks[t.turn_id].tone">{{ marks[t.turn_id].text }}</b>
         </small>
-        <span class="ask">{{ t.stage_id !== 'questions' ? askedOf(t) : t.withdrawn ? '这一问你撤回了' : t.answer.replaceAll('`', '') }}</span>
+        <span class="ask">{{ t.stage_id !== 'questions' ? titleOf(t) : t.withdrawn ? '这一问你撤回了' : t.answer.replaceAll('`', '') }}</span>
       </button>
     </div>
   </nav>

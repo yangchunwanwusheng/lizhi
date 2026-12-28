@@ -1587,7 +1587,17 @@ def _unused_hint(preferred, earlier, english, sid, alternatives=()):
     return next((pair[english] for pair in options if not turn_rules.same_core(pair[english], earlier)), CONTINUE[english])
 
 
-def narrowed(level, earlier, english, sid):
+_EXPERIENCE = (
+    ("先说一件你亲手做过的事，再说它和这个岗位有什么关系。你想讲哪段经历？",
+     "Start with something you did yourself, then connect it to this role. Which experience would you choose?"),
+    ("挑一项岗位要求，说说你做过什么，结果怎么样？",
+     "Pick one requirement for this role. What did you do, and how did it turn out?"),
+)
+
+
+def narrowed(level, earlier, english, sid, stage):
+    if stage in SHALLOW:
+        return _unused_hint(_EXPERIENCE[:1], earlier, english, sid, _EXPERIENCE[1:])
     return _unused_hint((NARROWED[level - 1], _SMALLER[level - 1]), earlier, english, sid, (*NARROWED, *_SMALLER))
 
 
@@ -1791,7 +1801,7 @@ UNSURE = {
                "I'm after how you decide. Start with the situation, then your choice, then what happened."),
 }
 # 没接模型时复盘也对不了，不许这个诺。
-NO_MODEL = ("没接上模型，这句对不对我说不了。你先按自己的理解往下讲。", "There's no model connected, so I can't judge that one. Carry on with your own understanding.")
+NO_MODEL = ("现在没接模型，我核对不了这句话的对错。请接着讲讲你判断的依据。", "No model is connected, so I can't verify that. Please walk me through your reasoning.")
 _FORM = {"short": "开口就问，整句不超过十五个字，不交代情形，不带‘如果’。",
          "scene": "分两句说。第一句摆出一个具体情形：什么时候、谁、遇到了什么，用句号收住；第二句再问他会怎么做。两句都要有。",
          "plain": "全用大白话，像问一个不写代码的朋友。专有名词和英文缩写都换成日常说法，比如不说并发，说两个人同时点；非用不可就顺口解释半句。",

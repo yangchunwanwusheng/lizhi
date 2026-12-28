@@ -6,7 +6,7 @@
 import type { Answered, DiffLine, Mark, Outcome, Question, Say, Verdict } from '../product/mind';
 
 export type Deck = {
-  path: string; code: { text: string; line: number }; explored: number; skipped: string[];
+  path: string; code: { text: string; line: number }; explored: number; skipped: string[]; statements: number[];
   variants: { prior: number; family: string; family_name: string; belief: string; fact: string; line: number; diff: DiffLine[] }[];
   scenarios: {
     when: string[]; cost: number; long: number; base: number;
@@ -193,7 +193,8 @@ export function coverage(deck: Deck, answers: Reply[]) {
     const state = tempted && after[v + FIRST] > 0.15 ? 'suspected' : proof.length && !tempted ? 'ruled_out' : 'open';
     return { line, family, family_name, belief, fact, state, proof };
   });
-  return { total: rows.length, ruled_out: rows.filter((r) => r.state === 'ruled_out').length, rows };
+  const asked = new Set(answers.flatMap((a) => deck.scenarios[a.scenario].cells.map(([v]) => deck.variants[v].line)));
+  return { total: rows.length, ruled_out: rows.filter((r) => r.state === 'ruled_out').length, rows, unasked: deck.statements.filter((n) => !asked.has(n)) };
 }
 
 export function history(deck: Deck, answers: Reply[]): Answered[] {

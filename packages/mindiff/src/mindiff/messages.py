@@ -176,8 +176,8 @@ BELIEFS = {
         "en": ("without `{name}`, every call starts empty", "the default `{name}` is created once and shared by all calls"),
     },
     "repeat": {
-        "zh": ("同样的请求再来一次会被拦住，不会重复执行", "不识别重复请求，再来一次就再执行一遍"),
-        "en": ("an identical second call is blocked", "nothing detects duplicates; a second call runs it all again"),
+        "zh": ("同样的请求再来一次会直接返回上次的结果", "同样的参数再调用一次，函数会重新执行"),
+        "en": ("an identical second call returns the previous result immediately", "the function runs again on a second call with the same arguments"),
     },
     "normalize": {
         "zh": ("`{name}`的大小写和首尾空格会被忽略", "`{name}`按原样比较，大小写和空格都算不同"),
