@@ -276,7 +276,8 @@ _DONT_KNOW = re.compile(r"不知道|不太清楚|不清楚|不太懂|不懂|不�
 # 说他回避是在猜用意，只说没有回应。“怎么避开热点”“回避死锁”是在讲技术，不碰。
 _DODGED = re.compile(r"你(?:有意|刻意|完全|直接|一直|似乎|好像)*(?:回避了|避而不谈)")
 _DISPUTE = re.compile(r"我(并|从来)?(没|没有)(说过|提过|讲过)|你(理解|记|搞)错了|(问题|题目|前提)不对")
-_ROLE_FIX = re.compile(r"更正|纠正|不(?:是)?(?:由|归)?我(做|负责|写)|是[^，。]{1,8}(做|负责|写)的")
+_DONE_BY = r"是[^，。]{1,8}(?:做|负责|写)的"
+_ROLE_FIX = re.compile(rf"更正|纠正|不(?:是)?(?:由|归)?我(?:做|负责|写)|{_DONE_BY}")
 _BANK = ({prompt for topics in TOPICS.values() for _, _, prompt in topics}
          | {prompt for *_, prompt in OBJECTIVES})
 _PLANNED = ("我会", "我打算", "我的理解", "我理解", "我没", "我还没", "我的思路")
@@ -663,8 +664,8 @@ def _only_asked(turn):
 # 问完补一句自己只是拿来用的，还是在问。
 _ONLY_USED = re.compile(r"(?:直接|只是?|只会|就是?|都是?)(?:在|会)?(?:调|用|套)|没(?:有)?(?:深入|仔细|细|怎么)?(?:研究|了解|看|学|接触)过?")
 _CORRECTS = re.compile(r"更正|纠正|说[错反]|弄反|记错|口误")
-_OWNS = re.compile(r"我(?:只|主要|自己)?(?:负责|做|写)|是[^，。]{1,8}(?:做|负责|写)的|不是(?:由|归)?我")
-_OTHERS = re.compile(r"不归我|不是(?:由|归)?我|是[^，。]{1,8}(?:做|负责|写)的")
+_OWNS = re.compile(rf"我(?:只|主要|自己)?(?:负责|做|写)|{_DONE_BY}|{guide.NOT_ME}")
+_OTHERS = re.compile(rf"不归我|{guide.NOT_ME}|{_DONE_BY}")
 
 
 def _not_answering(turn):
@@ -863,7 +864,7 @@ def saved_feedback(records, turns):
 
 
 def _gap_quote(point, turn, grade):
-    """原话要在当时的回答里。只讲了别的事，不能据此列出这道题的不足。"""
+    """只用本题回答里的相关原话指出不足。"""
     quote = point["quote"]
     if not _quote_in(turn.get("answer") or "", quote, point["offset"]):
         return False

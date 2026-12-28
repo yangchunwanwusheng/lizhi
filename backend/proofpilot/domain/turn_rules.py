@@ -27,7 +27,8 @@ _CUES = {
                 r"|(?i:what do you mean|(?:don't|didn't) (?:quite |really )?(?:understand|follow|get) (?:the|your|that)|rephrase)",
     "wait": r"让我(?:先)?.{0,3}(?:想|组织|整理|理一下|缓)|我(?:再|先)?想(?:一)?想|稍等|等我|等一下(?!游)|停一下|给我.{0,6}(?:时间|秒|分钟|想)|还没说完"
             r"|(?i:let me think|give me (?:a|one) (?:second|moment|minute)|(?:one|just a) (?:second|moment)|hold on)",
-    "role": r"不是(?:由|归)?我|不由我|不归我(?:做|负责|写)|没参与|(?:队友|同事|别人|其他人)[^。！？]{0,10}(?:做|负责|写|实现)|(?:由|是)[^，。]{0,10}(?:做|负责|写)的"
+    "role": rf"{guide.NOT_ME}|不由我|不归我(?:做|负责|写)|没参与"
+            r"|(?:队友|同事|别人|其他人)[^。！？]{0,10}(?:做|负责|写|实现)|(?:由|是)[^，。]{0,10}(?:做|负责|写)的"
             r"|我(?:只|仅)(?:是)?(?:做|负责|参与|写)|我负责的是|分工",
     "decline": r"不知道|不清楚|不记得|忘了|记不(?:清|得)|没(?:有)?做过|没(?:有)?参与|没接触过|不了解|不太会|答不(?:上|了)|没想过"
                r"|不想(?:说|聊|谈|回答)|不(?:太)?方便(?:说|透露|聊)?|无可奉告|不归我",
@@ -41,7 +42,7 @@ _CUES = {
     "suggest_next": r"(?:跳过|结束|换|下一?个?|进入下一)[^，。]{0,4}环节|进(?:入)?下一(?:步|轮)|直接反问",
 }
 # “后端这边”“重试库这边”说的是自己手上的事。单说“这边”，或者“你们这边”“请问这边”，才是在问对方公司。
-_EMPLOYER = re.compile(guide.JOB_TERMS + r"|你们|贵(?:司|公司|团队)|(?<!我们)(?:公司|团队|部门)|这个岗位|(?:(?<![一-鿿])|你们?|您|咱们?|[想请]问|[一问]下|了解)这边(?!我)|实习生|入职|转正|薪|待遇|带教|导师")
+_EMPLOYER = re.compile(guide.EMPLOYER_TERMS + r"|(?<!我们)(?:公司|团队|部门)|(?:(?<![一-鿿])|你们?|您|咱们?|[想请]问|[一问]下|了解)这边(?!我)|实习生|薪")
 _ASKING = re.compile(r"[？?]|吗|呢|么[。]?$|什么|怎么|多少|几|哪|有没有|是否|是不是|会不会|能不能")
 _ASKS_BACK = re.compile(r"^(?:请问|想问|想请教|我想(?:问|确认|了解|请教)|想(?:了解|确认))")
 _KEEP = re.compile(r"(?:不用|不要|不想|别|先不)换")
@@ -306,24 +307,21 @@ _GENERIC = frozenset(
 _PARTICLE = re.compile(r"[的了和与或是把被就都也又很我你他她它们这那]")
 # “算出”“挑出”“找出”是谁都会说的动作，不是哪个项目的名字。
 _DID = re.compile(r"[算挑选找得给列指筛分写做看查测提标读捞抽拿报猜认识拼画推导配问说想]出|出[来去过]")
+_LATIN = re.compile(r"[A-Za-z][A-Za-z0-9_+#.]{1,}")
 
 
-def _terms(text):
-    latin = {w.casefold() for w in re.findall(r"[A-Za-z][A-Za-z0-9_+#.]{1,}", text)}
+def names(text) -> set[str]:
+    """提取英文名和去掉套话后的两字词。"""
+    latin = {w.casefold() for w in _LATIN.findall(text)}
     chinese = set()
     for run in re.findall(r"[一-鿿]+", text):
         chinese.update(run[i:i + 2] for i in range(len(run) - 1))
     return latin | {w for w in chinese - _GENERIC if not _PARTICLE.search(w) and not _DID.fullmatch(w)}
 
 
-def names(text) -> set[str]:
-    """一段话里能拿来认东西的词：英文名，和去掉套话以后的两字词。"""
-    return _terms(text)
-
-
 def project_terms(catalog) -> dict[str, set[str]]:
     """每个项目独有的词。两个项目都有的词说明不了在谈哪一个。"""
-    own = {p.project_id: _terms(" ".join((re.sub(r"[（(].*", "", p.name), p.stack, p.contribution))) for p in catalog.projects}
+    own = {p.project_id: names(" ".join((re.sub(r"[（(].*", "", p.name), p.stack, p.contribution))) for p in catalog.projects}
     return {
         key: words - set().union(*(other for k, other in own.items() if k != key), set())
         for key, words in own.items()
@@ -370,7 +368,7 @@ def requested_project(catalog, target, text):
 
     def meant(entry):
         found = _hits(terms[entry.project_id], words) - _EVERYDAY - _ANYWHERE
-        return bool(found & _terms(bare_name(entry))) or len(found) >= 2 or bool(found and re.search(r"项目|经历|那个|那块|那段", words))
+        return bool(found & names(bare_name(entry))) or len(found) >= 2 or bool(found and re.search(r"项目|经历|那个|那块|那段", words))
 
     hits = [p for p in catalog.projects if (not target or p.project_id != target.project_id) and meant(p)]
     return hits[0] if len(hits) == 1 else None
@@ -396,8 +394,8 @@ def project_opening(entry, request) -> str:
         return f"好，聊「{name}」。里面哪件事是你自己拿的主意？"
     # “我负责检索和引用：合同按条款切块，混合检索”，冒号后面才是具体做的事，一次只问其中一件。
     pieces = [p for c in clauses for p in re.split(r"，", c.split("：", 1)[-1]) if len(p) >= 4] or clauses
-    wanted = _terms(request)
-    piece = max(pieces, key=lambda c: len(_terms(c) & wanted))[:40].replace("我", "你")
+    wanted = names(request)
+    piece = max(pieces, key=lambda c: len(names(c) & wanted))[:40].replace("我", "你")
     return f"好，聊「{name}」。{piece}，这件事当时是怎么做的？"
 
 
@@ -417,8 +415,8 @@ def _together(shared, text, within=40):
 def same_matter(rows, question, answer, skip=()):
     """案卷里和他刚说的是同一件事的那一条，最多一条。rows是(编号, 原文)。对不上两处就算没有，不硬扯。"""
     known = {key: text.casefold() for key, text in rows}
-    terms = {key: _terms(text) - _EVERYDAY for key, text in known.items()}
-    said, asked = _terms(answer) - _EVERYDAY, _terms(question) - _EVERYDAY
+    terms = {key: names(text) - _EVERYDAY for key, text in known.items()}
+    said, asked = names(answer) - _EVERYDAY, names(question) - _EVERYDAY
     often = {}
     for words in terms.values():
         for word in words:
@@ -440,12 +438,12 @@ def talked_before(rows, question, named):
     他自己点了名的词（“上一场聊过限流”）对上就算。只凭题目去对的，要连着三个字以上，或者同一个英文名：
     “用户”“设计”这样各对上两个字，多半是两道题。
     """
-    wanted = _terms(named) - _EVERYDAY
+    wanted = names(named) - _EVERYDAY
 
     def close(text):
-        ours = (_terms(text) & _terms(question)) - _EVERYDAY
+        ours = (names(text) & names(question)) - _EVERYDAY
         runs = {a + b[1] for a in ours for b in ours if not a.isascii() and not b.isascii() and a[1] == b[0] and a + b[1] in text and a + b[1] in question}
-        return len(wanted & _terms(text)), len(runs) + sum(w.isascii() for w in ours)
+        return len(wanted & names(text)), len(runs) + sum(w.isascii() for w in ours)
 
     best = max(rows, key=lambda r: close(r[1]), default=None)
     if not best:
@@ -456,12 +454,12 @@ def talked_before(rows, question, named):
 
 def in_common(one, other) -> set[str]:
     """两段话里都有的、能拿来认东西的词。"""
-    return (_terms(one) & _terms(other)) - _EVERYDAY
+    return (names(one) & names(other)) - _EVERYDAY
 
 
 def draws_on(line, text, heard) -> bool:
     """这句问话里真用上了那条旧话：带着它独有、他这一轮和题面里都没有的说法。不看模型自己怎么报。"""
-    return len(_terms(line) & (_terms(text) - _terms(heard) - _EVERYDAY)) >= 2
+    return len(names(line) & (names(text) - names(heard) - _EVERYDAY)) >= 2
 
 
 def beside_posting(line) -> str:
@@ -477,16 +475,13 @@ _FACTS = re.compile(
     r"缓存|压测|上线|线上|灰度|回滚|监控|告警|日志|消息队列|队列|索引|事务|分布式|集群|微服务|容器|部署|单测|测试|评测|标注|数据集"
     r"|微调|向量|重排|限流|降级|熔断|用户反馈|生产环境|故障|事故|客户|定时任务|唯一约束|幂等|版本号|乐观锁|悲观锁"
 )
-_LATIN = re.compile(r"[A-Za-z][A-Za-z0-9_+#.]{1,}")
-_HYPOTHETICAL = re.compile(r"如果|假如|假设|要是|万一|换成|倘若|若是|打算|准备怎么|会怎么")
+_IF = r"如果|假如|假设|要是|万一"
+_IF_OR_EVENT = _IF + r"|碰到|遇到|碰上|遇上"
+_HYPOTHETICAL = re.compile(_IF + r"|换成|倘若|若是|打算|准备怎么|会怎么")
 _EXISTENCE = re.compile(r"有没有|是否|做没做|有无|过没有|是不是")
 
 
 def flat(text):
-    return _flat(text)
-
-
-def _flat(text):
     return re.sub(r"[\s，,。！？!?；;：:、“”\"'‘’「」『』（）()`…]+", "", text).casefold()
 
 
@@ -507,8 +502,8 @@ def cites(line) -> list[str]:
 
 def cite_code(line, evidence, cited, known) -> list[str]:
     """他念的是这一轮给过他的代码，只是忘了报出处，替他补上。有一处哪段代码里都找不到，就一处也不补，照样会被拦。"""
-    loose = [word for word in map(_flat, cites(line)) if word and word not in _flat(known)]
-    code = {e["id"]: _flat(evidence_text(e)) for e in evidence if e["id"].startswith("code") or e["id"] in {"src", "run"}}
+    loose = [word for word in map(flat, cites(line)) if word and word not in flat(known)]
+    code = {e["id"]: flat(evidence_text(e)) for e in evidence if e["id"].startswith("code") or e["id"] in {"src", "run"}}
     if any(not any(word in text for text in code.values()) for word in loose):
         return cited
     found = [key for key, text in code.items() if key not in cited and any(word in text for word in loose)]
@@ -516,14 +511,14 @@ def cite_code(line, evidence, cited, known) -> list[str]:
 
 
 def shared_run(one, other) -> int:
-    """两段话里最长的一截一模一样的字有多长。"""
-    a, b = _flat(one or ""), _flat(other or "")
+    """两段话的最长公共子串长度。"""
+    a, b = flat(one or ""), flat(other or "")
     return SequenceMatcher(None, a, b, autojunk=False).find_longest_match().size
 
 
 def quoted(quote, sources) -> bool:
-    needle = _flat(quote or "")
-    return len(needle) >= 2 and any(needle in _flat(s) for s in sources)
+    needle = flat(quote or "")
+    return len(needle) >= 2 and any(needle in flat(s) for s in sources)
 
 
 def _negated_only(term, text):
@@ -545,7 +540,7 @@ _QUESTIONING = re.compile(r"什么|怎么|怎样|如何|为何|哪|多少|多久
 
 
 # “如果哈希对不上，你当时是怎么处理的”：前半句是设想，后半句却当成发生过。改成问他会怎么做。
-_SUPPOSED_THEN_PAST = re.compile(r"((?:如果|假如|假设|要是|万一|碰到|遇到|碰上|遇上)[^。！？?]{4,60}?[，,]\s*)(?:那么?)?你(?:们)?(?:当时|那时候?|后来)(?:是)?((?:怎么|如何)[^。！？?，,的]{1,10})的?(?=[？?])")
+_SUPPOSED_THEN_PAST = re.compile(rf"((?:{_IF_OR_EVENT})" r"[^。！？?]{4,60}?[，,]\s*)(?:那么?)?你(?:们)?(?:当时|那时候?|后来)(?:是)?((?:怎么|如何)[^。！？?，,的]{1,10})的?(?=[？?])")
 # “既然没做监控，当时你是怎么算出这个数的”：刚说了没做，又当他做过。“既然可能重复”也只是说可能。
 _NOT_DONE_THEN = re.compile(r"(既然[^，。？?]{0,8}(?:没|不|可能)[^，。？?]{1,24}[，,]\s*(?:那么?)?)(?:当时你|你当时|当时)(?:们)?(?:是)?((?:怎么|如何)[^。！？?，,]{2,30}?)的?(?=[？?])")
 # “后端收到重复请求时，是怎么避免存两遍的”：他没说过防过。
@@ -570,7 +565,7 @@ _WHICH_TIME = re.compile(r"(?:发生|有|出现|遇到|产生)过(?:的)?(?:哪(
 
 
 # “如果中途断了，你当时靠什么记录来判断”：前半句是设想，后半句又当他判断过。
-_SUPPOSED_THEN_BY = re.compile(r"((?:如果|假如|假设|要是|万一)[^。！？?]{4,60}?[，,]\s*)(?:那么?)?(?:你们?(?:当时|那时候?)|(?:当时|那时候?)你们?)(?:是)?((?:靠|凭|用|拿|根据)(?:什么|哪)[^。！？?]{0,40}?)的?(?=[？?])")
+_SUPPOSED_THEN_BY = re.compile(rf"((?:{_IF})" r"[^。！？?]{4,60}?[，,]\s*)(?:那么?)?(?:你们?(?:当时|那时候?)|(?:当时|那时候?)你们?)(?:是)?((?:靠|凭|用|拿|根据)(?:什么|哪)[^。！？?]{0,40}?)的?(?=[？?])")
 # “当时是决定先优化检索，还是直接改提示词”：他没说做过这个决定，问他会先选哪样。
 _CHOSE_THEN = re.compile(r"(?:你当时|当时你|当时)(?:是)?(?:决定|选择)((?:先|直接)?[^，。？?]{2,16}?)[，,]?(还是[^，。？?]{2,20}?)的?(?=[？?])")
 # “既然没做过缓存，那当时发现切分粒度有问题时，你能看到什么”：他只是猜“应该是切得太碎”，没说发现过。
@@ -584,13 +579,13 @@ _CODE_DOES = re.compile(r"(?<!在)((?:脚本|代码|程序|系统|后端|前端|
 
 def _only_meant(core, spoken) -> bool:
     """问的那样东西，他只在说“可以怎么做”的时候提到过。"""
-    core = _flat(re.sub(r"^(?:怎么|如何)", "", core))
+    core = flat(re.sub(r"^(?:怎么|如何)", "", core))
     runs = {core[i:i + 3] for i in range(len(core) - 2)}
-    return _all_ideas(idea for part, idea in _told(spoken) if any(run in _flat(part) for run in runs))
+    return _all_ideas(idea for part, idea in _told(spoken) if any(run in flat(part) for run in runs))
 
 
 # 题目自己就是假设的：“如果搜不到，你会优先查什么？”
-_IF_ASKED = re.compile(r"如果|假如|假设|要是|万一|设想|换成你|你会|你打算|怎么设计|如何设计")
+_IF_ASKED = re.compile(_IF + r"|设想|换成你|你会|你打算|怎么设计|如何设计")
 # 平时说“我会先看日志”多半是在讲一贯的做法，接着假设的题说才是打算。
 _WOULD_DO = re.compile(r"我(?:们)?(?:肯定|应该|可能|大概|一般|就|也|还)?(?:会|得|要|想|先|再)(?!了)")
 
@@ -606,7 +601,7 @@ def _told(spoken, meant=False):
     for sentence in re.split(r"(?<=[。！？!?\n])", spoken):
         idea = False
         for part in re.split(r"(?<=…)(?!…)", sentence):
-            if _flat(part):
+            if flat(part):
                 idea = not _HAPPENED.search(_HAD_IN_MIND.sub("", part)) and (idea or bool(_WOULD.search(part)) or meant and bool(_WOULD_DO.search(part)))
                 out.append((part, idea))
     return out
@@ -625,8 +620,8 @@ _ANY_THEN = re.compile(r"((?:有没有|有过)[^。？?]{2,60}[？?]\s*)(?:你?�
 
 def _only_floated(thing, spoken) -> bool:
     """这样东西他只在说想法的时候提过。按英文名、数字和两个字以上的词去找。"""
-    words = re.findall(r"[A-Za-z0-9]{2,}", thing) or [w for w in re.split(r"[这那个些的了把用存加做上]", thing) if len(_flat(w)) >= 2]
-    return _all_ideas(idea for part, idea in _told(spoken) if any(_flat(w) in _flat(part) for w in words))
+    words = re.findall(r"[A-Za-z0-9]{2,}", thing) or [w for w in re.split(r"[这那个些的了把用存加做上]", thing) if len(flat(w)) >= 2]
+    return _all_ideas(idea for part, idea in _told(spoken) if any(flat(w) in flat(part) for w in words))
 
 
 # 照着他的一个想法往下问：“如果没有结束标志，我就抛个异常？”接着问“后端是怎么判断完整的”，又成了他做过。
@@ -647,14 +642,14 @@ _TELLING = re.compile(r"沟通|汇报|解释给|说明了|讨论|商量|告诉|�
 
 def _all_floated(text, spoken) -> bool:
     """这半句里能在他的话里找到的词，全都只出现在他说想法的句子里。一个都找不到的不算。"""
-    parts = [(_flat(part), idea) for part, idea in _told(spoken)]
-    return _all_ideas(idea for word in _terms(text) - _EVERYDAY for part, idea in parts if word in part)
+    parts = [(flat(part), idea) for part, idea in _told(spoken)]
+    return _all_ideas(idea for word in names(text) - _EVERYDAY for part, idea in parts if word in part)
 
 
 def rests_on_an_idea(basis, said, question="") -> bool:
     """这一问依据的那句原话，他只是在说想法，没说做过。question是他当时在答的那道题。"""
     return bool(basis) and _all_ideas(idea or bool(_IF_SO.search(part)) and not _HAPPENED.search(part)
-                                      for part, idea in _told(said, supposed(question)) if _flat(basis) in _flat(part))
+                                      for part, idea in _told(said, supposed(question)) if flat(basis) in flat(part))
 
 
 def as_supposed(line, spoken, basis="", said="", question="") -> str:
@@ -684,16 +679,16 @@ def as_supposed(line, spoken, basis="", said="", question="") -> str:
         line = _HOW_KEPT.sub(r"\1你会怎么\2\3", line)
     if (match := _NOT_DONE_THEN.search(line)) and not mostly_said(re.sub(r"^(?:怎么|如何)", "", match[2]), spoken):
         line = _NOT_DONE_THEN.sub(r"\1你会\2", line)
-    if (match := _CHOSE_THEN.search(line)) and _flat(re.sub(r"^(?:先|直接)", "", match[1])) not in _flat(spoken):
+    if (match := _CHOSE_THEN.search(line)) and flat(re.sub(r"^(?:先|直接)", "", match[1])) not in flat(spoken):
         line = _CHOSE_THEN.sub(r"你会\1\2", line)
     if (match := _FOUND_THEN.search(line)) and not (_FOUND.search(spoken) and mostly_said(match[1], spoken)):
         line = _FOUND_THEN.sub(r"如果发现\1\2", line)
     if (match := _CODE_DOES.search(line)) and not mostly_said(match[3], spoken):
         line = _CODE_DOES.sub(r"\1会\2\3", line)
-    if (match := _SUPPOSED_THEN_BY.search(line)) and not mostly_said(re.sub(r"^(?:如果|假如|假设|要是|万一)", "", match[1]), spoken, 0.8):
+    if (match := _SUPPOSED_THEN_BY.search(line)) and not mostly_said(re.sub(rf"^(?:{_IF})", "", match[1]), spoken, 0.8):
         line = _SUPPOSED_THEN_BY.sub(r"\1你会\2", line)
     match = _SUPPOSED_THEN_PAST.search(line)
-    if not match or mostly_said(re.sub(r"^(?:如果|假如|假设|要是|万一|碰到|遇到|碰上|遇上)", "", match[1]), spoken):
+    if not match or mostly_said(re.sub(rf"^(?:{_IF_OR_EVENT})", "", match[1]), spoken):
         return line
     return _SUPPOSED_THEN_PAST.sub(r"\1你会\2", line)
 
@@ -724,9 +719,9 @@ def to_the_point(line) -> str:
 
 def _shortened(quote, said) -> bool:
     """他说“取最像的五段”，引成“取五段”只是缩短，不算编。得在同一小句里按原来的顺序出现。"""
-    quote = _flat(quote)
+    quote = flat(quote)
     for clause in re.split(r"[，。；！？,;!?\n]", said):
-        rest = iter(_flat(clause))
+        rest = iter(flat(clause))
         if len(quote) >= 2 and all(c in rest for c in quote):
             return not (_flips(clause, quote))
     return False
@@ -746,8 +741,8 @@ def _presumes(line, spoken) -> bool:
 
 def mostly_said(text, spoken, most=0.5) -> bool:
     """这句话里相邻两个字的搭配，过半能在他的话里找到。"""
-    wanted = _pairs(text) or {_flat(text)}
-    known = _flat(spoken)
+    wanted = pairs(text) or {flat(text)}
+    known = flat(spoken)
     return sum(pair in known for pair in wanted) >= len(wanted) * most
 
 
@@ -786,7 +781,7 @@ _ALIASES = {"key": ("去重键", "主键", "唯一键", "幂等键", "键值", "
 
 def scenario(line):
     """只问一种设想，没顺带说他做过或说过什么。"""
-    return (bool(re.match(r"^(?:那|那么)?(?:如果|假如|假设|要是|万一|你会在)", line))
+    return (bool(re.match(rf"^(?:那|那么)?(?:{_IF}|你会在)", line))
             and len(guide.sentences(line)) == 1 and line.endswith(("？", "?"))
             and not re.search(r"刚才|当时|之前|上次|那次|那时|曾经|后来|既然|你们?(?:说|提|的|已经|[^\s，。？?]{1,8}(?:过|了的|上线的))|是(?:怎么|如何).*的[？?]", line))
 
@@ -802,7 +797,7 @@ def unfounded(line, spoken, foreign=(), said="") -> str:
             continue
         if _HYPOTHETICAL.search(lead) and not re.search(r"你|代码|材料|简历|刚才", lead):
             continue  # “假设存到‘步骤三’时断电”，是情形里起的名字，没有说成他的话
-        if _flat(match[1]) not in _flat(spoken) and not _shortened(match[1], said):
+        if flat(match[1]) not in flat(spoken) and not _shortened(match[1], said):
             return "invented_quote"
     if any(word in line.casefold() and word not in known for word in foreign):
         return "other_project"
@@ -826,22 +821,18 @@ def unfounded(line, spoken, foreign=(), said="") -> str:
 
 
 def pairs(text):
-    return _pairs(text)
-
-
-def _pairs(text):
-    flat = _flat(text)
-    return {flat[i:i + 2] for i in range(len(flat) - 1)}
+    plain = flat(text)
+    return {plain[i:i + 2] for i in range(len(plain) - 1)}
 
 
 def rehashes(line, asked, most=0.6) -> bool:
     """换汤不换药：和问过的某一句大半重合。"""
-    words = _pairs(line)
-    return bool(words) and any(len(words & _pairs(q)) / len(words) >= most for q in asked)
+    words = pairs(line)
+    return bool(words) and any(len(words & pairs(q)) / len(words) >= most for q in asked)
 
 
 _BACK_TO = re.compile(r"^(?:(?:刚才那题|回到(?:刚才|最初)的?(?:问题|那一步|那一问)|换个角度说|那我再问一句)[，,：:]\s*)+")
-_CONDITION = re.compile(r"^(?:那|那么)?(?:如果|假如|假设|要是|万一|换成|给|当|遇到|碰到|现在只有|只能)")
+_CONDITION = re.compile(rf"^(?:那|那么)?(?:{_IF}|换成|给|当|遇到|碰到|现在只有|只能)")
 _LIMITS = re.compile(r"\d+(?:\.\d+)?|[零一二两三四五六七八九十百千万]+(?=秒|分|天|次|倍|条|人|台|%|毫秒)|[<>!=]=?|[≥≤]|[大小]于(?:等于)?|(?:没(?:有)?|未|不)(?!是)|成功|失败|超时")
 
 
@@ -856,7 +847,7 @@ def _questions(text):
 
 def _different_case(one, other):
     """条件里的数量、正反或对象变了，可以再问同一句。"""
-    a, b = (_flat(s) for s in (one, other))
+    a, b = (flat(s) for s in (one, other))
     if a == b:
         return False
     if _LIMITS.findall(a) != _LIMITS.findall(b):
@@ -867,11 +858,11 @@ def _different_case(one, other):
         common = SequenceMatcher(None, left, right, autojunk=False).find_longest_match()
         x, y = left[:common.a], right[:common.b]
         if (common.size >= 2 and common.a + common.size == len(left) and common.b + common.size == len(right)
-                and x not in y and y not in x and _terms(x) and _terms(y)):
+                and x not in y and y not in x and names(x) and names(y)):
             return True
     if not (_CONDITION.match(left) and _CONDITION.match(right)):
         return False
-    x, y = (_pairs(_CONDITION.sub("", part)) for part in (left, right))
+    x, y = (pairs(_CONDITION.sub("", part)) for part in (left, right))
     return len(x & y) < 0.5 * min(len(x), len(y))
 
 
@@ -882,8 +873,8 @@ def same_core(line, asked, most=0.7) -> bool:
         return shorter >= minimum and len(a & b) >= most * shorter
 
     def parts(q):
-        plain = re.sub(r"你(?=怎么|如何|会怎么)", "", _flat(q))
-        return plain, _pairs(q), _pairs(re.split(r"[，,]", q)[-1])
+        plain = re.sub(r"你(?=怎么|如何|会怎么)", "", flat(q))
+        return plain, pairs(q), pairs(re.split(r"[，,]", q)[-1])
 
     current = [(q, *parts(q)) for q in _questions(line)]
     if not current:
@@ -899,8 +890,8 @@ def same_core(line, asked, most=0.7) -> bool:
 
 def covered(line, exchanges, most=0.5) -> bool:
     """换了说法的重复问题：这一问里实在的词，有一半在前面某一问一答里已经说到。英文的虚词去不干净，不这样比。"""
-    words = _terms(line) - _EVERYDAY if re.search(r"[一-鿿]", line) else set()
-    return len(words) >= 3 and any(len(words & _terms(f"{q}。{a}")) / len(words) >= most for q, a in exchanges)
+    words = names(line) - _EVERYDAY if re.search(r"[一-鿿]", line) else set()
+    return len(words) >= 3 and any(len(words & names(f"{q}。{a}")) / len(words) >= most for q, a in exchanges)
 
 
 # 只认他自己承认没做到、靠不住的说法。缺陷检测、漏检率、风险评分、临时表是东西的名字，

@@ -457,7 +457,7 @@ _PREMISE = re.compile(
     r"|(?:题目|问题|问法)(?:本身)?(?:不对|有问题|错了)|你(?:理解|说|问)错了"
 )
 _HANDBACK = re.compile(r"刚才(?:问|聊)的是|想(?:先|接着|继续)聊|要(?:接着|继续)聊|想聊哪|" + guide.ASKS_TOPIC)
-_REASSIGN = re.compile(r"(?:更正|纠正|说错)[^。！？]{0,30}(?:不是(?:由|归)?|不(?:由|归))我(?:做|负责|写)")
+_REASSIGN = re.compile(r"(?:更正|纠正|说错)[^。！？]{0,30}" + guide.DENIES_ROLE + r"(?:做|负责|写)")
 # 打字或听写清楚时说“没听清”是编的。
 _MISHEARD = re.compile(r"没(?:太)?听清")
 _PULL_BACK = "这个咱们先放一放。回到刚才的问题："
@@ -796,7 +796,7 @@ def identify(body, stage, question, english):
 
 
 def _fresh_question(out, turns, sid, stage, english):
-    """最后一次改写也要查重。答疑和提示不换题，不把有帮助的回答记成独立作答。"""
+    """改写后再查重，答疑和提示仍算原题。"""
     decision = out.get("decision") or {}
     text = out.get("followup_question") or ""
     if not re.search(r"[？?]", text):
@@ -1090,8 +1090,9 @@ async def _respond(mission_id, plan, stage, turns, question, body, pace, last, g
         mission_id=mission_id, plan=plan, stage=stage, turns=turns, rows=catalog_rows, question=question, posed=posed, asked_id=asked_id,
         body=body, catalog=catalog, target=target, following=following, cue=cue, knobs=knobs, gear=gear, policy=policy,
         english=english, strict=strict, online=online, generate=generate, sid=sid, chain=chain, level=level, taught=taught, make_up=make_up, last=room, closing=closing,
-        case=pace.get("case"), origin=standing.origin, style=style, easy=easy, form=form, half=False, runs=runs, unrun=unrun, recalled="", asking=adrift)
-    if guide.only_fillers(body.answer):
+        case=pace.get("case"), origin=standing.origin, style=style, easy=easy, form=form, half=False, runs=runs, unrun=unrun,
+        recalled="", asking=adrift, fillers=guide.only_fillers(body.answer))
+    if scene.fillers:
         scene.level = guide.NARROW
         if bluff or not normal:
             return _handed_back(scene, "hint", "", {}, level=guide.NARROW)
@@ -2202,7 +2203,7 @@ async def _respond(mission_id, plan, stage, turns, question, body, pace, last, g
             opener = _nothing_asked(_only_reply(opener))
             if opener and kind in guide.ABOUT_ASKING:
                 opener = guide.join(guide.without_invite(opener), guide.OUT_OF_TIME[english], english)
-        elif kind in {"which", "method", "other"} and opener and action == "ask" and _shared(line, opener, 6):
+        elif kind in {"which", "method", "other"} and opener and action == "ask" and turn_rules.shared_run(line, opener) >= 6:
             line = ""  # 说清了想听什么，就不再拿同一句问一遍
         if kind:
             if not opener and (cue.asks or awaiting or kind not in {"nod", "other"}):
@@ -2308,12 +2309,6 @@ def same_topic(line, question):
     return bool(words(line) & words(question))
 
 
-def _shared(text, material, least):
-    """有没有连着least个字一模一样。"""
-    a, b = turn_rules.flat(text), turn_rules.flat(material)
-    return any(a[i:i + least] in b for i in range(len(a) - least + 1))
-
-
 _POSTING = re.compile(r"岗位说明|招聘|JD|材料|公司背景|posting|job description|company background", re.I)
 _EMPLOYER_TOPICS = (("team_size", r"多少(?:个)?人|几个?人|(?:团队|部门|组里?|公司)[^，。？]{0,8}多大|规模|how (?:big|many)"), ("mentoring", r"带教|导师|有人带|mentor"),
                     ("oncall", r"值班|on.?call"), ("pay", r"薪|待遇|工资|年终|福利|pay|salary"),
@@ -2340,7 +2335,7 @@ def _from_employer(scene, asked, reply):
     def sourced(clause):
         if re.search(guide.JOB_TERMS, clause) and not dialogue.admits(clause):
             return clause.strip("，。；！,;! ") in material
-        return bool(_POSTING.search(clause) or dialogue.admits(clause) or re.search(r"问(?!题)|请教|确认|见面|面试时", clause) or _shared(clause, material, 4)
+        return bool(_POSTING.search(clause) or dialogue.admits(clause) or re.search(r"问(?!题)|请教|确认|见面|面试时", clause) or turn_rules.shared_run(clause, material) >= 4
                     or guide.size(clause) <= 4 and not re.search(r"放心|肯定|一定|保证", clause))
 
     text = guide.spoken_reply(reply)
@@ -2349,14 +2344,14 @@ def _from_employer(scene, asked, reply):
         kept = []
         for sentence in guide.sentences(text):
             said = list(takewhile(sourced, re.split(r"(?<=[，。；！,;!])", sentence)))
-            if any(dialogue.admits(c) or _shared(c, material, 4) or re.search(r"问(?!题)", c) for c in said):
+            if any(dialogue.admits(c) or turn_rules.shared_run(c, material) >= 4 or re.search(r"问(?!题)", c) for c in said):
                 kept.append(re.sub(r"[，,；;。！!\s]+$", "", "".join(said)) + "。")
         whole = "".join(kept)
         text = whole if guide.size(whole) == guide.size(text) or same_topic(whole, asked) else ""  # 去掉几句以后答非所问，就不用了
     numbers = set(re.findall(r"\d+", text)) <= set(re.findall(r"\d+", material))
     claims = [c for c in re.split(r"[,;!]|\.\s", text) if dialogue.vouches(c) and not dialogue.admits(c)] if english else ()
-    if (text and numbers and bool(_HAN.search(text)) is not english and _shared(text, material, 5)
-            and all(_shared(c, material, 4) for c in claims)):
+    if (text and numbers and bool(_HAN.search(text)) is not english and turn_rules.shared_run(text, material) >= 5
+            and all(turn_rules.shared_run(c, material) >= 4 for c in claims)):
         if not _POSTING.search(text):
             text = ("The posting says: " if english else "岗位说明里写的是，") + text
         return text, "material"
@@ -2595,14 +2590,14 @@ _NO_RIGHT_OR_WRONG = re.compile(r"没有(?:什么)?(?:标准|绝对|唯一|固�
 
 
 def _words(scene, action, kind, result, level, *, evidence=(), locators=None):
-    """核对回应和递回去的那一问。返回 回应、问句、出处、是不是模型自己说的。"""
+    """核对后返回回应、问句和出处。"""
     english, stage, target = scene.english, scene.stage, scene.target
     cited = set(result.get("evidence_ids") or ()) & {e["id"] for e in evidence}
     spoken = _spoken_facts(stage, scene.catalog, target, scene.rows, scene.body.answer, evidence, cited)
     foreign = _foreign_words(scene.catalog, target)
     raw, source = guide.honest(result.get("reply") or ""), "general"
-    if action == "explain" and (kind == "other" or kind == "usual" and scene.cue.pure or not raw and kind in {"usual", "which", "term"}):
-        # 有时答复写在问句栏里。只留答复，先核实出处，再去掉引号。
+    if action == "explain" and (kind == "other" or kind == "usual" and scene.cue.pure or not raw and kind in guide.TRY_AGAIN):
+        # 答复有时写在问句栏里，也要核实出处。
         for draft in (raw, result.get("line") or ""):
             text = _nothing_asked(_only_reply(guide.honest(draft)))
             if not text or interview_agenda.unsupported_reference(stage, text, evidence, cited):
@@ -2688,12 +2683,12 @@ def _words(scene, action, kind, result, level, *, evidence=(), locators=None):
             reply = "".join(s for s in guide.sentences(reply) if not apart(s))
     apply_it = action == "explain" and scene.taught and kind in guide.TRY_AGAIN
     raw_line = guide.honest(result.get("line") or "")
-    if action == "hint" and not english and (guide.only_fillers(scene.body.answer) or re.search(r"你(?:刚才|之前)?(?:说|提到)", raw_line)):
+    if action == "hint" and not english and (scene.fillers or re.search(r"你(?:刚才|之前)?(?:说|提到)", raw_line)):
         if turn_rules.unfounded(raw_line, spoken, foreign, scene.body.answer) or interview_agenda.unsupported_reference(stage, raw_line, evidence, cited):
             raw_line = ""
     if apply_it and (len(re.findall(r"[？?]", raw_line)) != 1 or not raw_line.rstrip().endswith(("？", "?"))):
         raw_line = ""
-    line = guide.one_question(raw_line, scene.form == "whole" and not guide.only_fillers(scene.body.answer))
+    line = guide.one_question(raw_line, scene.form == "whole" and not scene.fillers)
     if not line and not apply_it and re.search(r"(?:说说|讲讲|说一下|讲一下|就说|就讲|先说|先讲).{2,30}[。.]?$", raw_line):
         line = raw_line.strip()  # “就说你会怎么写查询”也是在请他往下讲
     if action == "hint" and not english:
@@ -2705,10 +2700,10 @@ def _words(scene, action, kind, result, level, *, evidence=(), locators=None):
             line = ""  # 他说不上来，再考他一个名字还是接不上。换成“这一步你会怎么做”
     if reply and not apply_it and len(parts := guide.sentences(line)) > 1:
         # 问句前面那句铺垫又把回应说了一遍，去掉。
-        lead = [p for p in parts[:-1] if not _shared(p, reply, 4)]
+        lead = [p for p in parts[:-1] if turn_rules.shared_run(p, reply) < 4]
         line = (" " if english else "").join([*lead, parts[-1]])
-    if action == "explain" and not apply_it and reply and line and kind not in {"term", "employer"} and _shared(line, reply, 6):
-        # 回应和问句说的是同一句，只留一句。他问的是怎么答，问句就是答案；别的都留下回应，答完请他接着说。
+    if action == "explain" and not apply_it and reply and line and kind not in {"term", "employer"} and turn_rules.shared_run(line, reply) >= 6:
+        # 回应和问句重复时只留一句。问怎么答时留问句。
         reply, line = ("", line) if kind == "method" else (reply, "")
     if reply and kind != "employer":
         reply = _said_afresh(scene, reply)
@@ -2795,7 +2790,7 @@ def _handed_back(scene, action, kind, result, *, level=0, topic=None, prompt=Non
     elif action == "hint":
         if line and _already_asked(line, [*earlier, question]):
             line = ""  # 同一句再问一遍，等于没往前带
-        if guide.only_fillers(scene.body.answer):
+        if scene.fillers:
             if re.search(r"清楚了|明白了|聊到这|换个?(?:方向|话题|问题)|再问一个|let's move on|got it", line, re.I):
                 line = ""
             reply = _acknowledge(_HEARD, scene.body.answer, 0, english) if line else ""

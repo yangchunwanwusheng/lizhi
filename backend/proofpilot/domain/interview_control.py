@@ -11,25 +11,11 @@ import re
 
 from fastapi import HTTPException
 
-from proofpilot.domain import interview_catalog, interview_topics
+from proofpilot.domain import guide, interview_catalog, interview_topics
 from proofpilot.domain.candidate_materials import personal_scope
 from proofpilot.domain.interview_modules import AIMS
 
-ACTIONS = (
-    "clarify_scope",
-    "clarify_goal",
-    "repeat",
-    "rephrase",
-    "correct_role",
-    "switch_project",
-    "use_repository",
-    "wait",
-    "change_topic",
-    "hint",
-    "easier",
-    "harder",
-)
-# 用户在时间线里看到的自己做了什么，不是回答内容。
+# 时间线里的操作名称。
 LABELS = {
     "clarify_scope": "指哪个项目？",
     "clarify_goal": "这题想问什么？",
@@ -191,7 +177,7 @@ def duty_only(text, quote):
     """分工引文外只剩归属或改口时，不能给出额外的技术回答记录。"""
     if not quote or quote not in text:
         return False
-    clauses = [u.strip() for u in re.split(r"[，。！？；\n,;!?]", text) if u.strip()]
+    clauses = [u.strip() for u in _CLAUSE_END.split(text) if u.strip()]
     if not clauses or not any(quote.strip() == u for u in clauses):
         return False
     for line in clauses:
@@ -199,7 +185,8 @@ def duty_only(text, quote):
             return False
         if line == quote.strip():
             continue
-        if not re.search(r"职责|分工|负责|队友|同事|别人|他人|说[反错]|改口|纠正|更正|不是(?:由|归)?我|没参与|归属|不对|口误|弄反|补充一下|(?:只|仅|也)?参[与加](?:了|过)?[^，。]{1,14}$", line):
+        if not re.search(rf"职责|分工|负责|队友|同事|别人|他人|说[反错]|改口|纠正|更正|{guide.NOT_ME}|没参与|归属|不对|口误|弄反|补充一下"
+                         r"|(?:只|仅|也)?参[与加](?:了|过)?[^，。]{1,14}$", line):
             return False
     return True
 
@@ -294,7 +281,7 @@ def revised_question(target, duty, *, scope=False):
 
 
 _ROLE = re.compile(r"(?:我|本人)(?:只|仅|实际|主要)?(?:负责(?:的)?(?:是)?|做(?:的)?(?:是)?|维护|参与)([^，。；？！,!?]{1,80})")
-# 更正时常把那句错话先说一遍：“不是由我负责前端”“刚才说我负责前端”“我负责前端这句不对”。那是他要改掉的，不是现在的分工。
+# 改口时先排除他否认或转述的旧分工。
 _NOT_THIS = re.compile(r"(?:不(?:是|由|归|该|算|用|让)|并非|没(?:有)?(?:让|说))(?:是|由|归|说|让|该)*$")
 _CLAIMED = re.compile(
     r"(?:刚才|刚刚|之前|前面|先前|上面|原来|起初|一开始|早先|简历|档案|材料|介绍|系统|题目|你们?|您)[^，。；！？,;!?]{0,10}"
@@ -303,6 +290,7 @@ _WRONG = re.compile(
     r"(?:[这那](?:一)?(?:句|个|条|点|种|段)?(?:话|说法|写法|描述)?|说法|写法)[^，。；]{0,4}(?:不对|错|有误|不准)|(?<!哪里)(?<!哪儿)(?<!对)不对$|(?:说|写|记|讲|搞|弄|填)[错反]了?$"
     r"|是(?:之前|以前|原来|原先|最早|最初|一开始)[^，。；]{0,4}(?:说法|计划|安排|打算|想法|分工)")
 _CLAUSE_END = re.compile(r"[，。；！？\n,;!?]")
+_SENTENCE_END = re.compile(r"[。！？!?\n]")
 # 刚说完又改口。“刚才说错了”指的是更早的话，不算。
 _REDO = re.compile(r"[，。；！,;!]\s*(?:哦|啊|呃|嗯)?[，,]?(?:不对|口误|错了|又?说错了)(?=[，。,；;！!]|$)")
 _REDO_TO = re.compile(r"[，。,；;！!\s]*(?:应该|其实|准确说)?(?:是|我?(?:只|主要)?(?:负责|做)(?:的)?(?:是)?)([^，。；？！,!?]{2,40})")
@@ -315,7 +303,7 @@ def taken_back(text, start, end) -> bool:
 
 
 def own_words(text, duty) -> str:
-    """模型从原话里摘的分工。摘到他否掉的那半句时，改用他后面肯定说的；没有就连否定一起带上，不能掐头去尾变成反的。"""
+    """摘到旧分工时，改用更正后的原话。找不到就保留整句否定。"""
     start = text.find(duty)
     end = start + len(duty)
     said = [m for m in _ROLE.finditer(text) if start <= m.start() < end]
@@ -323,9 +311,9 @@ def own_words(text, duty) -> str:
         return duty
     if role := _final_role(text):
         return role[0]
-    head = max((m.end() for m in re.finditer(r"[。！？!?\n]", text[:start])), default=0)
-    tail = re.search(r"[。！？!?\n]", text[end:])
-    return text[head:end + tail.start() if tail else len(text)].strip()[:240]
+    head = max((m.end() for m in _SENTENCE_END.finditer(text, 0, start)), default=0)
+    tail = _SENTENCE_END.search(text, end)
+    return text[head:tail.start() if tail else len(text)].strip()[:240]
 
 
 def _final_role(text):
@@ -358,16 +346,15 @@ def spoken_scope(text, catalog, target):
         return {"intent": "clarify_scope"}
     if len(tail) > 800 or re.search(r"假如|如果我|假设|比如|举例|换成|并不只是|我不只", tail):
         return None
-    role = _final_role(tail)
-    corrected = re.search(r"不是(?:由|归)?我|不(?:由|归)我|没参与|由(?:同事|队友|其他人)|我只|我仅|我负责的是|更正|说错", tail)
-    if not role or not corrected:
-        return None
-    if not scope and not re.search(r"不是(?:由|归)?我|不(?:由|归)我|更正|说错|改口|纠正", tail):
-        # 自我介绍中的分工本身可以是实质回答。
+    if not (role := _final_role(tail)):
         return None
     duty, area, start, end = role
-    if not scope and area in target.contribution and not re.search(r"更正|说错|不是(?:由|归)?我|不(?:由|归)我|没参与", tail):
-        return None
+    if not re.search(rf"{guide.DENIES_ROLE}|更正|说错", tail):
+        if not re.search(r"没参与|由(?:同事|队友|其他人)|我只|我仅|我负责的是", tail):
+            return None
+        # 单说分工也可能在作答。
+        if not scope and (not re.search(r"改口|纠正", tail) or area in target.contribution and "没参与" not in tail):
+            return None
     if not re.search(r"前端|页面|界面|后端|客户端|服务端|交互|检索|调度|测试|设计|运维|评估|数据|脚本|文档|验收|核对|发布|部署|报表", area):
         return None
     # 只抽取明确的本人分工，不把后面的操作或指标当成新职责。

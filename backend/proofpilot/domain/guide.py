@@ -63,7 +63,10 @@ _ADMITS = re.compile(
     r"不会(?!儿)|不(?:太|大|是很|怎么|是特别|真)?(?:知道|清楚|记得|懂|熟|了解|确定|明白)|忘|没(?:有)?(?:什么|啥|太多|太)?(?:有)?(?:思路|头绪|概念|印象|想法|招|辙|经验)"
     r"|(?:说|想|记|答|讲|背|展开)不(?:太)?(?:出|上|起|清|全|下|来|到|明白|好)|不知咋|记(?:混|岔)|懵|空白|卡(?:住|壳)|模糊|转不动|后面就断了|放弃了|还给老师|不敢(?:乱)?说"
     r"|没(?:有)?(?:怎么|太|特别|专门)?(?:深入|细|深)?(?:研究|接触|了解|细看|看懂|实操|配置|用|搞|究|想)过?|没(?:有)?(?:怎么)?考虑(?:过|到)|\b(?:no idea|not sure|don'?t (?:know|remember)|forgot|stuck)\b", re.I)
-_NOT_HIS = re.compile(r"没(?:有)?参与|不归我|归(?:同事|队友|别人|其他人)|不是(?:由|归)?我|不(?:由)?我?负责|(?:同事|队友|别人)[^，。]{0,4}(?:做|写|负责)|不(?:太)?(?:方便|想|愿意)")
+NOT_ME = r"不是(?:由|归)?我"
+DENIES_ROLE = rf"(?:{NOT_ME}|不(?:由|归)我)"
+_NOT_HIS = re.compile(rf"没(?:有)?参与|不归我|归(?:同事|队友|别人|其他人)|{NOT_ME}|不(?:由)?我?负责"
+                      r"|(?:同事|队友|别人)[^，。]{0,4}(?:做|写|负责)|不(?:太)?(?:方便|想|愿意)")
 # 问完一个词又补一句“我想先确认我们说的是一回事”，这句不是回答。
 # 讲后果、讲程序的话里也有这些字眼：“就不会重复建单”“会不会变慢”“当时没用队列”，不是在说自己不会。
 _OF_PROGRAM = re.compile(r"会不会|(?<=[就才便绝])不会|不会(?!(?:写|做|用|弄|搞|搭|配|调|算|答|讲|说|分|处理|设计|实现|部署|判断)?[了啊呀呢吧哈的]*$)|没(?:有)?(?:用|配置|搞)(?!过)")
@@ -540,7 +543,7 @@ def forgets(reply) -> bool:
 
 
 # 问的是对方公司。只写“公司”“团队”的句子多半在讲自己的经历，留给面试官判断。
-# 问待遇时逐项查材料。薪资不能替福利作证，写着五险也不能算写了公积金。
+# 待遇逐项核对，五险不含公积金。
 EMPLOYMENT = {
     "双休": r"双休|单休|大小周|周末(?:都)?休息|周休[二两2]天",
     "五险一金": r"五险一金",
@@ -553,7 +556,8 @@ EMPLOYMENT = {
     "福利": r"福利|待遇",
 }
 JOB_TERMS = "|".join(EMPLOYMENT.values())
-_THEIRS = re.compile(JOB_TERMS + r"|你们|贵(?:司|公司|团队)|(?:这个|该)岗位|入职|转正|带教|导师|试用期|(?:团队|部门)(?:现在)?有?(?:多大|多少人|几个人)"
+EMPLOYER_TERMS = JOB_TERMS + r"|你们|贵(?:司|公司|团队)|这个岗位|入职|转正|带教|导师"
+_THEIRS = re.compile(EMPLOYER_TERMS + r"|该岗位|试用期|(?:团队|部门)(?:现在)?有?(?:多大|多少人|几个人)"
                      r"|\b(?:your (?:team|company)|this (?:role|position))\b", re.I)
 _INQUIRING = re.compile(r"[？?]\s*$|(?:吗|呢|么|多少|几个?人|几天|怎么样|如何|在哪[儿里]?|有哪些|哪[里儿]上班)[。.\s]*$")
 
@@ -933,10 +937,11 @@ def trails_off(text):
 
 _CHECKS_FIRST = re.compile(_WONDERING.pattern + r"|\b(?:want(?:ed)? to|let me|just) (?:make sure|check|confirm)|not sure (?:what|which|if) you\b", re.I)
 
+_MATERIAL = r"代码|源码|原文|题面|题目|文件"
 _LOCATE = re.compile(
-    r"(?:指的?是?|在|改的?是?|看|说的?是?)哪一?[行段处页条]|(?:代码|源码|原文|题面|题目|文件|改动)(?:在|是|指)?哪[里儿]"
-    r"|(?:给我|让我|我能|我可以|我想)(?:再)?看(?:看|一眼|一下|下|一看)?[^，。？?]{0,12}(?:代码|源码|原文|题面|题目|文件)"
-    r"|(?:代码|源码|原文|题面|题目|文件)[^，。？?]{0,8}(?:给我|让我)看"
+    rf"(?:指的?是?|在|改的?是?|看|说的?是?)哪一?[行段处页条]|(?:{_MATERIAL}|改动)(?:在|是|指)?哪[里儿]"
+    rf"|(?:给我|让我|我能|我可以|我想)(?:再)?看(?:看|一眼|一下|下|一看)?[^，。？?]{{0,12}}(?:{_MATERIAL})"
+    rf"|(?:{_MATERIAL})[^，。？?]{{0,8}}(?:给我|让我)看"
     r"|\b(?:which (?:line|part|file)|(?:show me|can i see) (?:the )?(?:code|source|file|question))\b", re.I)
 _PRACTICE_CHOICE = re.compile(r"(?:一般|通常|常见|业内|实际)[^，,。！？?]{1,30}[，,]?还是|\b(?:usually|typically|normally)\b[^.?]{0,50}\bor\b", re.I)
 _ASK_AGAIN = re.compile(r"^(?:你|您)们?(?:一般|实际|平时|通常|具体|到底)*(?:是)?(?:怎么|如何|咋)")
@@ -1129,7 +1134,7 @@ def given(turns, session_id, asked):
 
 
 def _solution(turn):
-    """答疑的类别可能分错，只认他问了本题的做法、面试官也给了做法的那次。"""
+    """只认本题上确实给过的做法。"""
     from proofpilot.domain import turn_rules
 
     reply = (turn.get("decision") or {}).get("reply") or ""
@@ -1140,14 +1145,14 @@ def _solution(turn):
     if (not reply.strip() or says_nothing(reply) or at_a_loss(reply) or asked_instead(reply) or asks_meaning(request) or _asks_employer(request)
             or cue.asks in {"term", "which", "employer", "past"}):
         return False
-    if cue.help in {"show", "tell"} or cue.asks == "usual":
-        if re.search(r"这(?:一?道)?题|这种(?:情况|场景)|这一步|这个问题|这块|^一般怎么做", request):
-            return True
+    wants_solution = cue.help in {"show", "tell"} or cue.asks == "usual"
+    if wants_solution and re.search(r"这(?:一?道)?题|这种(?:情况|场景)|这一步|这个问题|这块|^一般怎么做", request):
+        return True
     shared = turn_rules.names(asked) & turn_rules.names(reply)
     if offers_choice(request):
         # 他另举了两种方案，不能因为解释里碰巧提到题中的词就算提示。
         return bool(shared & turn_rules.names(request))
-    return bool(shared and (cue.asks == "usual" or cue.help in {"show", "tell"}))
+    return bool(shared and wants_solution)
 
 
 def assistance(turns, session_id, asked, saved=0):
@@ -1564,12 +1569,15 @@ _SMALLER = (("不急，先走一遍最简单的情况。第一步手上有什么
             ("只看最后一步。怎么分辨它做成了还是没做成？", "At the last step, how would you tell whether it worked?"))
 
 
-def narrowed(level, earlier, english, sid):
+def _unused_hint(preferred, earlier, english, sid, alternatives=()):
     from proofpilot.domain import turn_rules
 
-    preferred = turn_rules.rotated((NARROWED[level - 1], _SMALLER[level - 1]), sid)
-    options = dict.fromkeys((*preferred, *NARROWED, *_SMALLER))
+    options = dict.fromkeys((*turn_rules.rotated(preferred, sid), *alternatives))
     return next((pair[english] for pair in options if not turn_rules.same_core(pair[english], earlier)), CONTINUE[english])
+
+
+def narrowed(level, earlier, english, sid):
+    return _unused_hint((NARROWED[level - 1], _SMALLER[level - 1]), earlier, english, sid, (*NARROWED, *_SMALLER))
 
 
 # 回应能用、问句不能用时，接在回应后面。
@@ -1589,10 +1597,7 @@ def wants_a_name(line) -> bool:
 
 def nudge(level, earlier, english=False, sid="") -> str:
     """提示说完请他试一步。刚用过的说法换一句。"""
-    from proofpilot.domain import turn_rules
-
-    lines = (pair[english] for pair in turn_rules.rotated(NUDGE[level], sid))
-    return next((line for line in lines if not turn_rules.same_core(line, earlier)), CONTINUE[english])
+    return _unused_hint(NUDGE[level], earlier, english, sid)
 HALF_BRIEF = "他答了一半，卡在后面：“{said}”。已经讲出来的那部分照常算数，说得站得住的就从那里接着走，别让他重讲。reply只带他缺的那一步：{how}。line问这一步。"
 HALF_HOW = {NARROW: "缩小到最先要做的一步，说出这时看得到的一样东西", CLUE: "点出一个关键线索，不把做法说全", EXAMPLE: "两三句讲清，只改一个看得见的条件，让他用一次"}
 LET_GO = (("没关系，这题先放下，复盘里还能接着看。", "That's fine, let's park this one. You can come back to it in the review."),

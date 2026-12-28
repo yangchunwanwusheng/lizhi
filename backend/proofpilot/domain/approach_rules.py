@@ -418,7 +418,7 @@ def recited(q, knob, value, facts: Facts) -> dict:
         return q
     said = facts.said.get(turn) or ""
     parts = [p.strip() for p in re.split(r"(?<=[。！？!?])|\n+", said) if p.strip()]
-    line = next((p for p in parts if guide.at_a_loss(p, "") or _BLANK.search(p)), next((p for p in parts if len(turn_rules._flat(p)) >= 8), said))
+    line = next((p for p in parts if guide.at_a_loss(p, "") or _BLANK.search(p)), next((p for p in parts if len(turn_rules.flat(p)) >= 8), said))
     return {**q, "quote": facts.did.get(turn) or line[:80]}
 
 
@@ -426,13 +426,13 @@ def matches(q, facts: Facts) -> bool:
     """这句依据对不对得上。操作要和按钮上的字一样；太短的话要和整句一样，长的逐字找得到就行。"""
     quote, turn = str(q.get("quote") or ""), q.get("turn_id")
     if label := facts.did.get(turn):
-        return turn_rules._flat(re.sub(r"按钮|按了", "", quote)) == turn_rules._flat(label)
+        return turn_rules.flat(re.sub(r"按钮|按了", "", quote)) == turn_rules.flat(label)
     said = facts.said.get(turn) or ""
     return bool(said) and (_verbatim(quote, said) or alike(quote, said))
 
 
 def _overlap(one, other):
-    one, other = turn_rules._flat(one), turn_rules._flat(other)
+    one, other = turn_rules.flat(one), turn_rules.flat(other)
     return bool(one and other) and (one in other or other in one)
 
 
@@ -508,7 +508,7 @@ def wanted(knob, value, facts: Facts):
 
 def _verbatim(quote: str, said: str) -> bool:
     """逐字能找到，中间不许省略拼接。他说话本来就带着的“……”不算省略。"""
-    if len(turn_rules._flat(quote)) >= 8 and " ".join(quote.split()) in " ".join(said.split()):
+    if len(turn_rules.flat(quote)) >= 8 and " ".join(quote.split()) in " ".join(said.split()):
         return True
     spans = locate(quote, [("it", said)])
     return len(spans) == 1 and "…" not in quote and ".." not in quote
@@ -547,7 +547,7 @@ _SORTED = re.compile(r"((?:界定|区分|分清|分辨|判断|决定|确定|划�
 def doubles(line: str) -> bool:
     """一口气问了两件以上的事。“是甲，还是乙”“怎么区分哪些该甲、哪些该乙”都只算一件。"""
     line = _SORTED.sub(r"\1和", re.sub(r"[“「『][^”」』]*[”」』]", "", line or ""))
-    asked = [s for s in re.findall(r"[^。！!；;？?]+[？?]", line) if len(turn_rules._flat(s)) >= 4]
+    asked = [s for s in re.findall(r"[^。！!；;？?]+[？?]", line) if len(turn_rules.flat(s)) >= 4]
     if len(asked) >= 2:
         return True
     clauses = [c for s in asked for c in re.split(r"[，,、]", s) if _ASKS.search(c) and not re.match(r"\s*(?:还是|或者|而不是|不管|无论)", c)]
@@ -564,8 +564,8 @@ def claims(line: str, known: str) -> bool:
     """把他没说过的经历当成事实讲。问“有没有做过”、用“如果”引出来的不算。"""
     if turn_rules.unfounded(line, known, said=known) in {"unsupported_premise", "reversed_premise", "turned_around"}:
         return True
-    flat = turn_rules._flat(known)
-    return any(not turn_rules._HYPOTHETICAL.search(line[:hit.start()]) and turn_rules._flat(hit[1])[:4] not in flat for hit in _CLAIMED.finditer(line))
+    flat = turn_rules.flat(known)
+    return any(not turn_rules._HYPOTHETICAL.search(line[:hit.start()]) and turn_rules.flat(hit[1])[:4] not in flat for hit in _CLAIMED.finditer(line))
 
 
 def gives_away(line: str, known: str) -> bool:
@@ -648,7 +648,7 @@ def turned(knob, value, before: dict, after: dict) -> bool | None:
 
 
 def alike(one: str, other: str) -> bool:
-    return turn_rules._flat(one) == turn_rules._flat(other)
+    return turn_rules.flat(one) == turn_rules.flat(other)
 
 
 PINNED = {"form", "tone"}  # 只改怎么问，问的事不能跟着变

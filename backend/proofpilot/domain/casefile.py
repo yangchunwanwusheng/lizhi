@@ -211,14 +211,16 @@ class Shelf:
         return exact[:3] or [i for i in given if any(row["id"] == i for row in rows)][-1:]
 
     def posted(self, given, basis: str, line: str) -> list[str]:
-        """引用了岗位那一组时，是其中的哪一份。先认抄下来的原话，再认问句里用到的字；都认不出算招聘信息，不挂到公司背景上。"""
+        """岗位出处先比引文，再比问句。拿不准时优先记招聘信息。"""
         parts = [(row["id"].split("#")[0], row["text"]) for row in self.rows if row["group"] == "job" and row["id"] in given]
         parts += [(i.id, i.text) for i in self.case.items if i.id in {"job:role", "job:priority"} and i.state == "on"]
         if exact := next((i for i, text in parts if basis and turn_rules.quoted(basis, [text])), None):
             return [exact]
         size, near = max(((turn_rules.shared_run(line, text), i) for i, text in parts), key=lambda pair: pair[0], default=(0, ""))
-        listed = list(dict.fromkeys(i for i, _ in parts))
-        return [near] if size >= 4 else ["job:jd"] if "job:jd" in listed else [i for i in listed if i == "job:context"] or ["job:role"]
+        if size >= 4:
+            return [near]
+        listed = {i for i, _ in parts}
+        return [next((i for i in ("job:jd", "job:context") if i in listed), "job:role")]
 
     def receipt(self, result, evidence, sources, cited, basis="", line="") -> dict:
         """这一问给了什么、没给什么、为什么没给。只存编号和标题，正文按编号回读。"""
@@ -802,7 +804,7 @@ def _off_code(choices, only: str = "") -> set[str]:
 
 
 def _span(scan_id, piece):
-    """让题面、扫描摘录和可运行函数按同一份扫描、文件和行段核对。"""
+    """按扫描、文件和行段定位源码。"""
     line, last = piece.get("line_start") or piece.get("line"), piece.get("line_end")
     source = piece.get("before_code") or piece.get("excerpt") or ""
     return {"scan_id": scan_id, "path": piece.get("path"), "line": line, "source": source,
@@ -814,8 +816,9 @@ def _blocked_probe(material, probe, off):
     return bool(off and not _left_on(off, material, [piece]))
 
 
-def code_turns(records, turns, choices):
-    """源码题的复盘会按扫描和题号重新取差异与证据。撤回后断开这条引用，保留回答。"""
+def shown_turns(records, turns, choices):
+    """先按案卷还原回答，再去掉已撤回的源码引用。"""
+    turns = spoken(turns, choices)
     off = _off_code(choices, "withdrawn")
     if not off:
         return turns
@@ -882,7 +885,7 @@ async def require_code(db, mission_id: str | None, piece: dict) -> None:
     if not mission_id or not piece.get("scan_id") or await usable(db, mission_id, [piece]):
         return
     choices = await choices_for(db, mission_id)
-    took = any(key.startswith(("project:", "code:")) and row.state == "withdrawn" for key, row in choices.items()) and not await usable(db, mission_id, [piece], only="withdrawn")
+    took = _off_code(choices, "withdrawn") and not await usable(db, mission_id, [piece], only="withdrawn")
     raise StateConflictError("这段代码你已经撤回了，不能再拿来出题。以前的记录还能看。" if took else "这段代码你已经停用了。想接着用，先在案卷里打开它。以前的记录还能看。")
 
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 
+from proofpilot.domain import guide
 from proofpilot.domain.candidate_materials import personal_scope
 
 _MEASURE = re.compile(
@@ -10,7 +11,8 @@ _MEASURE = re.compile(
     r"|提升|降低|翻倍|减少|增[加长]|达到|成功率|百分之|主导|独立完成|显著|大幅|从未|全部|保证|始终|完全|绝对|杜绝|零故障"
 )
 _SELF = re.compile(r"^(?:我|本人|个人)?(?:只|仅|主要|实际|具体|独立)?(?:负责|维护|实现|检查|核对|设计|编写|参与|排查|开发|完成|优化|修复|验证|测试|接入|搭建)")
-_OTHER = re.compile(r"别人|他人|其他|同伴|同学|同事|队友|团队|我们|据说|听说|他负责|她负责|他们|她们|并非|不是(?:由|归)?我|不(?:由|归)我|没做|没参与|未参与|并未|未负责|没有|未做|不负责|没有参与|计划|将要|准备|可能|设想|假如|如果|假设|打算|希望|预计|我会|我想")
+_OTHER = re.compile(rf"别人|他人|其他|同伴|同学|同事|队友|团队|我们|据说|听说|他负责|她负责|他们|她们|并非|{guide.DENIES_ROLE}"
+                    r"|没做|没参与|未参与|并未|未负责|没有|未做|不负责|计划|将要|准备|可能|设想|假如|如果|假设|打算|希望|预计|我会|我想")
 
 
 def claim_drafts(catalog):

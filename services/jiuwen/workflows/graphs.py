@@ -183,12 +183,13 @@ _GUIDE_BY_ACTION = {
     "easier": "这次他想要简单一点的。reply留空，line另出一道更容易开口的题：给一个具体的小情形，只问第一步。\n",
     "harder": "这次他想要难一点的。reply留空，line另出一道更有分量的题：问规模变大、出故障时怎么办，或者他放弃了什么。\n",
 }
+_AFTER_HINT = "提示过又问所指和原因或做法，两问都答，line让他在原题上用一次。"
 _ASIDE = (
     "他答完以后又问了你一句，原话在配置里。先用reply回答他问的这一句，一到两句，十五到四十五个字，直接说内容，不带问句，不夸。"
     "他问的是通用做法，就用一句话直接讲常见的做法，别说不能讲、不方便讲。"
     "他问说得对不对，按配置里写的分寸讲哪一半站得住，不能为了让他舒服就说对。"
     "配置里说可以留空的，听着不像在问你，reply就留空。"
-    "提示过又问所指和原因或做法，两问都答，line让他在原题上用一次。只问题意还没答题，没提示过才留空。否则接着回答往下问，不重复reply。只剩换环节时问新环节第一句。"
+    f"{_AFTER_HINT}只问题意还没答题，没提示过才留空。否则接着回答往下问，不重复reply。只剩换环节时问新环节第一句。"
 )
 # 他等着回的那一句，按问的是什么分开回。前一半是怎么认，后一半是怎么回。
 _ASK_KINDS = {
@@ -236,7 +237,8 @@ def _listen(sorts=()) -> str:
         "" if len(sorts) == 1 else f"asks选他那几句在问什么。{told}", "\n",
         "reply一到两句，十五到四十五个字，第一句就是答案。不带问句，不夸，不说没关系、换个角度这类话。",
         *(f"{'他' + what if len(sorts) == 1 else name}，{how}。" for name, (what, how) in kinds.items()),
-        "举例只用他说过的和材料里写明的，不给他的系统编情况。变量名、参数名这类记不准确切写法的，不报名字，说清它管什么、去哪儿查。\n", _LISTEN_LINE.format(asked="提示过又问所指和原因或做法，两问都答，line让他在原题上用一次。没提示过、只问题意还没答题，line留空。其他情况，" if "题意" in kinds else ""),
+        "举例只用他说过的和材料里写明的，不给他的系统编情况。变量名、参数名这类记不准确切写法的，不报名字，说清它管什么、去哪儿查。\n",
+        _LISTEN_LINE.format(asked=_AFTER_HINT + "没提示过、只问题意还没答题，line留空。其他情况，" if "题意" in kinds else ""),
         *((ask if "题意" in kinds else "", _LISTEN_LOST.format(asks="" if len(sorts) == 1 else "asks=做法，") if "做法" in kinds else "") if sorts
           else (ask, _LISTEN_THINKING)),
     ))
