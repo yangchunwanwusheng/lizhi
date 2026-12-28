@@ -5,7 +5,101 @@ from types import SimpleNamespace as Row
 import pytest
 
 from proofpilot.domain import casefile, live_check
-from proofpilot.domain.reporting import grounds
+from proofpilot.domain.reporting import grounds, interview_notes
+
+ASSIGN_TICKET = '''
+def assign_ticket(ticket, workers, load, now, max_load=3):
+    """给一张报修单挑一位师傅，没人合适就返回None。"""
+    if ticket.get("status") == "closed":
+        return None
+    skill = ticket.get("skill") or "general"
+    candidates = []
+    for worker in workers:
+        if skill not in worker["skills"]:
+            continue
+        if load.get(worker["id"], 0) >= max_load:
+            continue
+        if worker.get("off_until", 0) > now:
+            continue
+        candidates.append(worker)
+    if not candidates:
+        return None
+    urgent = ticket.get("urgent", False)
+
+    def rank(worker):
+        current = load.get(worker["id"], 0)
+        distance = abs(worker["building"] - ticket["building"])
+        if urgent:
+            return (distance, current)
+        return (current, distance)
+
+    best = min(candidates, key=rank)
+    load[best["id"]] = load.get(best["id"], 0) + 1
+    ticket["assignee"] = best["id"]
+    ticket["status"] = "assigned"
+    return best["id"]
+'''
+
+
+async def test_next_call_uses_the_prior_state():
+    question = "如果 max_load 还是 3，这个师傅被选中后 load 变成 4，下一张同楼栋的急单进来时，他还会进候选名单吗？"
+    answer = "而且那个load是函数里直接加一的，所以选中以后他就到4了，下一张单才会被挡住。"
+    turn = {"turn_id": "t", "question": question, "answer": answer}
+    row, said = checked(claim="下一张单进来时他会被挡住")
+    row.entry, row.quote, row.fair = "assign_ticket", "下一张单才会被挡住", "wrong"
+    proof = said.log["results"]["p"]["proof"][0]
+    workers = [{"skills": ["general"], "building": 1, "id": "id1"}]
+    for start, expected in ((0, "id1"), (3, None)):
+        namespace = {}
+        exec(ASSIGN_TICKET.replace(">= max_load", "> max_load"), namespace)
+        assign = namespace["assign_ticket"]
+        load = {"id1": start} if start else {}
+        proof["conditions"] = [f"load一开始是{load}", "max_load是3", "now是4"]
+        assert assign({"building": 0}, workers, load, 4) == "id1"
+        before = f"这时load是{load}"
+        assert load == {"id1": start + 1}
+        assert assign({"building": 0, "urgent": True}, workers, load, 4) == expected
+        proof["view"] = {"before": [before]}
+        proof["text"] = f"第1次返回'id1'，{before}。最后一次返回{expected}，传入的load变成{load}"
+        db = checks_db([(row, said)])
+        ran = await grounds.heard(db, "s", [turn])
+        if start == 3:
+            row.claim = row.quote = "下一张单还能选中他"
+            opposite = {**turn, "answer": answer.replace("下一张单才会被挡住", row.quote)}
+            assert (await grounds.heard(db, "s", [opposite]))[0]["kind"] == "fails"
+            continue
+        assert ran[0]["kind"] == "unsure"
+        assert await live_check.report(db, "s", [turn]) == []
+        grade = {"turn_id": "t", "grade": "clear", "note": "你讲了边界。"}
+        assert interview_notes._against_run([grade], [], [[turn]], ran) == []
+        assert "没能用代码核对" in grade["note"] and not grade["ran_against"] and grade["grade"] == "clear"
+
+
+@pytest.mark.parametrize("limit,kind", [(2, "unsure"), (3, "fails")])
+async def test_limits_must_match_inputs(limit, kind):
+    row, said = checked(claim="会放行", observed="返回3")
+    row.fair = "wrong"
+    said.log["results"]["p"]["proof"][0]["conditions"] = [f"`limit`是`{limit}`", "count是3"]
+    turn = {"turn_id": "t", "answer": "上限改成3的话，会放行。"}
+    ran = await grounds.heard(checks_db([(row, said)]), "s", [turn])
+    assert ran[0]["kind"] == kind
+
+    turn["answer"] = "如果 enabled 设为 False 的话，会放行。"
+    said.log["results"]["p"]["proof"][0]["conditions"] = ["enabled是True", "archived是False"]
+    assert (await grounds.heard(checks_db([(row, said)]), "s", [turn]))[0]["kind"] == "unsure"
+
+
+def test_stale_proof_is_inconclusive():
+    answer = "他已经到4了，下一次就不会选他。"
+    turn = {"turn_id": "t", "session_id": "s", "answer": answer, "question": "下一次呢？"}
+    grade = {"turn_id": "t", "grade": "clear", "quote": answer, "offset": 0, "ran_against": True,
+             "note": "你把结果说反了。你说的“下一次就不会选他”，当场跑过，结果不是这样：从零开始还会选他。"}
+    saved = {"session_id": "s", "version": interview_notes.FEEDBACK_VERSION, "turns": [grade],
+             "points": [{**grade, "checked": True, "ran": True, "kind": "gap"}]}
+    got = interview_notes.current_feedback(saved, [turn])
+    assert not got["points"] and "没能用代码核对" in got["turns"][0]["note"]
+    assert "说反" not in got["turns"][0]["note"]
+    assert not got["turns"][0]["ran_against"] and got["turns"][0]["grade"] == "clear"
 
 
 def checked(kind="fails", *, fits=0, claim="金额为零会抛出异常", observed="返回None"):

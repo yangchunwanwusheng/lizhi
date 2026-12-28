@@ -203,6 +203,7 @@ export async function openRoom(options = {}) {
     await wait(20);
     let result = [200, {}];
     if (url.includes('/state/')) result = [200, server.state()];
+    if (url.endsWith('/challenge')) calls.push(body);
     if (url.endsWith('/prepare-answer')) { server.prepare(body); result = [202, { prepared: true }]; }
     if (url.endsWith('/answer')) result = await answer(body);
     return new Response(JSON.stringify(result[1]), { status: result[0], headers: { 'Content-Type': 'application/json' } });

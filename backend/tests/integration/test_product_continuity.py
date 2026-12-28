@@ -3,6 +3,7 @@
 from uuid import uuid4
 
 import httpx
+import pytest
 import pytest_asyncio
 
 from proofpilot.api.main import create_app
@@ -85,6 +86,40 @@ async def test_delivery_list_has_dates_and_a_deleted_delivery_leaves_it(browser)
     assert item["practiced_at"].endswith("Z")
     assert (await http.delete("proofpilot/missions/" + mid)).status_code == 204
     assert not (await http.get("studio/dossiers")).json()["items"]
+
+
+@pytest.mark.parametrize("mode,decision", [("code", "enter"), ("vibe", "enter"), ("code", "decline")])
+async def test_manual_switch_offers_the_task(browser, mode, decision):
+    c, mid, profile, version, scan = browser
+    url = f"studio/interview-session/{mid}"
+    plan = {
+        "profile": {**profile, "track": "rounds"}, "live": {}, "minutes": 30, "dossier_id": version, "scan_id": scan,
+        "stages": [{"id": "knowledge", "minutes": 12}, {"id": mode, "minutes": 18}],
+    }
+    start = await c.post(url, json={"operation": "start", "expected_revision": 0, "duration_minutes": 30, "plan": plan})
+    start.raise_for_status()
+    moved = await c.post(url, json={"operation": "next", "expected_revision": start.json()["revision"]})
+    moved.raise_for_status()
+    state = (await c.get("studio/state/" + mid)).json()
+    session = state["interview_session"]
+    stage = session["agenda"]["plan"]["stages"][1]
+    assert stage["task_summary"] and stage.get("entry_turn_id")
+    turn, = state["counterfactual_turns"]
+    assert turn["turn_id"] == stage["entry_turn_id"] and turn["next_action"] == "challenge"
+    assert turn["control"] and not turn["answer"] and not turn["answer_position"]
+    invite = {"turn_id": turn["turn_id"], "expected_revision": session["revision"],
+              "workbench": True, "mode": mode, "decision": decision}
+    result = await c.post(url + "/challenge", json=invite)
+    result.raise_for_status()
+    assert (await c.post(url + "/challenge", json=invite)).status_code == 409
+    if decision == "enter":
+        challenge = result.json()["challenge"]
+        assert challenge["workbench"] and challenge["lab_id"] == stage["lab_id"] and challenge["mode"] == mode
+    else:
+        reply = await c.post(url + "/answer", json={"session_id": session["session_id"], "answer": "我先试试空输入。",
+                             "expected_revision": result.json()["revision"], "client_submission_id": uuid4().hex})
+        reply.raise_for_status()
+        assert reply.json()["next_action"] != "challenge"
 
 
 async def test_linked_live_invitation_is_atomic_and_returns_to_right_prompt(browser):

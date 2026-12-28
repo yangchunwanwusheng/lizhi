@@ -65,14 +65,15 @@ def _marked(lines, first, last):
 
 def _checked(group, ran):
     """这道题里说过的话，跑出来是什么结果。只有真说错了的才算说错，没有结论的不评对错。"""
-    ids = {row["turn_id"] for row in group}
-    return [row for row in ran or () if row.get("turn_id") in ids or row.get("answer_turn") in ids]
+    answers = {row["turn_id"]: row.get("answer") or "" for row in group}
+    return [row for row in ran or () if (row.get("turn_id") in answers and row.get("quote")
+            and row["quote"] in answers[row["turn_id"]]) or row.get("answer_turn") in answers]
 
 
 def proven(group, ran):
     """这道题里有没有哪句话跑出过结论。没跑出结论的不算。"""
     ids = {row["turn_id"] for row in group}
-    return any(row.get("turn_id") in ids and row.get("kind") != "unsure" for row in ran or ())
+    return any(row.get("turn_id") in ids and row.get("kind") != "unsure" for row in _checked(group, ran))
 
 
 def explained(group, ran):

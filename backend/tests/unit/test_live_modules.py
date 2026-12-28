@@ -35,6 +35,13 @@ def ids(parts):
     return [item["id"] for item in parts]
 
 
+def test_openings_require_a_task():
+    _, query = preview(practice="code")
+    request = agenda.ConfirmedPlan(**query.model_dump(), stages=[{"id": "code", "minutes": 45}])
+    plan = agenda.build_plan(request, SCAN, LABS, [])
+    assert "没有题面" in plan["stages"][0]["opening"]
+
+
 def test_material_and_goal_determine_modules():
     with_source, _ = preview()
     assert "project" in ids(with_source)

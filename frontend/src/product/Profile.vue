@@ -892,6 +892,7 @@ function begin() {
         </div>
         <CoachPlan v-if="currentId && !rehearsal" v-model="context" :mission="currentId" />
         <AgendaEditor
+          :workflow="workflow"
           :allow-evidence="info.bounded_evidence"
           :context="context"
           :review-from="rehearsal?.turn_id"

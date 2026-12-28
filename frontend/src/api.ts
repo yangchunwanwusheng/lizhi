@@ -259,7 +259,7 @@ export interface InterviewStage {
   origin_turn_id?:string
   id: string; title: string; host: string; round?: string; reason: string; opening: string
   lead_in?: string
-  lab_id?: string; lab_title?: string
+  lab_id?: string; lab_title?: string; task_summary?: string
 }
 export type Rehearsal = {branch?:boolean;turn_id:string;session_id:string;stage_id:string;question:string}
 export interface InterviewMaterial {
@@ -367,6 +367,8 @@ export interface InterviewReceipt {
 export interface InterviewTurn extends VerificationResult {
   /** 给过提示之后才答的，记下提示到了第几级。 */
   assisted?: { level: number } | null
+  asked_only?: boolean
+  review_note?: string
   /** 面试官在这一轮说出来的当场核对。 */
   live_check?: LiveCheck
   premise_slip?: boolean

@@ -82,7 +82,7 @@ def with_questions(turns):
     # 撤回重答时，被改回作答的那条操作不算给过提示，那段话是在提示之前说的。
     dropped = {t.get("reclaim_of") for t in turns if t.get("reclaim_of")}
     replies, plain, helped, first, shown = {}, {}, {}, {}, []
-    for turn in turns:
+    for index, turn in enumerate(turns):
         sid, origin = turn.get("session_id"), turn.get("origin") or {}
         raw = turn.get("question") or ""
         asked = plain.setdefault((sid, raw), bare_question(raw, replies.get(sid, "")))
@@ -91,7 +91,13 @@ def with_questions(turns):
         key = first.setdefault(root, turn.get("turn_id")) if root in roots else turn.get("turn_id")
         text = origin.get("text") or raw
         question = plain.get((sid, text)) or bare_question(text)
-        before = max(helped.get((sid, key), 0), (turn.get("assisted") or {}).get("level") or 0)
+        saved = (turn.get("assisted") or {}).get("level") or 0
+        if saved == guide.CLUE and turn.get("question_id"):
+            ids = {turn["question_id"], origin.get("question_id") or turn["question_id"]}
+            saved = guide.assistance(turns[:index], sid, ids, saved)
+            if not saved:
+                turn = {k: v for k, v in turn.items() if k != "assisted"}
+        before = max(helped.get((sid, key), 0), saved)
         review = {"question_id": key, "question": question, "hint": before}
         if asked != question:
             review["asked"] = asked

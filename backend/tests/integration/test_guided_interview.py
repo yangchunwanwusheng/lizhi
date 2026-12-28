@@ -131,6 +131,20 @@ async def test_correcting_an_earlier_answer_does_not_borrow_later_help(client, m
     assert "assisted" not in fixed and fixed["question_id"] == own["question_id"]
 
 
+async def test_an_aside_is_not_help(client, monkeypatch):  # noqa: F811
+    at = await room(client, monkeypatch)
+    plain = dialogue._generate
+
+    async def aside(*args, **kwargs):
+        return {**await plain(*args, **kwargs), "reply": "双休，杭州。", "asks": "做法", "waiting": "那双休吗？在哪儿上班？"}
+
+    monkeypatch.setattr(dialogue, "_generate", aside)
+    asked = await at.say("那双休吗？在哪儿上班？")
+    assert asked["decision"]["explain"]["kind"] == "usual"
+    monkeypatch.setattr(dialogue, "_generate", plain)
+    assert "assisted" not in await at.say(SAID)
+
+
 async def test_an_answer_right_after_the_usual_way_was_told_is_marked(client, monkeypatch):  # noqa: F811
     """他问一般怎么做，面试官讲了。接下来那次回答不算独立想出来的，换了题就不带了。"""
     at = await room(client, monkeypatch)

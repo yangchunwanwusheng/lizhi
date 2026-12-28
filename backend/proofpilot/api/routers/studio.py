@@ -623,7 +623,7 @@ def _interview_turns(records: list[Record]) -> list[dict]:
             turn.update(challenge_left=True, followup_question="已回到原题，没有提交实战。你会怎样口头验证刚才的判断？")
         if turn["turn_id"] in declined:
             turn.update(challenge_declined=True, followup_question=source_practice.ORAL_QUESTION)
-            if turn.get("stage_id") in interview_plan.PRACTICAL:
+            if (turn.get("move_to") or turn.get("stage_id")) in interview_plan.PRACTICAL:
                 turn["followup_question"] = "这次只口答。请举一个输入，说明你会怎样判断结果是否符合预期。"
             if decision := turn.get("case_decision"):
                 turn["followup_question"] = f"先不运行。只看 {decision['call']}，哪个条件会改变你的预测？"
@@ -1022,8 +1022,17 @@ async def update_interview_session(mission_id: str, body: InterviewSessionReques
             staged, acting = prep.dress(case.plan, case.stage(interview_plan.current_stage(plan, clock)), {"prep": desk, "index": clock["stage_index"]}, list(case.turns))
             entered = staged["stages"][updated["stage_index"]]
             entered = {**entered, **(updated.get("exercise_choices") or {}).get(entered["id"], {})}
-            lead_in, line = live_dialogue.move_along(acting, entered, plan["profile"].get("language") == "en")
-            updated["handoff"] = {"stage_id": entered["id"], "line": line, "lead_in": lead_in, "invitation": False}
+            english = plan["profile"].get("language") == "en"
+            if live_dialogue.can_invite(entered):
+                turn_id = uuid4().hex
+                entry = live_dialogue.manual_invitation(acting, entered, turns, updated, turn_id, english)
+                db.add(Record(id=turn_id, mission_id=mission_id, kind="counterfactual_turn", data=entry))
+                lead_in, line = entry["lead_in"], entry["followup_question"]
+                updated["handoff"] = {"stage_id": entered["id"], "line": line, "lead_in": lead_in,
+                                      "invitation": True, "turn_id": turn_id}
+            else:
+                lead_in, line = live_dialogue.move_along(acting, entered, english)
+                updated["handoff"] = {"stage_id": entered["id"], "line": line, "lead_in": lead_in}
             updated["prep"] = prep.settle(clock, desk, staged, entered["id"], line, lead_in)
     else:
         updated = studio_interview.change_clock(clock, body.operation, body.duration_minutes, now)
@@ -1378,9 +1387,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
         data["next_question_id"] = answered_id if same and not data.get("boundary_of") else turn_id
         standing = guide.standing(turns, body.session_id, stage["id"])
         same_matter = {answered_id} if body.correction_of else {*standing.ids, standing.asked_id or answered_id}  # 为了带他想原题换过的几种问法都算这道题
-        helped = guide.given(turns, body.session_id, same_matter)
-        if not helped and guide.told(turns, body.session_id, same_matter, "usual"):
-            helped = guide.CLUE  # 面试官刚讲过一般怎么做
+        helped = guide.assistance(turns, body.session_id, same_matter)
         if body.correction_of:
             helped = max(helped, (corrected.get("assisted") or {}).get("level", 0))
         if helped and data.get("answer") and not data.get("control") and data.get("next_action") != "wait":
@@ -1657,6 +1664,8 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
         elif following:
             lead_in, line = live_dialogue.move_along(stage, following[0], english)
             move_to, next_action, wording = following[0]["id"], "advance", "stage_prompt"
+            if live_dialogue.can_invite(following[0]):
+                next_action = "challenge"
         else:
             line = "这个环节就到这里。还有什么想补充的吗？"
     else:
@@ -1715,6 +1724,8 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
     _note_tempo(data, plan, turns, turn_id)
     if move_to:
         data["move_to"] = move_to
+        if data["next_action"] == "challenge":
+            data.update(challenge_mode=move_to, challenge_goal=line, next_question_id=turn_id)
     tryout.mark(data, approach.at(plan, turns), turns)
     row = Record(id=turn_id, mission_id=mission_id, kind="counterfactual_turn", request_id=key, data=data)
     db.add(row)
@@ -1724,7 +1735,8 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
             [*turns, {**data, "turn_id": turn_id}])
         if plan["stages"][advanced["stage_index"]]["id"] != move_to:
             raise HTTPException(409, "环节已变化，请刷新计划。")
-        advanced["handoff"] = {"stage_id": move_to, "line": line, "lead_in": lead_in, "turn_id": turn_id, "invitation": False}
+        advanced["handoff"] = {"stage_id": move_to, "line": line, "lead_in": lead_in, "turn_id": turn_id,
+                               "invitation": data["next_action"] == "challenge"}
         advanced["prep"] = prep.settle(clock, desk, staged, move_to, line, lead_in)
         db.add(Record(mission_id=mission_id, kind="event", request_id=f"studio-interview:{advanced['revision']}", data=advanced))
     await _commit_interview_record(db, mission_id, key)

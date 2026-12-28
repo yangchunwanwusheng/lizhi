@@ -25,9 +25,9 @@ export function clipsForAnswer(clips: LocalClip[], turn?: ReviewOriginalTurn): L
 // 交卷时回执挂在发出邀请的回答上。回场后以同一场次、邀请轮次和提交编号
 // 定位对应追问；没有匹配的作答时仍从原题回看，不改写原始对话和练习关联。
 export function reviewPlayback<T extends LinkedTurn>(turns: T[]) {
-  // 等待不单独编号，也不能成为回场回执的归属题。现场按钮不是作答，回看时同样跳过。
-  const rows = turns.filter(t => !t.retracted && !t.control && t.next_action !== 'wait').map(t => ({
-    ...t, runs: [] as Run[], submissions: [] as DisplayAttempt[],
+  // 手动转场也能挂实战回执。转给回场那一答后再拿掉按钮。
+  const rows = turns.filter(t => !t.retracted && (!t.control || t.review_note || t.challenge_receipt) && t.next_action !== 'wait').map(t => ({
+    ...t, ...(t.control && t.review_note ? {answer: t.control_text || ''} : {}), runs: [] as Run[], submissions: [] as DisplayAttempt[],
   }));
   for (const owner of rows) {
     const targets = new Map<string, typeof owner>();
@@ -66,7 +66,7 @@ export function reviewPlayback<T extends LinkedTurn>(turns: T[]) {
     // 较早的场次可能只保留了判题回执。
     if (original) attach(original);
   }
-  return rows;
+  return rows.filter(t => !t.control || t.review_note || t.runs.length);
 }
 
 export function submissionLabel(a: DisplayAttempt) {

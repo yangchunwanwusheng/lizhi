@@ -17,6 +17,7 @@ import { focusTradeoff } from './focus';
 import { splitMinutes } from './agendaMinutes';
 
 const props = defineProps<{
+  workflow?: string;
   reviewFrom?: string;
   allowEvidence?: boolean;
   context?: InterviewContext;
@@ -140,8 +141,9 @@ function keep(id: string, on: boolean) {
   dropped.value = next;
 }
 let version = 0;
+// 启动时预览可能早于工作流就绪。重取可用项，保留本人调过的环节和时长。
 watch(
-  [request, identity, retry],
+  [request, identity, retry, () => props.workflow === 'ready'],
   ([input, id], [, prior], onCleanup) => {
     const n = ++version;
     error.value = '';

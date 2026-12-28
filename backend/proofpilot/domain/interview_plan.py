@@ -118,6 +118,8 @@ STYLE = {
 }
 LANGUAGE = {"zh": "中文", "mixed": "中英交替提问，允许混合回答", "en": "用英文提问和回应，保留原文证据"}
 PRACTICAL = {"code", "vibe"}
+NO_TASK = ("这个环节没有题面，可以换到下一环节或结束面试。",
+           "There is no task here. You can move on or finish the interview.")
 
 
 def available_practice(plan):
@@ -599,7 +601,9 @@ def build_plan(request: ConfirmedPlan, scan, labs, records, rulings=None):
                     item["opening"] = item["probe"]["question"] = interview_modules.english_source_question(probe.get("mutation_type"))
             if item["id"] in PRACTICAL:
                 task = labs[item["lab_id"]]
-                item["task_summary"] = task.get("prompt","")[:480]
+                item["task_summary"] = task.get("prompt", "").strip()
+                if not item["task_summary"]:
+                    item["opening"] = NO_TASK[english]
     # 开场时把目标项目写进环节；客户端只选环节，绑定由服务端决定。
     choices_by_stage = {s.id: s.project_index for s in request.stages if s.project_index is not None}
     # 他点的是档案里的位置，停用的项目拿掉以后位置要重算。点到停用的就当没点。
@@ -784,7 +788,7 @@ def choose_exercise(plan, clock, turns, turn_id, labs):
         question=f"你选择用「{title}」继续验证。请先预测一个能检验刚才说法的结果。"
     return {
         **clock.get("exercise_choices",{}),
-        stage["id"]:{"lab_id":lab,"lab_title":title,"opening":question,
+        stage["id"]:{"lab_id":lab,"lab_title":title,"opening":question,"task_summary":item.get("prompt", "").strip(),
                      "reason":f"沿用你刚才的说法「{turn['retained_quote'][:90]}」，通过这道训练题继续核对。",
                      "origin_turn_id":turn_id},
     }

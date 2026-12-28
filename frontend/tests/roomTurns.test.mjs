@@ -6,6 +6,45 @@ import { openRoom } from './roomHarness.mjs';
 const LONG = '我负责超时以后的重试和去重，用请求号判断是不是同一次提交，重复的直接返回第一次的结果。';
 const MORE = '后来又加了一层状态检查，已经支付的订单不会再走一遍。';
 
+function stageServer(stage, turns = []) {
+  return { state: () => structuredClone({
+    mission: { id: 'm1' }, counterfactual_turns: turns,
+    interview_session: { session_id: 's1', status: 'running', revision: 3, duration_minutes: 20, elapsed_seconds: 0,
+      agenda: { index: 0, spent_seconds: 0, budget_seconds: 600,
+        plan: { live: {}, profile: { language: 'zh' }, material: {}, stages: [stage] } } },
+  }) };
+}
+
+test('walkthroughs show frozen code', async () => {
+  const code = 'def price(n):\n    return n * 2';
+  const stage = { id: 'project', title: '源码推演', opening: '这个函数会返回什么？',
+    probe: { symbol: 'price', before_code: code, unified_diff: '', path: 'prices.py', line_start: 1 } };
+  const room = await openRoom({ server: stageServer(stage) });
+  assert.match(room.text(), /return n \* 2/);
+  assert.doesNotMatch(room.text(), /进入代码实战/);
+  await room.close();
+});
+
+test('oral and coding share the task', async () => {
+  for (const id of ['code', 'vibe']) {
+    const task = '给一个整数列表，返回列表中出现次数最多的数。';
+    const stage = { id, title: '编程', opening: '你会怎么验证？', task_summary: task, entry_turn_id: 'invite' };
+    const turn = { turn_id: 'invite', session_id: 's1', control: true, stage_id: 'knowledge', answer: '',
+      next_action: 'challenge', followup_question: stage.opening };
+    const room = await openRoom({ server: stageServer(stage, [turn]) });
+    await room.quiet(5000);
+    assert.ok(room.text().includes(task));
+    await room.click(id === 'code' ? '进入代码实战' : '进入Vibe Coding');
+    await room.quiet(100);
+    assert.deepEqual(room.calls[0], { turn_id: 'invite', expected_revision: 3, mode: id, decision: 'enter', workbench: true });
+    turn.challenge_declined = true;
+    const oral = await room.refresh();
+    assert.ok(oral.text().includes(task));
+    assert.doesNotMatch(oral.text(), /进入代码实战|进入Vibe Coding/);
+    await oral.close();
+  }
+});
+
 for (const [how, leak] of [['一字不差', (text) => text], ['认错几个字', (text) => text.replace('提交', '题交').replace('判断', '盼断').replace('同一次', '童衣次')]]) {
   test('没戴耳机，面试官的话漏进麦克风，不算接着说，也不算作答：' + how, async () => {
     for (const video of [false, true]) for (const whole of [false, true]) {

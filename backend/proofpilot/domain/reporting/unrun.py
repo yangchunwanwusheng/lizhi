@@ -51,10 +51,16 @@ _ELSEWHERE = re.compile(r"你说的“([^”]+)”，(?:当场跑过，|跑出�
 
 def at_home(item, group):
     """早先存下的讲评把说错的那句也挂在请他找原因的那一问上。不是这道题里说的，就从这里拿掉。"""
-    from proofpilot.domain import turn_rules
+    from proofpilot.domain import live_check, turn_rules
 
     found = _ELSEWHERE.search(item.get("note") or "")
-    if not item.get("ran_against") or not found or turn_rules.quoted(found[1], [row.get("answer") or "" for row in group]):
+    if not item.get("ran_against") or not found:
+        return item
+    if home := next((row for row in group if turn_rules.quoted(found[1], [row.get("answer") or ""])), None):
+        if found[1] not in item.get("checked_quotes", ()) and live_check.premises(home, found[1]):
+            # 旧讲评没留下前提核对依据，不能沿用靠这次试跑得出的批评。
+            note = f"你说的“{found[1]}”，这句没能用代码核对。"
+            return {**item, "note": note, "ran_against": False, "unrun": True}
         return item
     return {**item, "note": item["note"].replace(found[0], ""), "ran_against": False}
 

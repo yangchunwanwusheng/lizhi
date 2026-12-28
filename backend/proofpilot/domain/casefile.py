@@ -939,7 +939,7 @@ async def _checks(db, mission_id: str, plan, records, heard) -> dict[str, list[d
     for row, said in rows:
         if not row.told_turn and row.session_id not in over:
             continue
-        found = live_check.brief(row, said) or live_check.agreement(row, said)
+        found = live_check.brief(row, said, turn=turns.get(row.turn_id)) or live_check.agreement(row, said)
         if found:
             out.setdefault(row.turn_id, []).append({**found, "found_why": live_check.reason(row, turns)["verdict"] == "right"})
     return out

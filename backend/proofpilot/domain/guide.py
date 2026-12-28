@@ -1074,17 +1074,59 @@ def _helps(turns, session_id, asked):
             and t.get("turn_id") not in dropped and ((t.get("decision") or {}).get("help") or {}).get("level")]
 
 
-def told(turns, session_id, asked, kind) -> bool:
-    """这道题上，他问过这一类，面试官也讲了。讲过一般怎么做，接下来那次回答和听过线索一样，不算独立想出来的。"""
+def _explanations(turns, session_id, asked, kind):
     wanted = {asked} if isinstance(asked, str) else set(asked)
-    return any(t.get("session_id") == session_id and wanted & {t.get("next_question_id") or t.get("question_id")}
-               and not t.get("move_to") and not (t.get("decision") or {}).get("new_point")
-               and (said := (t.get("decision") or {}).get("explain") or {}).get("kind") == kind and said.get("source") != "none" for t in turns)
+    for turn in turns:
+        if turn.get("session_id") != session_id or (turn.get("next_question_id") or turn.get("question_id")) not in wanted:
+            continue
+        decision = turn.get("decision") or {}
+        said = decision.get("explain") or {}
+        if not turn.get("move_to") and not decision.get("new_point") and said.get("kind") == kind and said.get("source") != "none":
+            yield turn
+
+
+def told(turns, session_id, asked, kind) -> bool:
+    """这道题上，他问过这一类，面试官也讲了。"""
+    return any(_explanations(turns, session_id, asked, kind))
 
 
 def given(turns, session_id, asked):
     """这道题已经提示到第几级，换题自然归零。"""
     return max((t["decision"]["help"]["level"] for t in _helps(turns, session_id, asked)), default=0)
+
+
+def _solution(turn):
+    """答疑的类别可能分错，只认他问了本题的做法、面试官也给了做法的那次。"""
+    from proofpilot.domain import turn_rules
+
+    reply = (turn.get("decision") or {}).get("reply") or ""
+    asked = core(turn.get("question") or "")
+    text = turn.get("control_text") or turn.get("answer") or ""
+    cue = read(text, asked)
+    request = cue.question or text
+    if (not reply.strip() or says_nothing(reply) or at_a_loss(reply) or asked_instead(reply) or asks_meaning(request) or _asks_employer(request)
+            or cue.asks in {"term", "which", "employer", "past"}):
+        return False
+    if cue.help in {"show", "tell"} or cue.asks == "usual":
+        if re.search(r"这(?:一?道)?题|这种(?:情况|场景)|这一步|这个问题|这块|^一般怎么做", request):
+            return True
+    shared = turn_rules.names(asked) & turn_rules.names(reply)
+    if offers_choice(request):
+        # 他另举了两种方案，不能因为解释里碰巧提到题中的词就算提示。
+        return bool(shared & turn_rules.names(request))
+    return bool(shared and (cue.asks == "usual" or cue.help in {"show", "tell"}))
+
+
+def assistance(turns, session_id, asked, saved=0):
+    """按原题认提示。旧记录把所有一般性答疑都记成了二级提示，回读时也核对。"""
+    level = given(turns, session_id, asked)
+    if level or saved not in {0, CLUE}:
+        return max(level, saved)
+    dropped = {t["reclaim_of"] for t in turns if t.get("reclaim_of")}
+    replies = [t for t in _explanations(turns, session_id, asked, "usual") if t.get("turn_id") not in dropped]
+    if not replies:
+        return saved
+    return CLUE if any(map(_solution, replies)) else 0
 
 
 def last_help(turns, session_id, asked):

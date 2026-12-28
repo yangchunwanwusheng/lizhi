@@ -87,7 +87,7 @@ const probe = computed(() =>
     : undefined,
 );
 const codeInPlay = computed(() => onCode(turns.value, now.value.stage.id, probe.value?.symbol?.split('.').at(-1)));
-const sourceLines = computed(() => plainDiff(probe.value?.unified_diff || '', probe.value?.line_start));
+const sourceLines = computed(() => plainDiff(probe.value?.unified_diff || probe.value?.before_code || '', probe.value?.line_start));
 const lastStage = computed(() => agenda.value.index === agenda.value.plan.stages.length - 1);
 const checking = ref<HTMLDialogElement>();
 const basisDialog = ref<HTMLDialogElement>();
@@ -1492,6 +1492,10 @@ onBeforeUnmount(() => {
             </button>
           </div>
         </div>
+        <details v-if="now.stage.task_summary" class="lz-source" open>
+          <summary>{{ now.stage.lab_title || '编程题' }} · 题面</summary>
+          <p>{{ now.stage.task_summary }}</p>
+        </details>
         <details v-if="probe" class="lz-source" :open="!camera && codeInPlay">
           <summary>
             {{ probe.path }} · {{ probe.after_code ? '查看改动' : '第' + probe.line_start + '行起 · 查看原函数' }}

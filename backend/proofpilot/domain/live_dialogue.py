@@ -157,7 +157,7 @@ def _facts(plan, stage, receipt, answer, final_segment_chars=None, *, turns=(), 
                 "user_project",
             )
     if stage.get("task_summary"):
-        add("task", "本次独立练习，不代表原项目", stage["task_summary"])
+        add("task", "本次独立练习，不代表原项目", stage["task_summary"][:480])
     # 本轮回答本身就是依据。否则工作流强制引用时只能选岗位、档案或不一定相关的旧话。
     if final_segment_chars:
         # 只把分界用于理解发言顺序。完整作答仍由同一请求的answer字段提供。
@@ -206,7 +206,7 @@ def transition_options(plan, stage, rows, pace, receipt, body):
         r
         for r in rows
         if (r.get("stage_id") == stage["id"] or (stage.get("entry_turn_id") and r["turn_id"] == stage["entry_turn_id"]))
-        and not r.get("control")  # 换方向的控制轮承载新题面，但不是一次作答
+        and (not r.get("control") or r.get("next_action") == "challenge")
     ]
     used = receipt or any(
         t.get("challenge_receipt") or t.get("challenge_left") or t.get("challenge_declined") or t.get("oral_only")
@@ -220,7 +220,8 @@ def transition_options(plan, stage, rows, pace, receipt, body):
     current_task = stage["id"] in interview_plan.PRACTICAL
     handoff_task = following and following["id"] in interview_plan.PRACTICAL
     invite = bool(
-        (current_task or handoff_task) and not used and not body.oral_only and end > 15 and not body.correction_of
+        (current_task or handoff_task) and not (plan.get("live") and _missing_task(stage if current_task else following))
+        and not used and not body.oral_only and end > 15 and not body.correction_of
         and not first_intro
     )
     next_is_closing = following and following["id"] == "questions"
@@ -577,8 +578,13 @@ def _first_question(line, english):
 
 
 def _enter(out, stage, following, picked_up, question="", *, english=False):
-    lead_in, line = hand_over(stage, following, picked_up, question, english=english)
+    if _missing_task(following):
+        lead_in, line = move_along(stage, following, english)
+    else:
+        lead_in, line = hand_over(stage, following, picked_up, question, english=english)
     out.update(move_to=following["id"], next_action="advance", followup_question=line, next_step=line, lead_in=lead_in)
+    if out.get("control") and can_invite(following):
+        out.update(next_action="challenge", challenge_mode=following["id"], challenge_goal=line)
 
 
 _SECOND_TRY_SECONDS = 3  # 换一句等不到就用提纲，不让对方干等
@@ -663,8 +669,19 @@ def switch_to(prompt, english=False, opener=_SWITCH):
     return opener[english] + (" " if english else "") + prompt
 
 
+def _missing_task(stage):
+    return stage["id"] in interview_plan.PRACTICAL and not (stage.get("task_summary") or "").strip()
+
+
+def can_invite(stage):
+    return stage["id"] in interview_plan.PRACTICAL and bool(stage.get("lab_id")) and not _missing_task(stage)
+
+
 def move_along(stage, following, english=False):
     """本人点了往下走：应一声，再带到下个环节。"""
+    if _missing_task(following):
+        lead = _MOVE_ALONG[english] + (" " if english else "")
+        return lead, lead + interview_plan.NO_TASK[english]
     return hand_over(stage, following, _MOVE_ALONG[english], english=english)
 
 
@@ -715,6 +732,16 @@ def _move_on(body, stage, question, target, line="", *, following=None, switch=N
     if following:
         _enter(out, stage, following, said or _MOVE_ALONG[english], line, english=english)
     return out
+
+
+def manual_invitation(stage, following, turns, clock, turn_id, english):
+    """手动转场也是一次操作，邀请和回执挂在这里，不借用上一答。"""
+    question, asked, _ = interview_control.current_question(turns, clock["session_id"], stage)
+    entry = _move_on(None, stage, question, None, following=following, english=english)
+    entry.update(control_label="换到下一环节", question_id=asked, next_question_id=turn_id,
+                 session_id=clock["session_id"], session_revision=clock["revision"],
+                 answer_seconds=0, end_elapsed=clock["stage_start"], uncertainty="切换环节，不计作答。")
+    return entry
 
 
 def _change_response(body, stage, question, target, rows, following, english=False, knobs=None, pace=""):
@@ -777,6 +804,8 @@ def spoken_turn(out, original, words, english):
 
 async def respond(mission_id, plan, stage, turns, question, body, pace, last, generate, *, probe=None):
     english = plan["profile"].get("language") == "en"
+    if plan.get("live") and _missing_task(stage) and not (last or {}).get("challenge_receipt"):
+        return _scope_response(body, stage, question, None, None, {"intent": "clarify_scope"}, None, line=interview_plan.NO_TASK[english])
     words, fixed = identify(body, stage, question, english)
     if fixed:
         return fixed
@@ -1168,7 +1197,7 @@ async def _respond(mission_id, plan, stage, turns, question, body, pace, last, g
         and "invite" in actions
         and stage["id"] not in interview_plan.PRACTICAL
     ):
-        evidence.append({"id": "task", "path": "下一项练习的公开题意", "excerpt": following["task_summary"]})
+        evidence.append({"id": "task", "path": "下一项练习的公开题意", "excerpt": following["task_summary"][:480]})
     if online and plan.get("live") and following and not (receipt or previous_check or body.correction_of) and len(actions) < 8:
         actions["suggest_next"] = "仅当本人明确要求跳过当前环节时，提示本人切到下一个环节。不替本人确认或提交。"
     # 一句话里答了又问，或者说到一半卡住：答的那一半照常算数，同一次调用里先回应再往下问。
@@ -2827,9 +2856,9 @@ def _scope_response(body, stage, question, catalog, target, intent, switch, *, l
         "engine": "control", "usage": {"mode": "control"}, "workflow_trace": [], "evidence_ids": [],
         "question": question, "answer": "", "control": True,
         "control_label": interview_control.LABELS.get(intent["intent"], "换个方向"),
-        "control_text": body.answer, "followup_question": line, "next_step": line, "stage_id": stage["id"],
+        "control_text": body.answer if body else "", "followup_question": line, "next_step": line, "stage_id": stage["id"],
         "stage_title": stage["title"], "host": stage["host"], "next_action": "clarify" if switch else "control",
-        "interaction_mode": body.interaction_mode, "oral_only": False, "decision": decision,
+        "interaction_mode": body.interaction_mode if body else "text", "oral_only": False, "decision": decision,
         "verdict": "ungraded", "premise_status": "unchecked", "uncertainty": "说明范围，不计作答。",
         "summary": "", "strengths": [], "gaps": [], "quote_alignments": [], "rejected_false_gaps": [],
     }

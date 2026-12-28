@@ -150,6 +150,16 @@ async def test_transition_never_asks_previous_topic_when_turn_ownership_changes(
     assert result["move_to"] == kind and result["followup_question"] == result["lead_in"] + following["opening"]
 
 
+async def test_missing_tasks_are_not_invented():
+    stage = {"id": "code", "title": "独立编程", "opening": "我们一起看道编程题吧。", "host": "技术面试官", "minutes": 5}
+    _, line = live.move_along({}, stage)
+    assert "没有题面" in line
+    body = SimpleNamespace(answer="题在哪儿？我没看到。", interaction_mode="text", oral_only=False, correction_of=None)
+    result = await live.respond("m", {"live": {"kind": "full"}, "profile": {}}, stage, [], line, body, {}, None, None)
+    assert result["control"] and "没有题面" in result["followup_question"]
+    assert "能看到" not in result["followup_question"]
+
+
 async def test_receipt_is_the_only_citable_fact_for_the_immediate_handback(monkeypatch):
     monkeypatch.setattr(live, "get_settings", lambda: SimpleNamespace(jiuwen_configured=True))
     stage = {"id": "code", "host": "技术面试官", "title": "独立编程", "minutes": 8, "task_summary": "重复投递"}

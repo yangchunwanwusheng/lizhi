@@ -118,7 +118,7 @@ const rows = computed(() => reviewPlayback(
 const grouped = computed(() => groupInterviewTurns(rows.value));
 const stages = computed(() => stageGroups(rows.value, timeline.value));
 // 停用、撤回的不评，也不拿去重答和对比。它们仍占一问，编号照旧。
-const eligible = computed(() => grouped.value.answered.filter((t) => !t.muted));
+const eligible = computed(() => grouped.value.answered.filter((t) => !t.muted && !t.asked_only));
 // 新场次只读取后端有效答序号。旧记录没有序号时按相同规则回放。
 const turnLabels = computed(() => Object.fromEntries(rows.value.map(t => {
   if (t.stage_id === 'questions') {
@@ -135,6 +135,7 @@ function turnFeedback(t: ReviewOriginalTurn): string {
   if (t.retracted) return '当时的反馈有误，已经撤掉了。';
   if (t.withdrawn) return '';
   if (t.muted) return '你停用了这一答，没有评。';
+  if (t.review_note || t.asked_only) return t.review_note || '这段话不计入作答。';
   const f = feedback.value[session.value];
   const hit = gradeFor(t.turn_id);
   if (hit) return hit.grade === 'void' ? hit.note : (hit.ran_against && hit.grade === 'clear' ? '讲清了，但有一处和跑出来的不一样' : GRADE_LABELS[hit.grade] || hit.grade) + '。' + hit.note;
@@ -561,7 +562,7 @@ const marks = computed(() => Object.fromEntries((revealAdvice.value && verdict.v
 /** 哪几次是给过提示以后答出来的。 */
 const aided = computed(() => rows.value.filter((t) => {
   const row = gradeFor(t.turn_id);
-  if (!t.assisted && !t.root?.hint) return false;
+  if (t.asked_only || (!t.assisted && !t.root?.hint)) return false;
   return !row || row.grade === 'clear' || row.grade === 'partial';
 }).map((t) => t.turn_id));
 const steps = computed(() => selected.value ? stepsOf(sameQuestion(selected.value, eligible.value), eligible.value) : []);

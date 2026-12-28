@@ -49,6 +49,91 @@ async def review(turns, marks, points=()):
 OK = ("clear", "none", "")
 
 
+def test_manual_entry_keeps_the_receipt():
+    receipt = {"attempt_id": "a", "session_id": "s1", "hinted": True}
+    entry = {**turn(1, "怎么处理？", ""), "control": True, "next_action": "challenge", "challenge_receipt": receipt}
+    reply = {**turn(2, "还有什么没测？", "还缺并发测试。"), "parent_turn_id": "id1", "return_receipt_id": "a"}
+    only, = notes.select_answers([entry, reply], "s1")
+    assert only["turn_id"] == "id2" and only["challenge_receipt"] == receipt
+
+
+def test_gaps_quote_the_reply():
+    rows = [
+        turn(1, "学生端还是觉得慢，你会去查哪一层？", "不对不对，我刚说错了，提示词是陆川调的，我那块只管派单，识别结果我是直接拿来用的。"),
+        turn(2, "当时为什么选了这个做法？", "你后面是接的大模型吗，哪家的"),
+        turn(3, "去重键有没有可能漏设过期？如果漏了，你怎么发现？", "上线那会儿出过一回，有个师傅请假没人改off_until，单子照样派给他，堆了一下午。后来我加了个请假入口，直接写这个字段。"),
+        turn(4, "怎么防重复？", "我会用请求号防重复。对了，你们的福利怎么样？"),
+        turn(5, "谁负责上线？", "更正一下，我负责上线。"),
+    ]
+    grades = [{"turn_id": t["turn_id"], "grade": "missing", "quote": t["answer"], "offset": 0, "note": "还有一步。"} for t in rows]
+    gaps = [{**g, "kind": "gap", "checked": True} for g in grades]
+    gaps[3].update(quote="你们的福利怎么样", offset=rows[3]["answer"].index("你们"))
+    saved = {"session_id": "s1", "version": notes.FEEDBACK_VERSION, "turns": grades, "points": gaps}
+    got = notes.current_feedback(saved, notes.review_turns(rows))
+    assert [p["turn_id"] for p in got["points"]] == ["id5"]
+    assert "id4" in [item["turn_id"] for item in got["turns"]]
+    grades[2]["grade"] = "partial"
+    gaps[2].update(quote="后来我加了个请假入口，直接写这个字段。", offset=rows[2]["answer"].index("后来"))
+    assert [p["turn_id"] for p in notes.current_feedback(saved, notes.review_turns(rows))["points"]] == ["id5"]
+
+
+def test_runs_cannot_borrow_quotes():
+    row = turn(1, "会返回什么？", "先校验输入。")
+    grade = {"turn_id": "id1", "grade": "clear", "quote": row["answer"], "offset": 0, "note": "讲到了。"}
+    ran = [{"turn_id": "id1", "kind": "fails", "quote": "肯定返回零", "observed": "返回空"}]
+    assert notes._against_run([grade], [], [[row]], ran) == []
+    assert "肯定返回零" not in grade["note"]
+
+
+def test_only_solution_help_counts():
+    question = "如果这三次重试是因为师傅手机没网一直发不出去，转人工后，你打算怎么确保师傅上线时能看到这条通知？"
+    turns, grades = [], []
+    for i, (ask, reply) in enumerate([
+        ("那双休吗？在哪儿上班？", "双休，杭州。"),
+        ("你刚问的这个，我能反问一句吗，如果是你会用消息队列还是直接用数据库当队列？", "用消息队列：解耦发送与重试，数据库扛不住高频轮询和状态变更。"),
+        ("你说的推送是什么意思？", "推送指主动发送消息。"),
+        ("你是问哪一种通知？", "我问的是站内通知。"),
+        ("你直接告诉我答案吧。", "先保存消息，上线再拉取未读记录。"),
+    ]):
+        given = {"help": {"level": 3}} if i == 4 else {"explain": {"kind": "usual", "source": "general"}}
+        key = f"q{i}"
+        turns.append({**turn(i * 2, question, ""), "control": True, "control_text": ask, "question_id": key,
+                      "next_question_id": key, "decision": {**given, "reply": reply}})
+        answer = {**turn(i * 2 + 1, question, "我会先把消息存下来。"), "question_id": key,
+                  "assisted": {"level": 3 if i == 4 else 2}, "origin": {"question_id": key, "text": question}}
+        turns.append(answer)
+        grades.append({"turn_id": answer["turn_id"], "turn_ids": [answer["turn_id"]], "quote": answer["answer"],
+                       "offset": 0, "assisted": answer["assisted"], "grade": "partial" if i == 4 else "clear", "note": "讲到了。"})
+    shown = notes.review_turns(turns)
+    got = notes.current_feedback({"session_id": "s1", "version": notes.FEEDBACK_VERSION, "turns": grades}, shown)
+    assert [row["review"]["hint"] for row in shown[1::2]] == [0, 0, 0, 0, 3]
+    assert [bool(row.get("assisted")) for row in got["turns"]] == [False] * 4 + [True]
+    assert "其中1问是提示后答出的" in got["conclusion"]["basis"]
+
+
+def test_checks_and_skips_are_ungraded():
+    rows = [
+        turn(1, "具体规则在任务描述里。现在能看到任务描述里的输入输出规则吗？", "看不到啊，页面上就一句话。"),
+        turn(2, "题目要求处理一个列表，你能看到这些字段吗？", "还是看不到……要不这题跳过吧，咱聊下一个"),
+        turn(3, "准备好了吗？", "准备好了。"),
+        turn(4, "你会怎么做？", "这题先跳过吧。"),
+        turn(5, "未登录的用户能看到这些字段吗？", "看不到，接口先查权限。"),
+        turn(6, "重复记录怎么办？", "重复记录直接跳过，继续读下一条。"),
+        turn(7, "你看到这些日志后怎么排查？", "按请求号查调用链。"),
+        turn(8, "你能看到哪些风险？", "重复提交会重复扣款。"),
+        turn(9, "如果去掉权限校验，你能看到这些字段吗？", "能，数据库没有行级权限。"),
+    ]
+    shown = notes.review_turns(rows)
+    assert [t["turn_id"] for t in notes.select_answers(shown, "s1")] == ["id5", "id6", "id7", "id8", "id9"]
+    old = [{"turn_id": t["turn_id"], "grade": "clear", "quote": t["answer"], "offset": 0, "note": "讲清了。"} for t in rows]
+    result = notes.current_feedback({"session_id": "s1", "version": notes.FEEDBACK_VERSION, "turns": old,
+                                     "points": [{**old[0], "kind": "keep"}]}, shown)
+    assert result["conclusion"]["counts"]["clear"] == 5 and not result["points"]
+    for index in (1, 3):
+        assert notes.feedback_text(shown[index], result, online=True) == "这题跳过了。"
+    assert "不计入" in notes.feedback_text(shown[0], result, online=True)
+
+
 @pytest.mark.asyncio
 async def test_dont_know_is_a_gap_and_never_praise():
     turns = [turn(1, "怎么防超卖？", "不知道。"), turn(2, "怎么测的？", "忘了。"), turn(3, "什么是幂等？", "这个我不太清楚。")]

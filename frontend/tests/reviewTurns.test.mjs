@@ -93,6 +93,14 @@ function answer(turn_id, attempt, extra = {}) {
   });
 }
 
+test('handback keeps the run', () => {
+  const entry = { ...invitation(interview('real')), control: true, next_action: 'challenge', answer: '' };
+  const rows = reviewPlayback([entry, answer('reply', 'real')]);
+  assert.deepEqual(rows.map(t => t.turn_id), ['reply']);
+  assert.equal(rows[0].runs[0].receipt.attempt_id, 'real');
+  assert.equal(rows[0].submissions[0].submitted_source, 'source-real');
+});
+
 test('handback displays only its submitted version with the matching answer, leaving practice on its source turn', () => {
   const original = invitation(
     interview('real'),
