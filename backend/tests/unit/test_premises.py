@@ -88,13 +88,13 @@ LINE = "你当时是怎么确认旧单号清干净了的？"
 ])
 def test_the_new_wording_must_not_assume_it_again(ask, kept):
     better = premises.rephrased(LINE, ask, "他确认过旧单号清干净了", MATERIAL)
-    assert better == (ask if kept else "你确认过旧单号清干净吗？没有的话，换成现在你会怎么做？")
+    assert better == (ask if kept else "你有没有确认过旧单号清干净了？")
 
 
 @pytest.mark.parametrize(("premise", "asked"), [
-    ("他人工复核了账目", "你人工复核了账目吗？没有的话，换成现在你会怎么做？"),
-    ("他和其他人商量过上限", "你和其他人商量过上限吗？没有的话，换成现在你会怎么做？"),
-    ("对方接受了这个上限。", "对方接受了这个上限吗？没有的话，换成现在你会怎么做？"),
+    ("他人工复核了账目", "你有没有人工复核过账目？"),
+    ("他和其他人商量过上限", "你有没有和其他人商量过上限？"),
+    ("对方接受了这个上限。", "对方接受了这个上限吗？"),
 ])
 def test_it_is_said_to_him_not_about_him(premise, asked):
     assert premises.rephrased(LINE, "", premise) == asked
@@ -126,11 +126,18 @@ async def test_a_question_built_on_nothing_is_asked_another_way(monkeypatch):
 
 
 @pytest.mark.parametrize("found", [{"premise": "他查过缓存", "quote": "先查缓存里的单号"}, {"premise": ""}, None,
-                                   {"premise": "他想把单号补回来"}, {"premise": "他补过单号", "ask": BLAMED}])
+    {"premise": "他想把单号补回来"}])
 async def test_what_he_said_or_an_unfinished_check_leaves_it_alone(monkeypatch, found):
     checked(monkeypatch, found)
     out, _ = await say(setup(monkeypatch), ANSWER, HEARD)
     assert out["followup_question"] == BLAMED and "held_back" not in out["decision"]
+
+
+async def test_an_echo_is_not_evidence(monkeypatch):
+    checked(monkeypatch, {"premise": "他补过单号", "ask": BLAMED})
+    out, _ = await say(setup(monkeypatch), ANSWER, HEARD)
+    assert out["followup_question"] == "你有没有补过单号？"
+    assert out["decision"]["held_back"][-1]["line"] == BLAMED
 
 
 async def test_what_he_was_only_thinking_aloud_does_not_count_as_material(monkeypatch):
@@ -139,7 +146,7 @@ async def test_what_he_was_only_thinking_aloud_does_not_count_as_material(monkey
     asked = checked(monkeypatch, {"premise": "他用脚本清过旧单号", "quote": "先用脚本清一遍旧单号", "ask": ""})
     out, sent = await say(setup(monkeypatch), said, {"line": "你当时清旧单号的那个脚本，最先处理掉的是哪一类？", "basis_quote": "先用脚本清一遍旧单号", "engine": "openjiuwen"})
     assert any(said in e["excerpt"] for e in sent[0]["evidence"]) and said not in asked[0]["material"]
-    assert out["followup_question"] == "你用脚本清过旧单号吗？没有的话，换成现在你会怎么做？"
+    assert out["followup_question"] == "你有没有用脚本清过旧单号？"
 
 
 async def test_nothing_is_checked_when_nothing_is_assumed(monkeypatch):

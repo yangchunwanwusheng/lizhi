@@ -105,11 +105,11 @@ def test_close_questions_respects_an_explicit_next_module():
     assert "move_to" not in thinking
 
 
-def test_outline_replaces_only_exact_duplicates():
+def test_outline_replaces_near_duplicates_too():
     original = "改版里先入队再提交，消费者查不到订单时，是重试还是丢弃？"
     near = "改版代码里先入队再提交，消费者查不到订单时，是重试还是丢弃？"
     assert live._distinct_prompt({"id": "project"}, [], original, original) != original
-    assert live._distinct_prompt({"id": "project"}, [], original, near) == near
+    assert live._distinct_prompt({"id": "project"}, [], original, near) != near
     different = "如果把消息改成批量发送，你先检查哪条日志？"
     assert live._distinct_prompt({"id": "project"}, [], original, different) == different
 

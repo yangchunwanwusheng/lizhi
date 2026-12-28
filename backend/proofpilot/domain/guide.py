@@ -104,7 +104,7 @@ _TELL = re.compile(
 # 请面试官讲：“你能先简单讲讲一般怎么做吗”。要对着面试官说，还得有讲、解释、举例这类动作。
 _SHOW = re.compile(
     r"^(?:那么?|所以|要不|不好意思|面试官|老师|这(?:块|个|里|题)|先|再|[^，。？?]{1,8}?(?=你|您))*"
-    r"(?:(?:你|您)(?:能不能|可不可以|能否|是否可以|可以|能|方便|要不|先|帮我|给我|跟我|来|就)+|(?:能不能|可不可以|能否|可以|能|麻烦|请)(?:你|您)?|(?:先|再|你|您|来)*(?:给|跟|帮)我)"
+    r"(?:(?:你|您)(?:能不能|可不可以|能否|是否可以|可以|能|方便|要不|先|帮我|给我|跟我|来|就)+|(?:你|您)(?=(?:说说|讲讲)(?:该|要)?(?:怎么|咋|如何))|(?:能不能|可不可以|能否|可以|能|麻烦|请)(?:你|您)?|(?:先|再|你|您|来)*(?:给|跟|帮)我)"
     r"(?:先|再|也|给我|帮我|跟我|为我|简单|大概|大致|稍微|具体|随便|详细|快速|地)*"
     r"(?:讲讲|说说|讲一?下|说一?下|解释|介绍|示范|演示|科普|举(?:一)?(?:个|两个|几个)?例|讲(?=一般|通常|怎么|常见|思路|清楚|明白)|说(?=一般|通常|怎么|常见|思路))(?P<o>.*)$"
     r"|\b(?:can|could|would) you (?:please |first |briefly |just )*(?:explain|show me|walk me through|give me an example|tell me)(?P<e> .*)?$", re.I)
@@ -124,6 +124,7 @@ _MYSELF = re.compile(
 _POLITE = r"(?:能|可以|可不可以|能不能|麻烦|请|你|您|咱们?|我们|稍微|是不是|要不|希望|我想|想要|想|就|再|语速|说|讲|问|来|换|先|的话|帮我|我|给|后面|接下来|下面|往后|之后|尽量|还是)*"
 _SOFT = r"(?:吗|么|吧|呢|啊|呀|哈|好吗|行吗|可以吗|好不好|行不行|谢谢)*"
 _SLOWER = re.compile(rf"{_POLITE}(?:得|的)?(?:放)?(?:慢(?:一)?(?:点|些)儿?|慢慢来|别(?:这么|那么)?(?:急|快))(?:说|讲|问|来)?{_SOFT}"
+                     rf"|{_POLITE}一([个道步])一\1(?:来|问|说|讲){_SOFT}"
                      rf"|(?:你|您)?(?:说|讲|问|语速)?(?:得|的)?(?:太|有点|有些)快(?:了)?{_SOFT}"
                      r"|(?:can|could|would) you (?:please )?(?:slow down|go (?:a bit |a little )?slower)(?: a (?:bit|little))?(?: please)?|slow(?:er| down)(?: a (?:bit|little))?(?: please)?|(?:that'?s |you'?re going )?too fast(?: for me)?", re.I)
 _EASIER = re.compile(rf"{_POLITE}(?:得|的)?(?:个|点|道|一个|一道)?(?:简单|容易|基础|浅)(?:一)?(?:点|些)?儿?(?:的)?(?:题目?|问题)?(?:开始|来|问)?{_SOFT}"
@@ -292,14 +293,30 @@ def before_identity(text):
     return lead if _clauses(lead) else ""
 
 
+_FIELD = re.compile(r"(?<![a-zA-Z0-9_])(?:line|reply|bridge|waiting|asks|basis_quote|evidence_ids|clarity|interaction|action)(?![a-zA-Z0-9_])", re.I)
+_HEADER = re.compile(rf"^(?:[＊*#\x60]*\s*)?{_FIELD.pattern}\s*[=：:]\s*", re.I)
+_INSTRUCTION = re.compile(rf"{_FIELD.pattern}\s*(?:[=：:]|就|只|再|接|留|问|说|写|用|不|从|里|先|要|应|把|给|跟|改|别)|(?:写在|放在|写成){_FIELD.pattern}", re.I)
+_DOUBLED = re.compile(r"(如果|假如|假设|要是|万一|因为|所以|但是|然后|接着|那么)(?:\s*\1)+")
+_ACK = re.compile(r"^(?:行|好的?|嗯|可以|没问题)[，,]?(?:[^。！？?]{0,12}(?:轻松|随意|慢一点|放松)[^。！？?]{0,5})?[。！]$")
+
+
 def honest(text):
-    """只去掉冒充真人的那句，其他话照说。"""
+    """去掉身份冒认、写法说明和重复的应声。"""
     def claimed(part):
         return _IMPERSONATION.search(part) or _IMPERSONATION.search(re.sub(r"\s+", "", part))
 
-    if not claimed(text):
+    text = _DOUBLED.sub(r"\1", text)
+    if not (_FIELD.search(text) or claimed(text) or re.search(r"[。！](?:行|好|嗯|可以|没问题)", text)):
         return text
-    return (" " if not _HAN.search(text) else "").join(s for s in sentences(text) if not claimed(s))
+    kept = []
+    for part in sentences(text):
+        part = _HEADER.sub("", part)
+        if not part or claimed(part) or _INSTRUCTION.search(part):
+            continue
+        if kept and _ACK.match(part) and _ACK.match(kept[-1]):
+            continue
+        kept.append(part)
+    return (" " if not _HAN.search(text) else "").join(kept)
 
 
 def _bare(clause):
@@ -523,9 +540,22 @@ def forgets(reply) -> bool:
 
 
 # 问的是对方公司。只写“公司”“团队”的句子多半在讲自己的经历，留给面试官判断。
-_THEIRS = re.compile(r"你们|贵(?:司|公司|团队)|(?:这个|该)岗位|入职|转正|薪(?:资|酬|水)|待遇|带教|导师|试用期"
+# 问待遇时逐项查材料。薪资不能替福利作证，写着五险也不能算写了公积金。
+EMPLOYMENT = {
+    "双休": r"双休|单休|大小周|周末(?:都)?休息|周休[二两2]天",
+    "五险一金": r"五险一金",
+    "五险": r"五险(?!一金)|社保",
+    "公积金": r"公积金",
+    "加班": r"加班",
+    "年假": r"年假|年休假",
+    "上班地点": r"(?:上班|工作|办公)(?:地点|地址|城市|在哪|位置)|(?:在哪[儿里]?|哪里|哪儿|哪个城市)(?:上班|办公|工作)",
+    "薪资": r"薪(?:资|酬|水)|工资|[年月底时日]薪",
+    "福利": r"福利|待遇",
+}
+JOB_TERMS = "|".join(EMPLOYMENT.values())
+_THEIRS = re.compile(JOB_TERMS + r"|你们|贵(?:司|公司|团队)|(?:这个|该)岗位|入职|转正|带教|导师|试用期|(?:团队|部门)(?:现在)?有?(?:多大|多少人|几个人)"
                      r"|\b(?:your (?:team|company)|this (?:role|position))\b", re.I)
-_INQUIRING = re.compile(r"[？?]\s*$|(?:吗|呢|么|多少|几个?人|怎么样|如何)[。.\s]*$")
+_INQUIRING = re.compile(r"[？?]\s*$|(?:吗|呢|么|多少|几个?人|几天|怎么样|如何|在哪[儿里]?|有哪些|哪[里儿]上班)[。.\s]*$")
 
 
 # “你们一般说的抖动是什么意思”里的你们，是说干这行的人。问的是这个词，不是哪家公司。
@@ -578,7 +608,7 @@ def read(text, asked=""):
     """按小句认：他问了什么、要不要提示、是不是卡住了，剩下的才是他讲的内容。asked是正在问他的那道题。"""
     if only_fillers(text):
         return Heard(stuck=True)
-    if request := _material_or_choice(text, asked):
+    if not re.search(JOB_TERMS, text) and (request := _material_or_choice(text, asked)):
         return request
     asks, question, helps, pace, style, stuck, said, reword = "", "", "", "", "", False, [], False
     near, previous, since = "", "", []  # near是说自己不会的那半句连着它前面的，since是这以后又讲的
@@ -613,8 +643,11 @@ def read(text, asked=""):
             if _rewords(clause):
                 reword = True
                 continue
+            # “慢一点，但是更准”在比较方案。
+            comparing = place + 1 < len(clauses) and re.match(r"但|不过|反而|却|对吗", clauses[place + 1])
+            direct = _DIRECTED.search(clause) or not comparing and re.fullmatch(rf"(?:慢一点儿?|(?:这|这个)?太(?:简单|容易)了){_SOFT}", clause)
             if found := next((name for name, rule in (("slower", _SLOWER), ("easier", _EASIER), ("harder", _HARDER))
-                              if rule.fullmatch(clause) and (_DIRECTED.search(clause) or all(map(_paced, clauses))
+                              if rule.fullmatch(clause) and (direct or all(map(_paced, clauses))
                                                              and (len(parts) == 1 or re.search(r"[点些]", clause)))), ""):
                 pace = found
                 continue
@@ -1510,9 +1543,35 @@ def join(reply, line, english=False):
 
 
 # 模型的话不能用、或者没有接上模型时说的。宁可少说，不编。
+_EMPTY_HINT = re.compile(
+    r"(?:提示|线索)(?:就是|是)?(?:让|请)你(?:假设|假如|设想|想想).{0,30}(?:会怎么做|怎么办|怎么处理)"
+    r"|(?:这|哪)?(?:两种|两个|哪种|哪个)?都(?:可以|行|能)[，,]?(?:挑|选|说|讲)?.{0,12}(?:最熟|顺手|拿手|喜欢).{0,6}"
+    r"|(?:这?两种|两个)?都(?:可以|行)|你?(?:可以)?先?想(?:一?想|一下)看?(?:[，,]看看你会怎么做)?|(?:先|只|先只)?看这一步"
+    r"|你(?:有)?什么(?:想法|思路)(?:吗|呢)?"
+    r"|(?:只看这一步[，,])?(?:换成|换作)?你?(?:现在|接下来|先|打算|会)*(?:怎么做|怎么办|怎么处理|看什么|怎么想)")
+
+
+def concrete_hint(text):
+    """只留能帮他想下一步的内容，单让他挑一种或再想想不算提示。"""
+    return "".join(s for s in sentences(text) if not _EMPTY_HINT.fullmatch(_END.sub("", s)))
+
+
 NARROWED = (("不急，先只看最开头那一步。你会先看什么？", "Take your time. What would you look at first?"),
             ("换个小一点的问法。要是这一步出了错，最先是谁发现的？", "Try a smaller piece. If this step went wrong, who would notice first?"),
             ("那从结果倒着想。最后要看到什么，你才放心？", "Work backwards then. What would you need to see to trust the result?"))
+_SMALLER = (("不急，先走一遍最简单的情况。第一步手上有什么？", "Take your time. What do you have at the first step?"),
+            ("先看出错的那一下。你能看到什么变化？", "What would you see change when this step fails?"),
+            ("只看最后一步。怎么分辨它做成了还是没做成？", "At the last step, how would you tell whether it worked?"))
+
+
+def narrowed(level, earlier, english, sid):
+    from proofpilot.domain import turn_rules
+
+    preferred = turn_rules.rotated((NARROWED[level - 1], _SMALLER[level - 1]), sid)
+    options = dict.fromkeys((*preferred, *NARROWED, *_SMALLER))
+    return next((pair[english] for pair in options if not turn_rules.same_core(pair[english], earlier)), CONTINUE[english])
+
+
 # 回应能用、问句不能用时，接在回应后面。
 NUDGE = {NARROW: (("只看这一步，你会怎么做？", "Just for this step, what would you do?"), ("就这一小步，换你来会怎么处理？", "Only this small step. How would you handle it?"),
                   ("先不管后面的，这一步你打算怎么做？", "Leave the rest aside. What's your move on this step?")),
@@ -1528,10 +1587,12 @@ def wants_a_name(line) -> bool:
     return bool(_ASKS_A_NAME.search(last)) and not re.search(r"还是|[这那]两|两[种样个边]", last)
 
 
-def nudge(level, earlier, english=False) -> str:
+def nudge(level, earlier, english=False, sid="") -> str:
     """提示说完请他试一步。刚用过的说法换一句。"""
-    lines = [pair[english] for pair in NUDGE[level]]
-    return next((line for line in lines if not any(line in said for said in earlier)), lines[len(earlier) % len(lines)])
+    from proofpilot.domain import turn_rules
+
+    lines = (pair[english] for pair in turn_rules.rotated(NUDGE[level], sid))
+    return next((line for line in lines if not turn_rules.same_core(line, earlier)), CONTINUE[english])
 HALF_BRIEF = "他答了一半，卡在后面：“{said}”。已经讲出来的那部分照常算数，说得站得住的就从那里接着走，别让他重讲。reply只带他缺的那一步：{how}。line问这一步。"
 HALF_HOW = {NARROW: "缩小到最先要做的一步，说出这时看得到的一样东西", CLUE: "点出一个关键线索，不把做法说全", EXAMPLE: "两三句讲清，只改一个看得见的条件，让他用一次"}
 LET_GO = (("没关系，这题先放下，复盘里还能接着看。", "That's fine, let's park this one. You can come back to it in the review."),

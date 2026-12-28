@@ -41,7 +41,7 @@ _CUES = {
     "suggest_next": r"(?:跳过|结束|换|下一?个?|进入下一)[^，。]{0,4}环节|进(?:入)?下一(?:步|轮)|直接反问",
 }
 # “后端这边”“重试库这边”说的是自己手上的事。单说“这边”，或者“你们这边”“请问这边”，才是在问对方公司。
-_EMPLOYER = re.compile(r"你们|贵(?:司|公司|团队)|(?<!我们)(?:公司|团队|部门)|这个岗位|(?:(?<![一-鿿])|你们?|您|咱们?|[想请]问|[一问]下|了解)这边(?!我)|实习生|入职|转正|薪|待遇|带教|导师")
+_EMPLOYER = re.compile(guide.JOB_TERMS + r"|你们|贵(?:司|公司|团队)|(?<!我们)(?:公司|团队|部门)|这个岗位|(?:(?<![一-鿿])|你们?|您|咱们?|[想请]问|[一问]下|了解)这边(?!我)|实习生|入职|转正|薪|待遇|带教|导师")
 _ASKING = re.compile(r"[？?]|吗|呢|么[。]?$|什么|怎么|多少|几|哪|有没有|是否|是不是|会不会|能不能")
 _ASKS_BACK = re.compile(r"^(?:请问|想问|想请教|我想(?:问|确认|了解|请教)|想(?:了解|确认))")
 _KEEP = re.compile(r"(?:不用|不要|不想|别|先不)换")
@@ -527,6 +527,7 @@ def quoted(quote, sources) -> bool:
 
 
 def _negated_only(term, text):
+    text = text.replace("是不是", "是")
     spots = [m.start() for m in re.finditer(re.escape(term), text)]
     return bool(spots) and all(re.search(r"(?:不|没|未|无)[^，。！？；]{0,4}$", text[:i]) for i in spots)
 
@@ -756,7 +757,7 @@ def _flips(clause, quote) -> bool:
 
 
 # “你向课题组汇报时重点强调了什么”：他只说帮课题组选过模型，没说汇报过。问的是后半句，前半句已经替他认定了一件事。
-_WHEN_YOU = re.compile(r"(?:^|[，。！？,])(?:那|既然|所以)?(?:当时|那时候?|后来)?你(?:们)?(?:当时|那时候?|后来)?(?!是?(?:怎么|如何)|会|觉得|说|提到|刚才|打算|准备|想)([^，。？?]{3,18}?)(?:的时候|时(?!间|长|延|效|序|刻|段)|以后|之后|后(?!台|端|面|续))(?=[，,一-鿿])")
+_WHEN_YOU = re.compile(r"(?:^|[，。！？,])(?:那|既然|所以)?(?:当时|那时候?|后来)?你(?:们)?(?:当时|那时候?|后来)?(?!是?(?:怎么|如何)|会|觉得|说|提到|刚才|打算|准备|想)([^，。？?]{3,18}?)(?:的时候|(?<!当)时(?!间|长|延|效|序|刻|段)|以后|之后|后(?!台|端|面|续))(?=[，,一-鿿])")
 _ALREADY = re.compile(r"当时|那时|后来|(?:了|过)(?:什么|哪|多少|几|吗)|是(?:怎么|如何)[^，。？?]{0,20}的[？?]")
 
 
@@ -780,6 +781,14 @@ def _turned_around(line, said) -> bool:
 
 # “你当时有没有遇到因为正则没覆盖到，误杀了好文档”：问的是有没有误杀，可用正则这件事，他只是刚想到。
 _BECAUSE_OF = re.compile(r"(?:当时|那时|之前)[^。？?]{0,24}(?:有没有|有过)[^。？?]{0,8}因为([^，。？?]{2,12}?)(?=没|不|太|被|会|写|漏|出|，)")
+_ALIASES = {"key": ("去重键", "主键", "唯一键", "幂等键", "键值", "缓存键", "当键", "作键"), "case": ("用例", "案例", "样例", "例子")}
+
+
+def scenario(line):
+    """只问一种设想，没顺带说他做过或说过什么。"""
+    return (bool(re.match(r"^(?:那|那么)?(?:如果|假如|假设|要是|万一|你会在)", line))
+            and len(guide.sentences(line)) == 1 and line.endswith(("？", "?"))
+            and not re.search(r"刚才|当时|之前|上次|那次|那时|曾经|后来|既然|你们?(?:说|提|的|已经|[^\s，。？?]{1,8}(?:过|了的|上线的))|是(?:怎么|如何).*的[？?]", line))
 
 
 def unfounded(line, spoken, foreign=(), said="") -> str:
@@ -789,6 +798,8 @@ def unfounded(line, spoken, foreign=(), said="") -> str:
         return "turned_around"
     for match in re.finditer(r"[“「『]([^”」』]{2,})[”」』]", line):
         lead = re.split(r"[。！？!?；;]", line[:match.start()])[-1]
+        if scenario(line) and re.search(r"返回(?:值为|的是|的是不是|值是|一个)?\s*$", lead) and not re.search(r"代码|材料|简历|说的", lead):
+            continue
         if _HYPOTHETICAL.search(lead) and not re.search(r"你|代码|材料|简历|刚才", lead):
             continue  # “假设存到‘步骤三’时断电”，是情形里起的名字，没有说成他的话
         if _flat(match[1]) not in _flat(spoken) and not _shortened(match[1], said):
@@ -799,11 +810,13 @@ def unfounded(line, spoken, foreign=(), said="") -> str:
         return "unsupported_premise"
     if _EXISTENCE.search(line):
         return ""
-    if _HYPOTHETICAL.search(line):
+    if _HYPOTHETICAL.search(line) or scenario(line):
         return ""
     if _INCIDENT.search(line) and not _WITNESSED.search(said or spoken) or _presumes(line, spoken) or _takes_as_done(line, spoken):
         return "unsupported_premise"
     terms = {m[0] for m in _FACTS.finditer(line)} | {m[0].rstrip(".") for m in _LATIN.finditer(line)}
+    terms = {next((alias for alias in _ALIASES.get(term.casefold(), ()) if alias in known), term)
+             if term.casefold() not in known else term for term in terms}
     if any(term.casefold() not in known for term in terms):
         return "unsupported_premise"
     if any(_negated_only(term.casefold(), known) and not re.search(r"(?:不|没|未|无)[^，。？]{0,4}" + re.escape(term), line)
@@ -827,15 +840,61 @@ def rehashes(line, asked, most=0.6) -> bool:
     return bool(words) and any(len(words & _pairs(q)) / len(words) >= most for q in asked)
 
 
-def same_core(line, asked, most=0.7) -> bool:
-    """前面的铺垫换了，最后那一小句问的还是同一件事，也算重样。“依据是什么”这种太短的不比。"""
-    def last(text):
-        whole = guide.core(text)
-        end = re.split(r"[，,]", whole)[-1]
-        return _pairs(end if guide.size(end) >= 8 else whole)
+_BACK_TO = re.compile(r"^(?:(?:刚才那题|回到(?:刚才|最初)的?(?:问题|那一步|那一问)|换个角度说|那我再问一句)[，,：:]\s*)+")
+_CONDITION = re.compile(r"^(?:那|那么)?(?:如果|假如|假设|要是|万一|换成|给|当|遇到|碰到|现在只有|只能)")
+_LIMITS = re.compile(r"\d+(?:\.\d+)?|[零一二两三四五六七八九十百千万]+(?=秒|分|天|次|倍|条|人|台|%|毫秒)|[<>!=]=?|[≥≤]|[大小]于(?:等于)?|(?:没(?:有)?|未|不)(?!是)|成功|失败|超时")
 
-    words = last(line)
-    return len(words) >= 6 and any(len(old := last(q)) >= 6 and len(words & old) >= most * min(len(words), len(old)) for q in asked if q)
+
+def _questions(text):
+    scene = ""
+    for part in guide.sentences(text or ""):
+        part = _BACK_TO.sub("", part)
+        if part.endswith(("？", "?")):
+            yield scene + part
+        scene = part.rstrip("。.") + "，" if _CONDITION.match(part) and part.endswith(("。", ".")) else ""
+
+
+def _different_case(one, other):
+    """条件里的数量、正反或对象变了，可以再问同一句。"""
+    a, b = (_flat(s) for s in (one, other))
+    if a == b:
+        return False
+    if _LIMITS.findall(a) != _LIMITS.findall(b):
+        return True
+    left, right = (re.split(r"[，,]", s)[0] for s in (one, other))
+    # “支付结果没回来”和“退款结果没回来”，变的是对象。
+    if left != one and right != other:
+        common = SequenceMatcher(None, left, right, autojunk=False).find_longest_match()
+        x, y = left[:common.a], right[:common.b]
+        if (common.size >= 2 and common.a + common.size == len(left) and common.b + common.size == len(right)
+                and x not in y and y not in x and _terms(x) and _terms(y)):
+            return True
+    if not (_CONDITION.match(left) and _CONDITION.match(right)):
+        return False
+    x, y = (_pairs(_CONDITION.sub("", part)) for part in (left, right))
+    return len(x & y) < 0.5 * min(len(x), len(y))
+
+
+def same_core(line, asked, most=0.7) -> bool:
+    """逐问比较相邻字对。短句只比原文，长问也看去掉铺垫的末句。"""
+    def overlap(a, b, minimum):
+        shorter = min(len(a), len(b))
+        return shorter >= minimum and len(a & b) >= most * shorter
+
+    def parts(q):
+        plain = re.sub(r"你(?=怎么|如何|会怎么)", "", _flat(q))
+        return plain, _pairs(q), _pairs(re.split(r"[，,]", q)[-1])
+
+    current = [(q, *parts(q)) for q in _questions(line)]
+    if not current:
+        return False
+    for text in asked:
+        for prev in _questions(text):
+            old, words, end = parts(prev)
+            for q, plain, whole, tail in current:
+                if plain == old or (overlap(whole, words, 4) or overlap(tail, end, 8)) and not _different_case(q, prev):
+                    return True
+    return False
 
 
 def covered(line, exchanges, most=0.5) -> bool:
@@ -886,31 +945,39 @@ _GAP_ASKS = (
     "你说的那个缺口，眼下有什么办法兜着吗？",
 )
 _ASKS = (
-    "这一步你验证过吗？怎么验的？",
-    "当时为什么选了这个做法？",
+    "这一步你会拿什么来验证？",
+    "选这个办法，你最看重哪一点？",
     "你这个办法，什么情况下会不管用？",
     "这里面有哪个细节是你自己定的？",
     "要是重做一遍，你会先改哪里？",
-    "能拿当时的一个具体例子说说吗？",
+    "能拿个具体例子说说吗？",
     "这一块要是交给别人接手，你会提醒他注意什么？",
-    "当时还比过别的办法吗？",
+    "还有别的办法值得比较吗？",
 )
 
 
-def grounded_question(answer, asked):
+def rotated(forms, session_id):
+    """同场的备用问法顺序固定，换场错开起点。"""
+    start = sum(ord(c) - ord("a") for c in session_id) % len(forms)
+    return forms[start:] + forms[:start]
+
+
+def grounded_question(answer, asked, session_id=""):
     """模型两次都没问好时用。只在他确实讲了做法时接着问，返回问句和所依据的原话。"""
     used = "".join(asked)
     plain = sorted(_clauses(answer), key=lambda c: (bool(_WORK.search(c)), len(c)), reverse=True)
     for clauses, forms in ((exposed_gaps(answer), _GAP_ASKS), (plain, _ASKS)):
-        for step in range(len(forms) if clauses else 0):
-            line = forms[(len(asked) + step) % len(forms)]
-            if line not in used:
+        for line in rotated(forms, session_id) if clauses else ():
+            if line not in used and not same_core(line, asked):
                 return line, clauses[0]
     return None, None
 
 
-def carried(line, own, answer, told="") -> bool:
+def carried(line, own, answer, told="", question="") -> bool:
     """回答整段没碰本题项目，问句却把项目里的名词安到这段经历上。这个环节里他一直在用的词不算。"""
     said = _hits(own, told)
     # 这个环节他前面一直在讲这个项目，这一段只是没再点名，不算换了话题。
-    return len(answer) >= 20 and len(said) < 3 and not _hits(own, answer) and bool(_hits(own, line) - said)
+    new = _hits(own, line) - said
+    if scenario(line) and (new <= _hits(own, question) or re.search(r"你会|你打算|你准备|谁|哪|怎么|如何", line)):
+        return False  # 沿用题面，或摆个情形问下一步。不能凭空认定他刚说的做法就用在这个项目上。
+    return len(answer) >= 20 and len(said) < 3 and not _hits(own, answer) and bool(new)

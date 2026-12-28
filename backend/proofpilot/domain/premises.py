@@ -1,7 +1,7 @@
 """面试官开口之前，把“他做过、他说过、当时发生过”的话核一遍。
 
 只有句子里带着这类说法才核。模型指出认定了什么、凭哪句原话；原话在不在、是不是只在说打算，由这里核对。
-找不到出处的那一句，换成不默认那件事的问法。核不成就照原来的说，先前的几道规则仍然管着。
+找不到出处的那一句，换成不默认那件事的问法。
 """
 
 import logging
@@ -22,10 +22,10 @@ _AS_HAPPENED = re.compile(
 _SPOKE_OF = re.compile(r"你(?:刚才?|前面|之前)?(?:也)?(?:说|提到|提过|讲到|担心|觉得|打算|想)")
 _DID = re.compile(r"当时|后来|那次|(?:是|你)(?:怎么|如何|靠什么)[^？?]*的[？?]|(?:做|写|用|试|跑|测|改|遇到)过")
 # “你当时有没有想过……”只是在问，前面没有半句替他认定什么。
-_ONLY_ASKS = re.compile(r"^(?:那|当时|之前|后来|你|这个|这块|这里|回到[^，]{2,12}，|除了[^，]{1,16}，?|还|也)*(?:有没有|有想过|想没想过|考虑过)(?![^？?]*(?:因为|由于|那次))[^，。？?]*[？?]$"
+_ONLY_ASKS = re.compile(r"^(?:那|当时|之前|上次|后来|你们?|在|的?项目[里中]?|这个|这块|这里|回到[^，]{2,12}，|除了[^，]{1,16}，?|还|也)*[，,]?(?:有没有|有想过|想没想过|考虑过|有[^，。？?]{1,24}没有)(?![^？?]*(?:因为|由于|那次))[^，。？?]*[？?]$"
                         r"|^(?!.*(?:既然|因为|由于|那次|除了[^，]{9,}，))(?:[^？?]*，)?[^，。？?]*(?:过|做|有|在|是)[^，。？?]*吗[？?]$")
 # “拿到这些题，你第一步先查什么？”问的是他会怎么做，前半句是情形。
-_SCENE = re.compile(r"^(?:这时候?|那)?(?:看到|拿到|查到|发现|碰到|遇到)[^，。？?]{2,30}[，,]\s*你(?!当时|是|那时)[^。？?]{2,40}[？?]$")
+_SCENE = re.compile(r"^(?:这时候?|那)?(?:看到|拿到|查到|发现|碰到|遇到)[^，。？?]{2,30}[，,]\s*(?!.*(?:当时|那时|之前|后来|你说|你做过))(?:你(?!是)|接着(?=你会|该|要|怎么|如何|先)|下一步)[^。？?]{2,40}[？?]$")
 # “如果下游返回成功、本地没更新，怎么发现？”整句是设想。后半句又说“你当时”的要核。
 _SUPPOSING = re.compile(r"^(?:[^，。？?]{0,14}，)?(?:那|这时)?(?:如果|假如|假设|要是|万一|换成你)(?!.*(?:当时|那时|那次|是(?:怎么|如何|靠什么)[^，。？?]*的[？?]))")
 # 交接时应的那一声，另有一道核对。
@@ -33,6 +33,11 @@ _NODDED = re.compile(r"(?:我)?(?:清楚了|记下了|听明白了|明白了|有
 # 题目是假设的，他说“我会先……”“我先去……”，讲的都是打算。
 _INTENDS = re.compile(r"我(?:肯定|应该|可能|大概|一般|就|也)?(?:会|得|要|想|打算|先|再)|可以|应该|建议|考虑|能不能|是不是(?:得|要|该)")
 _DONE = re.compile(r"当时|之前|那时|后来|我们(?:那个)?(?:项目|当时)|(?:做|写|用|加|改|试|跑|测|调|换|设|选|查|看|遇到|发现|处理|上线)(?:过|了)")
+# “你建了副本以后，有没有……”的前半句本身就在认定他做过。
+_PRIOR = re.compile(r"^你们?(把[^，。？?]{3,22}|[^，。？?]{1,6}了[^，。？?]{2,16}?)(?:以后|之后|后)[，,]"
+                    r"|^(?:在[^，,。？?]{2,16}[，,])?(?:你们?)?([^，。？?]{2,10}过的[^，。？?]{2,8}?)都")
+_ASKS_AFTER = re.compile(r"^你(?:刚才)?(?:说过?|提到过?)([^，,。？?]{4,40})[，,]\s*(?:那|你|还)*(?:有没有|有没|是否)(?!.*(?:因为|由于|那次|当时|既然|后来))[^，,。？?]+[？?]$")
+_PAST = re.compile(r"当时|之前|那次|后来|已经|既然|是(?:怎么|如何)[^？?]+的[？?]")
 
 
 def sentences(text):
@@ -47,14 +52,18 @@ def doubtful(text) -> list[str]:
 
 def proves(quote, said, material, line="") -> bool:
     """这句原文真在，而且不是一句打算。said是(题目, 回答)。line只说他提过、担心过什么的，打算也能作数。"""
+    def supports(text):
+        return all(turn_rules.quoted(p, [text]) and not re.search(r"(?:没(?:有)?|未曾?|从没|并不)\s*" + re.escape(p), text)
+                   for p in pieces)
+
     pieces = [p for p in (x.strip(" “”\"'「」，。") for x in re.split(r"…+|\.{3,}", quote)) if len(turn_rules.flat(p)) >= 4]
     if not pieces:
         return False
-    if all(turn_rules.quoted(p, [material]) for p in pieces):
+    if supports(material):
         return True
     only_spoke = bool(_SPOKE_OF.search(line)) and not _DID.search(line)
     for question, answer in reversed(said):
-        if all(turn_rules.quoted(p, [answer]) for p in pieces):
+        if supports(answer):
             return only_spoke or not any(_only_meant(p, answer, question) for p in pieces)
     return False
 
@@ -86,17 +95,32 @@ _WHETHER = re.compile(r"有没有|没有|[过了有做是][^，。？?]{0,24}吗
 _STILL_SURE = re.compile(r"既然|因为|由于|当时(?:是)?(?:怎么|如何|靠什么|用什么)|是(?:怎么|如何|靠什么|用什么|为了)[^？?]*[？?]")
 
 
-def rephrased(line, ask, premise, known="") -> str:
+def rephrased(line, ask, premise, known="", asked=()) -> str:
     """不默认那件事的问法。模型给的那句不合用，就把它认定的事拿出来先问有没有。"""
     ask = (ask or "").strip()
     flat, before = turn_rules.flat(ask), turn_rules.flat(line)
     whether = _WHETHER.search(ask)
     if (re.search(r"[？?]$", ask) and 6 <= guide.size(ask) <= 70 and flat not in before and before not in flat
             and (whether or turn_rules.supposed(ask)) and not _STILL_SURE.search(ask[whether.end():] if whether and turn_rules.supposed(ask[whether.end():]) else ask)
-            and not turn_rules.unfounded(ask, f"{known}\n{line}")):
+            and not turn_rules.unfounded(ask, known) and not turn_rules.same_core(ask, asked)):
         return ask
-    thing = re.sub(r"^他(?!们)|(?<!其)他(?![们人])", "你", re.sub(r"[。，,\s]+$|了$", "", premise.strip()))
-    return f"{thing}吗？没有的话，换成现在你会怎么做？" if 4 <= guide.size(thing) <= 40 else "这件事你当时做过没有？没有的话，换成现在你会怎么做？"
+    thing = re.sub(r"^他(?!们)|(?<!其)他(?![们人])", "你", premise.strip("。，,？? "))
+    forms = []
+    if 4 <= guide.size(thing) <= 40:
+        if thing.startswith("你") and not thing.startswith(("你的", "你们")):
+            action = re.sub(r"^(?:当时|之前|已经|曾经)+", "", thing[1:])
+            if guarantee := re.fullmatch(r"(?:保证|确保)[过了]?(.{2,})", action):
+                forms.append(("你会怎么确认", f"你会怎么确认{guarantee[1]}？"))
+            else:
+                past = action if "过" in action else action.replace("了", "过", 1)
+                now = re.sub(r"(?<!通)过(?!程|滤)|了(?!解)", "", action, count=1)
+                forms.extend([("你有没有", f"你有没有{past}？"), ("要是让你来", f"要是让你来{now}，你会从哪儿入手？"),
+                              ("你会考虑", f"你会考虑{now}吗？")])
+        else:
+            forms.append((thing[:2], f"{thing}吗？"))
+    forms.extend([("这件事", "这件事，你有亲手做过吗？"), ("碰到这种情况", "碰到这种情况，你打算怎么处理？")])
+    return next((q for start, q in forms if not any(start in prev for prev in asked) and not turn_rules.same_core(q, asked)),
+                guide.CONTINUE[0])
 
 
 async def check(material, said, speech, lines) -> list[dict] | None:
@@ -120,22 +144,36 @@ async def check(material, said, speech, lines) -> list[dict] | None:
 
 async def settle(out, said, material, asked=()) -> None:
     """核这一轮要说的话，直接改在out上。拦下的原句和它认定的事记进held_back，复盘和排查时看得到。"""
-    speech = "".join(dict.fromkeys(s for key in ("lead_in", "followup_question") for s in sentences(out.get(key))))
-    lines = doubtful(speech)
-    if not lines:
+    parts = list(dict.fromkeys(s for key in ("lead_in", "followup_question") for s in sentences(out.get(key))))
+    speech = "".join(parts)
+    lines = [s for s in doubtful(speech) if not ((lead := _ASKS_AFTER.match(s)) and proves(lead[1], said, material, s))]
+    if not lines and not any(_PRIOR.search(s) for s in parts):
         return
-    found = await check(material, said, speech, lines)
-    known = "\n".join([material, *(x for pair in said for x in pair)])
-    old = {turn_rules.flat(guide.core(q)) for q in asked}
-    for item in found or []:
-        line, premise = item["line"], item["premise"]
-        # 换不出更稳的问法、原样写回来的，本来就只是在问。说他想做什么的，不是发生过的事。
-        if not premise or _WISHES.match(premise) or proves(item["quote"], said, material, line) or turn_rules.flat(item["ask"]) == turn_rules.flat(line):
+    found = await check(material, said, speech, lines) if lines else None
+    checks = {item["line"]: item for item in found or []}
+    known = "\n".join([material, *(answer for _, answer in said)])
+    sources = turn_rules.flat(known)
+    old = list(asked)
+    for line in parts:
+        item = checks.get(line) or {}
+        premise = item.get("premise", "")
+        if premise:
+            if _WISHES.match(premise) or proves(item["quote"], said, material, line):
+                continue
+        elif match := _PRIOR.search(line):
+            fact = match[1] or match[2]
+            if proves(fact, said, material, line):
+                continue
+        elif line in lines and _PAST.search(line):
+            # 核对没返回，连三个字都对不上本人原话或材料，也不能凭空追问一段经历。
+            words = turn_rules.flat(line)
+            if len(words) < 10 or any(words[i:i + 3] in sources for i in range(len(words) - 2)):
+                continue
+        else:
             continue
         if _ASKS_HIM.search(line):
-            better = rephrased(line, item["ask"], premise, known)
-            if turn_rules.flat(better) in old:
-                better = rephrased(line, "", premise, known)
+            better = rephrased(line, item.get("ask", ""), premise, known, old)
+            old.append(better)
         else:
             better = ""  # 不是在问他，只是顺口替他认下了一件事，去掉就行
         _swap(out, line, better)

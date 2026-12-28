@@ -566,6 +566,44 @@ def _quoted(text, said, least=6):
     return len(own) < least and own in flat or any(own[i:i + least] in flat for i in range(len(own) - least + 1))
 
 
+def employment_facts(question, jd, company):
+    """两处反问都按他问的项目摘原文。做薪资系统、熟悉社保政策不算给他的待遇。"""
+    from proofpilot.domain import guide
+
+    topics = {name: pattern for name, pattern in guide.EMPLOYMENT.items() if re.search(pattern, question)}
+    if re.search(r"带教|导师|有人带", question):
+        topics["导师带教"] = r"导师|带教"
+    if re.search(r"团队|部门|组里", question) and re.search(r"多大|多少人|几个?人|规模", question):
+        topics["团队规模"] = r"(?:团队|部门|组里)[^，。]{0,12}(?:\d+|[一二三四五六七八九十百]+)人"
+    for name in ("转正", "值班", "试用期", "晋升"):
+        if name in question:
+            topics[name] = name
+    if not topics or len(topics) == 1 and not re.search(guide.JOB_TERMS, question):
+        return None
+    found, missing = {}, []
+    for name, pattern in topics.items():
+        for source, document in (("posting", jd), ("company", company)):
+            quote = next((part.strip() for part in re.split(r"[，,。；;！!？?\n]", document or "")
+                          if re.search(pattern, part) and not re.search(r"熟悉|掌握|负责|开发|核算|系统|软件|模块|流程设计|没写|未提及", part)), "")
+            if quote:
+                found.setdefault(source, []).append(quote)
+                break
+        else:
+            missing.append(name)
+    if asks_work(question):
+        if duty := duties(jd):
+            found.setdefault("posting", []).append(duty)
+        else:
+            missing.append("工作内容")
+    parts = []
+    for source, quotes in found.items():
+        label = "岗位说明" if source == "posting" else "公司背景"
+        parts.append(f"{label}里写的是「{'；'.join(dict.fromkeys(quotes))}」。")
+    if missing:
+        parts.append(f"{'、'.join(missing)}，材料里没写。")
+    return "".join(parts), next(iter(found), "unknown")
+
+
 def _employer_answer(result, jd, english, question="", company="", past=()):
     """原文、模拟建议和未知信息分开。模型只选题意、引文和怎么说不知道，不能代表企业承诺安排。"""
     topic = result.pop("employer_topic", "other")
@@ -580,6 +618,11 @@ def _employer_answer(result, jd, english, question="", company="", past=()):
                       summary="", reason="", unresolved="")
         return
     if result.get("next_action") != "answer":
+        return
+    if not english and (facts := employment_facts(question, jd, company)):
+        message, source = facts
+        result.update(next_step=message, summary="反问涉及岗位安排。", reason="", unresolved="",
+                      reply_source=source, followup_topic="pay" if re.search(r"薪|工资|福利|待遇|五险|公积金", question) else topic)
         return
     said = [t.get("followup_question") or t.get("next_step") or "" for t in past if not t.get("retracted")]
     source, message, opener = "unknown", "", ""
@@ -883,7 +926,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, exercise
     }
     if plan.get("live"):
         interview_probes.settle_up(out, pace.get("probes"))
-    return live_dialogue.spoken_turn(out, original, body, english)
+    return live_dialogue.spoken_turn(out, original, body, english, plan, turns, stage)
 
 
 async def coding_help(mission_id, clock, task, body):

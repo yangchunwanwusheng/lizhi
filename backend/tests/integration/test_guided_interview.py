@@ -140,7 +140,8 @@ async def test_an_aside_is_not_help(client, monkeypatch):  # noqa: F811
 
     monkeypatch.setattr(dialogue, "_generate", aside)
     asked = await at.say("那双休吗？在哪儿上班？")
-    assert asked["decision"]["explain"]["kind"] == "usual"
+    assert asked["decision"]["explain"] == {"kind": "employer", "source": "none"}
+    assert all(w in asked["next_step"] for w in ("双休", "上班地点", "没写")) and "杭州" not in asked["next_step"]
     monkeypatch.setattr(dialogue, "_generate", plain)
     assert "assisted" not in await at.say(SAID)
 
