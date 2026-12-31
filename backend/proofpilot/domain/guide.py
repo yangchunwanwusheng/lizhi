@@ -41,7 +41,7 @@ _STUCK = re.compile(
     rf"(?:[\w]{{1,10}}(?:这块|这个|这部分|方面|这一块))?{_WHO}*"
     rf"(?:不(?:太|大|是很|怎么|是特别)?(?:知道|清楚|记得|了解|熟悉|会|懂|确定|明白)(?:{_HOW})?"
     rf"|(?:答|说|讲|想|举|回答)不(?:太)?(?:上来|出来|出|起来|到|好|上)(?:(?:什么|一个|个)?(?:具体|合适|好|特别好)?的?(?:例子|情况|输入|场景|办法|答案|原因))?|没(?:有)?(?:什么|啥|怎么|太)?(?:思路|头绪|想法|概念|想过|想好|想清楚?|想明白|想通|想透|理清楚?|搞清楚|弄明白|印象)"
-    r"|(?:给)?忘(?:了|记了)|记不(?:太)?(?:清楚?|得|住|起来)|卡(?:住|壳)|(?:懵|乱)|(?:太|好|有点|挺)难|脑子.{0,5}(?:空白?|乱|转不过来)|一片空白)了?"
+    r"|(?:一点|半点)(?:思路|头绪|想法)(?:也|都)?没有|(?:给)?忘(?:了|记了)|记不(?:太)?(?:清楚?|得|住|起来)|卡(?:住|壳)|(?:懵|乱)|(?:太|好|有点|挺)难|脑子.{0,5}(?:空白?|乱|转不过来)|一片空白)了?"
     r"(?:啊|呀|吧|呢|诶|哎|哈)?", re.I)
 # 单独一句“不会”，要看问的是什么。问会不会、有没有，它就是答案。
 _WONT = re.compile(r"(?:应该|肯定|一般|当然|那|是|也)*不会(?:的|了|吧|啊|呀|哦)*|(?:no|nope)", re.I)
@@ -271,34 +271,59 @@ def sentences(text):
 
 IDENTITY = ("我是AI面试官，不是真人。", "I'm an AI interviewer, not a human.")
 CONTINUE = ("刚才那题，请接着说。", "Please continue with the previous question.")
-_WHO_ZH = r"(?:真人|人类?|人工智能|AI|[a-z]*GPT|机器人?|大模型|程序)(?:面试官?)?"
+_WHO_ZH = re.compile(r"(?:真人|人工(?:智能)?|人类|(?:^|(?<=[是个像位]))人|(?<![a-z])(?:AI|[a-z]*GPT)(?![a-z])|机器人?|大模型|程序)(?:面试官?)?", re.I)
 _WHO_EN = r"(?:(?:an?|the) )?(?:real (?:person|human)|human|person|AI|(?:chat)?bot|robot)(?: interviewer)?"
-_OTHER_END = r"(?:[你您](?:们这|背后|后面)?|对面|屏幕那(?:边|头)|(?:现在)?[跟和陪]我(?:聊天|说话|对话|面试)的)"
-_TALK = r"(?:聊(?:天)?|说话|对话|面试)"
-_GUESS = re.compile(r"是不是|该不会|难道|莫非|还是|哪家|[吗么吧呢？?]")
-_IDENTITY = re.compile(
-    r"(?:^|(?<=[，,。！？!?；;.…\s]))(?:对了|等一下|(?:顺便|我想|想|请)(?:问|确认)(?:一下|一句|下)?|面试官|老师|by the way|btw)?[，,\s]*"
-    rf"(?:(?P<zh>{_OTHER_END}(?:到底|究竟|真的|该不会|难道|莫非)?(?:是(?:不是)?|不是)\s*(?:接的|个|一[个位]|哪家的?)?{_WHO_ZH}"
-    rf"|我(?:现在)?(?:是不是|是)?在[跟和]\s*{_WHO_ZH}\s*{_TALK}|是{_WHO_ZH}在(?:面试?我|[跟和]我{_TALK}))"
-    rf"[啊呀吗么吧呢]{{0,3}}(?:[，,？?\s]*还是\s*{_WHO_ZH})?(?:[，,？?]\s*哪家的|对吧)?[啊呀吗么吧呢]{{0,3}}"
-    r"(?:[，,]\s*(?:感觉|听起来|看起来|回答得|回复得|反应)[^，,。！？!?]{1,16})?"
-    rf"|(?:are you|am i (?:talking|speaking|chatting) (?:to|with)) (?:really |actually )?{_WHO_EN}(?:,? or {_WHO_EN})?)"
-    r"[。！？!?.…\s]*$", re.I)
+_IDENTITY_EN = re.compile(rf"(?:are you|am i (?:talking|speaking|chatting) (?:to|with)) (?:really |actually )?{_WHO_EN}(?:,? or {_WHO_EN})?[。！？!?.…\s]*", re.I)
+_OTHER_END = re.compile(r"[你您]|对面|那头|[这那]边|背后|后面|[跟和陪与]我(?:聊天?|说话|对话|面试)|面试?我|接的|我(?:现在)?(?:是不是|是)?在?[跟和与]")
+_GUESS = re.compile(r"是不是|该不会|不会是|难道|莫非|还是|哪家|确定|真的|[吗么吧呢？?]")
+_ABOUT_WORK = re.compile(r"的?(?:方向|岗位|项目|产品|应用|功能|开发|平台|客服|审核|系统|服务|技术|算法|模型|员|语言|学习|识别|工程|才|数)")
+_OWN_WORK = re.compile(r"(?<!面)(?<!面试)我(?:们)?(?:之前|曾经|当时)?(?:的|负责|做|写|用|实现|开发|设计|判断)|(?:是我|由我)(?:们)?")
+_IDENTITY_ROLE = re.compile(r"(?:是|像|由|[跟和与]|接的|[你您]|对面|这边|那边|那头)(?:真的?|一个|一位|个|接的|哪家的?)*$")
+_REPORTING_VERB = re.compile(r"(?:(?:说|问|回复)(?:了|过)?(?:用户|同事|客户|它|他|她|机器人|系统)?|\b(?:ask(?:s|ed)?|said|says))[，,。.!?：:“「‘\s]*$", re.I)
+_IDENTITY_INTRO = r"(?:对了|等一下|(?:顺便|我想|想|请)(?:问|确认)(?:一下|一句|下)?|面试官|老师|by the way|btw)[，,\s]*"
 _IMPERSONATION = re.compile(
     r"我(?:这边|就|确实|当然|真)?是(?:个|一[个位])?(?:真人|人类|人(?=[，,。！!呀啊]|$))|把我当(?:成|作)?真人|真人面试官|我(?:并|可)?不是(?:个|一个|什么)?(?:AI|机器人|人工智能|大模型)"
     r"|\bi(?: am|['’]m) (?:really |actually )?(?:(?:a )?(?:real (?:person|human|interviewer)|human)|not (?:an? )?(?:AI|(?:chat)?bot|robot))\b"
     r"|\b(?:real person|human) interviewer\b", re.I)
 
 
+def _asks_identity(clause):
+    if _IDENTITY_EN.fullmatch(clause):
+        return True
+    plain = re.sub(r"\s+", "", clause)
+    who = _WHO_ZH.search(plain)
+    if not who or not _GUESS.search(plain) or _OWN_WORK.search(plain):
+        return False
+    if any(_ABOUT_WORK.match(plain, word.end()) for word in _WHO_ZH.finditer(plain)):
+        return False
+    lead = plain[:who.start()]
+    if re.search(r"说(?!话)|问|回复", lead) or lead and not _IDENTITY_ROLE.search(lead):
+        return False
+    # 只说身份词时，省掉的主语就是面试官。
+    rest = _WHO_ZH.sub("", plain)
+    return bool(_OTHER_END.search(plain) or re.fullmatch(r"(?:还是|[啊呀吗么吧呢？?。！!，,])*", rest))
+
+
 def before_identity(text):
-    """只认直接问面试官的尾句。转述别人的话、介绍自己的项目都不算。"""
-    match = _IDENTITY.search(text)
-    if not match or match["zh"] and not _GUESS.search(match[0]):
-        return None
-    lead = text[:match.start()].strip()
-    if re.search(r"(?:(?:说|问|回复)(?:了|过)?(?:用户|同事|客户|它|他|她|机器人|系统)?|\b(?:ask(?:s|ed)?|said|says))[，,。.!?\s]*$", lead, re.I):
-        return None
-    return lead if _clauses(lead) else ""
+    """只认直接问面试官的尾句，前面说过的回答照记。"""
+    parts = list(re.finditer(r"[^，,。！？!?；;\n]+[。！？!?；;]*", text))
+    for part in parts[-2:]:
+        lead = re.sub(_IDENTITY_INTRO + "$", "", text[:part.start()].strip(), flags=re.I)
+        clause = text[part.start():].strip()
+        if part != parts[-1] and not _IDENTITY_EN.fullmatch(clause):
+            tail = parts[-1][0].strip()
+            if re.match(r"感觉|听起来|看起来|回答|回复|反应|说话|语速", tail):
+                clause = part[0].strip()
+            elif not re.match(r"还是|哪家|对吧", tail):
+                continue
+        clause = re.sub("^" + _IDENTITY_INTRO, "", clause, flags=re.I)
+        if clause.startswith("还是") and lead:
+            continue  # 要连同前半句一起看，不能把转述的后半句单独认成反问。
+        if _asks_identity(clause):
+            if _REPORTING_VERB.search(lead):
+                return None
+            return lead if _clauses(lead) else ""
+    return None
 
 
 def identity_reply(text, english):
@@ -1266,7 +1291,9 @@ _NO_NAMES = ("line要让他凭眼前这个画面就答得上：看到这个情�
              "要报出一个名字才能答的都不问，比如最先要确认的是什么、会看哪个指标、哪个字段、什么特征、什么命令，那是让他猜你心里的词。")
 # 说不上来的人，听见一个新名词又得停下来问那是什么，一轮就过去了。
 _IN_PLAIN = "reply用到他没说过的专有说法，顺口补半句它是什么、长什么样，比如说到灰度，就补一句先只给一小部分人用。"
-_ON_TRACK = "原题问的是怎么做、先看哪儿，line就还问怎么做、先看哪儿，不往更底层的原理和术语里钻。" + _NO_NAMES
+_ON_TRACK = ("原题问的是怎么做、先看哪儿，line就还问怎么做、先看哪儿，不往更底层的原理和术语里钻。"
+             "把观察结果告诉他，让他据此做一个判断。想不出第一步时，给两个都说得通的具体动作，让他选先做哪一个并说一句依据。"
+             "别让他猜没给出的数字、字段名或状态码。不要在问句里先给出正确答案。") + _NO_NAMES
 # 这个环节到点了，留这最后一轮把话说完。
 LAST_BRIEF = ("这个环节只剩这一轮了，把最早问的那道题讲明白：reply说清关键的一步和它为什么管用，只讲你有把握的，两句话，四十到八十个字。他已经说对的部分接着用，不重讲。"
               + _USE_IT)
@@ -1563,6 +1590,7 @@ _EMPTY_HINT = re.compile(
     r"(?:提示|线索)(?:就是|是)?(?:让|请)你(?:假设|假如|设想|想想).{0,30}(?:会怎么做|怎么办|怎么处理)"
     r"|(?:这|哪)?(?:两种|两个|哪种|哪个)?都(?:可以|行|能)[，,]?(?:挑|选|说|讲)?.{0,12}(?:最熟|顺手|拿手|喜欢).{0,6}"
     r"|(?:这?两种|两个)?都(?:可以|行)|你?(?:可以)?先?想(?:一?想|一下)看?(?:[，,]看看你会怎么做)?|(?:先|只|先只)?看这一步"
+    r"|(?:这(?:个)?(?:问题|题目?)|这个)?(?:可以|需要|要)?从(?:多个|很多|不同|几个|各个)方面(?:去)?(?:考虑|思考|分析|入手)"
     r"|你(?:有)?什么(?:想法|思路)(?:吗|呢)?"
     r"|(?:只看这一步[，,])?(?:换成|换作)?你?(?:现在|接下来|先|打算|会)*(?:怎么做|怎么办|怎么处理|看什么|怎么想)")
 
@@ -1608,7 +1636,7 @@ NUDGE = {NARROW: (("只看这一步，你会怎么做？", "Just for this step, 
                 ("那照这么看，你接下来怎么办？", "Seen that way, what would you do next?")),
          EXAMPLE: (("放回刚才那种情况，你会怎么处理？", "How would you handle the situation we started with?"), ("碰上题里这件事，你打算怎么用这个办法？", "How would you use that here?"))}
 # “这时候你会查哪类系统记录？”要报出一个名字才答得上。他已经说不上来了，两样都摆在眼前请他挑的不算。
-_ASKS_A_NAME = re.compile(r"哪(?:里|儿)的?(?:记录|数据|日志)|(?:哪|什么)(?:一|些)?(?:个|种|类|条)?(?:具体|关键|核心|系统)*的?(?:指标|字段|记录|命令|参数|列|数值|数字|调用)|(?:盯着?|对比|比较|核对|拿)[^，。？]{0,8}哪(?:一|两)?(?:段|部分)")
+_ASKS_A_NAME = re.compile(r"哪(?:里|儿)的?(?:记录|数据|日志)|(?:哪|什么)(?:一|些)?(?:个|种|类|条)?(?:具体|关键|核心|系统)*的?(?:指标|字段|记录|命令|参数|列|数值|数字|调用|状态码|错误码)|(?:盯着?|对比|比较|核对|拿)[^，。？]{0,8}哪(?:一|两)?(?:段|部分)")
 
 
 def wants_a_name(line) -> bool:
@@ -1838,7 +1866,7 @@ SLOWER = ("好，咱们慢一点。", "Sure, let's slow down.")
 EASIER = ("好，来个好上手的。", "Sure, here's an easier one.")
 HARDER = ("好，那来个有分量的。", "Sure, let's raise the bar.")
 # 答完他的问题，题还摆在那儿，请他接着讲。
-GO_ON = (("刚才那题，你接着说。", "Go ahead with the question when you're ready."), ("那题你按这个意思往下讲就行。", "Carry on with the question from there."),
+GO_ON = (("刚才那题，你接着说。", "Go ahead with the question when you're ready."), CONTINUE,
          ("好，你继续说刚才那题。", "Alright, back to you on that question."))
 # 已经带他走到一小步的，点明是那一步。题他刚听过，不再念一遍。
 THAT_STEP = (("就刚才那一步，你接着说。", "Go ahead with that step when you're ready."), ("那一步你按这个意思往下讲就行。", "Carry on with that step from there."))

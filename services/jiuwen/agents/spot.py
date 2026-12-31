@@ -19,7 +19,7 @@ RULES = """你在旁听一场技术面试。屏幕上有一个函数，候选人
 后面跟着一句“对吗”“我这样理解没错吧”的，照样挑前面说程序会怎样的那句。他用“我”来说程序怎么处理的也照样挑，例如“找不到的我单独处理了，返回一个空列表”。
 有好几句时，挑说得最具体的一句。他中途改了口，以最后的说法为准。没有合适的就全部留空，不要硬挑。
 
-quote：从回答里原样抄出那一句或半句，不改一个字。
+quote：从回答里原样抄出那一句或半句，不改一个字。保留条件与范围词，尤其是“只要…就”“只有…才”“无论…都”“每次”“不一定”。claim也须保留这些限制，不能按代码补上他没说过的条件。
 claim：面试官稍后会当面念给他听的一句，要像他自己说的话。照用他的词和口气，去掉口头语和重复，只把省掉的情形补在前面，补的内容只能来自题目和他自己的话。他前面举了具体的数或情形，例如“比如总次数是3，每次都超时”，要一起带上，丢了就成了另一句话。不写函数名、变量名，不换成书面语，说错了也不要替他改对，不超过30字。例如题目问“余额不够会怎么样”，他说“那就，嗯，抛一个异常出去”，写成“余额不够的话会抛一个异常出去”。
 changed：他说的是题目里改动之后的表现就填true，说的是现在这份代码就填false。
 plan：抄出来的这一句，说的是他想改成什么样、觉得该怎么写，填true；说的是屏幕上的代码本来就会这样，填false。先看面试官问的是什么：问“你会怎么改”“还差什么”“怎样更好”，他答“那就先提交再发消息”“应该先查一遍”“可以不抛异常”“我会把这一步去掉”，都是还没写出来的，填true。问“这段会怎样”，他答“它先提交再发消息”，填false。"""
@@ -196,7 +196,17 @@ async def tell(claim: str, head: str, conditions: list[str], observed: str, quot
     return {**spare, "fair": fair}
 
 
+_SCOPE = re.compile(r"只要[^。！？；]+就|只有[^。！？；]+才|(?:无论|不论|不管)[^。！？；]+都")
+
+
 async def listen(question: str, answer: str, code: str, changed: str = "") -> dict:
     shown = f"现在的代码：\n{code}" + (f"\n\n题目里改动之后的样子：\n{changed}" if changed else "")
     found = await ask(RULES, f"{shown}\n\n面试官问：{question}\n\n他的回答：\n{answer}", Heard, max_tokens=320, temperature=0, timeout=15)
-    return {"quote": "", "claim": "", "changed": False} if found.plan else found.model_dump(exclude={"plan"})
+    if found.plan:
+        return {"quote": "", "claim": "", "changed": False}
+    result = found.model_dump(exclude={"plan"})
+    quote = found.quote.strip(" 。")
+    # 整句已有明确的充分、必要或全称条件时，沿用原话。片段仍需要从问题里补全主语和条件。
+    if found.claim.strip() and len(quote) <= 160 and quote == answer.strip(" 。") and _SCOPE.search(quote):
+        result["claim"] = quote
+    return result

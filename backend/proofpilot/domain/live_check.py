@@ -669,8 +669,8 @@ def line_for(found: dict, *, asks: bool = True) -> str:
     if found["kind"] == "unsure":
         return f"你说的“{found['text']}”，{found['why']}，没跑出结论，先不算对，也不算错。"
     if found["kind"] == "holds":
-        return (f"你刚才问“{found['text']}”对不对，我{which}真跑了一下，确实是这样。" if found.get("asked")
-                else f"刚才你说“{found['text']}”，我{which}跑了一下，确实是这样。")
+        return (f"你刚才问“{found['text']}”对不对，我{which}真跑了一下，在试过的输入上确实是这样。" if found.get("asked")
+                else f"刚才你说“{found['text']}”，我{which}跑了一下，在试过的输入上确实是这样。")
     opening = f"你刚才问“{found['text']}”对不对。" if found.get("asked") else f"回头说一句，刚才你说“{found['text']}”。"
     return f"{opening}我{which}真跑了一下，{_seen(found)}。" + ("你看看是哪一步让它这样的？" if asks else "")
 
@@ -678,7 +678,7 @@ def line_for(found: dict, *, asks: bool = True) -> str:
 def at_once(found: dict) -> str:
     """他问的那句之前已经跑过，当场就能回答。"""
     which = "把改过的那一版" if found["altered"] else ""
-    return f"这句我{which}跑过了，确实是这样。" if found["kind"] == "holds" else f"这句我{which}跑过了，和你说的不一样：{_seen(found)}。"
+    return f"这句我{which}跑过了，在试过的输入上确实是这样。" if found["kind"] == "holds" else f"这句我{which}跑过了，和你说的不一样：{_seen(found)}。"
 
 
 async def can_run(db, mission_id: str, material: dict, stage: dict, question: str, answer: str, projects: list[str], first: str = "") -> dict | None:
@@ -855,7 +855,7 @@ def review_line(found: dict) -> str:
     """案卷和笔记都跟着被核对的那一答写，找原因时给的提示另算。"""
     head = f"当场跑过{'（题目里改过的那一版）' if found['altered'] else ''}：他说“{found['text']}”，实际"
     if found["kind"] == "holds":
-        return head + "确实是这样。"
+        return head + "试过的输入都与这句话相符。"
     when = "，并且".join(found["when"])
     where = f"{found['scene']}，{found['outcome']}" if found["outcome"] else f"{when + '时，' if when else ''}{found['observed']}"
     where = where if len(where) <= 400 else where[:400] + "……"

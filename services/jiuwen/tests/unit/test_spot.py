@@ -189,3 +189,19 @@ def test_the_functions_are_numbered_when_he_did_not_say_which(monkeypatch):
     monkeypatch.setattr(spot, "ask", ask)
     assert asyncio.run(spot.which("会怎样？", "会抛异常，对吗", ["def f(): ...", "def g(): ..."])) == {"quote": "会抛异常", "line": "raise ValueError", "n": 2}
     assert seen[0].index("【1】\ndef f") < seen[0].index("【2】\ndef g") < seen[0].index("他说：")
+
+@pytest.mark.parametrize("quote,paraphrase,expected", [
+    ("同一编号只要再次到达就一定不会扣款", "同一编号再次到达时不会扣款", "同一编号只要再次到达就一定不会扣款"),
+    ("只有同一编号连续到达才会被合并", "同一编号再次到达会被合并", "只有同一编号连续到达才会被合并"),
+    ("无论间隔多久都会命中缓存", "有效期内会命中缓存", "无论间隔多久都会命中缓存"),
+    ("只有一次", "网络超时时只尝试一次", "网络超时时只尝试一次"),
+    ("一定会重试", "网络超时时一定会重试", "网络超时时一定会重试"),
+    ("这次我会加一行检查", "", ""),
+])
+def test_keep_condition_scope_of_complete_statements(monkeypatch, quote, paraphrase, expected):
+    async def hear(*args, **kwargs):
+        return spot.Heard(quote=quote, claim=paraphrase, changed=False)
+
+    monkeypatch.setattr(spot, "ask", hear)
+    got = asyncio.run(spot.listen("输入变化会有什么结果？", quote + "。", "def f(key): return key"))
+    assert got["claim"] == expected

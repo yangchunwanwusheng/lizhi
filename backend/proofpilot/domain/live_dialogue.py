@@ -754,6 +754,67 @@ def manual_invitation(stage, following, turns, clock, turn_id, english):
     return entry
 
 
+def requested_stage(plan, stage, turns, question, body, pace, target=None):
+    """按本场顺序处理明确的转场，跨段只接受紧接着的本人确认。"""
+    if body.correction_of or getattr(body, "reclaim_of", None) not in (None, "probe"):
+        return None
+    stages, here = plan["stages"], pace["index"]
+    english = plan["profile"].get("language") == "en"
+    previous = next((t for t in reversed(turns) if t.get("session_id") == plan["session_id"]), {})
+    offer = (previous.get("decision") or {}).get("stage_offer") if previous.get("stage_id") == stage["id"] and not previous.get("retracted") else None
+    request = turn_rules.stage_request(body.answer, stages)
+    choice = turn_rules.skip_choice(body.answer, request, offer) if offer else None
+    if choice is not None and not request:
+        request = turn_rules.StageRequest(offer, False)
+    if not request:
+        return None
+
+    def name(item):
+        return turn_rules.stage_name(item["id"], True) if english else item["title"]
+
+    def notice(line):
+        out = _scope_response(body, stage, question, None, target, {"intent": "clarify_scope"}, None, line=line)
+        out["control_label"] = "确认环节"
+        return out
+
+    key = request.target
+    index = here + 1 if key == "next" else next((i for i, s in enumerate(stages) if s["id"] == key), None)
+    if choice is False:
+        out = notice("Sure, let's finish this part first." if english else "好，咱们先把这一段聊完。")
+    elif index is None:
+        title = turn_rules.stage_name(key, english)
+        out = notice(f"We didn't schedule {title}. Look for it under Edit stages when setting up your next interview."
+                     if english else f"这场没安排「{title}」。下次准备面试时，可以在「调整环节」里找这项练习。")
+    elif index == len(stages):
+        out = notice("We're already in the last part." if english else "现在已经是最后一段了。")
+    elif index == here:
+        out = notice(f"We're already in {name(stage)}." if english else f"现在就是「{name(stage)}」环节。")
+    elif index < here:
+        title = name(stages[index])
+        skipped = any(h["id"] == key and h["status"] == "skipped" for h in pace.get("history", ()))
+        if skipped:
+            out = notice(f"We skipped {title} earlier." if english else f"刚才已经跳过了「{title}」。")
+        else:
+            out = notice(f"We already covered {title}." if english else f"「{title}」刚才已经聊过了。")
+    elif index > here + 1 and not choice:
+        title = name(stages[index])
+        between = (", " if english else "、").join(map(name, stages[here + 1:index]))
+        out = notice(f"{title} is part {index + 1}. We still have {between} in between. Finish in order or skip ahead?"
+                     if english else f"「{title}」排在第{index + 1}段，中间还有{between}。先按顺序聊完，还是直接跳过去？")
+        out["decision"]["stage_offer"] = key
+    else:
+        out = _move_on(body, stage, question, target, following=stages[index], english=english)
+        out["control_label"] = "切换环节"
+        if index > here + 1:
+            out["decision"]["skip_to"] = key
+    if request.answered:
+        _as_answer(out, body)
+        out["decision"]["intent"] = "pivot"
+        if not out.get("move_to"):
+            out["next_action"] = "clarify"
+    return out
+
+
 def _change_response(body, stage, question, target, rows, following, english=False, knobs=None, pace=""):
     asked = _stage_questions(stage, rows, question)
     topic, prompt = _next_topic(stage, rows, asked, english, knobs=knobs)
@@ -800,7 +861,7 @@ def _fresh_question(out, turns, sid, stage, english):
     """改写后再查重，答疑和提示仍算原题。"""
     decision = out.get("decision") or {}
     text = out.get("followup_question") or ""
-    if not re.search(r"[？?]", text):
+    if decision.get("stage_offer") or not re.search(r"[？?]", text):
         return
     # 本人要求重听，或明确拉回没答完的原题，不是在出新题。
     if decision.get("intent") in {"repeat", "supplement", "refocus", "style"} or text.startswith(_LATER):
@@ -914,6 +975,14 @@ async def _checked(mission_id, plan, stage, turns, question, body, pace, last, g
     return out
 
 
+def _link_answer(out, plan, stage, last):
+    """答完就换环节，也要记清答的是哪段源码、哪次运行。"""
+    if stage.get("probe"):
+        out.update(scan_id=plan["material"]["scan_id"], probe_index=0, probe_id=stage["probe"]["probe_id"])
+    if receipt := (last or {}).get("challenge_receipt"):
+        out.update(return_receipt_id=receipt["attempt_id"], parent_turn_id=last["turn_id"])
+
+
 async def _respond(mission_id, plan, stage, turns, question, body, pace, last, generate):
     """实时回复只接收受约束的动作和要播报的短句，评价留给复盘。"""
     sid = plan["session_id"]
@@ -931,6 +1000,10 @@ async def _respond(mission_id, plan, stage, turns, question, body, pace, last, g
     target = interview_catalog.target_for(catalog, stage)
     switch = None
     english = plan["profile"].get("language") == "en"
+    if move := requested_stage(plan, stage, turns, question, body, pace, target):
+        if not move.get("control"):
+            _link_answer(move, plan, stage, last)
+        return move
     refused = disconnected = False
     policy = plan.get("interaction_policy", "host-v1")
     interpret = policy in {"host-v2", "host-v3", "host-v4"}
@@ -1003,9 +1076,6 @@ async def _respond(mission_id, plan, stage, turns, question, body, pace, last, g
         return _off_script_response(off_script, body, stage, question, catalog, target)
     mention = None
     if normal and not reclaimed and not switch and stage["id"] != "questions":
-        # 他明说往下走，就带他往下走。要动手的环节得先问他愿不愿意，仍走原来的确认。
-        if following and following["id"] not in interview_plan.PRACTICAL and turn_rules.wants_next_stage(body.answer):
-            return _move_on(body, stage, question, target, following=following, english=english)
         # 自我介绍环节还没落到某个项目上，只认换题，不认点名和跟项目。
         projects = stage["id"] != "intro"
         here = [r for r in rows if r.get("stage_id") == stage["id"]]
@@ -1106,7 +1176,7 @@ async def _respond(mission_id, plan, stage, turns, question, body, pace, last, g
     if not online and cue.asks == "check" and not runs:
         out = _handed_back(scene, "explain", "check", {})
         if cue.answered:
-            _as_answer(out, scene)
+            _as_answer(out, scene.body)
             out["next_action"] = "clarify"
         return out
     if scene.fillers:
@@ -1797,15 +1867,10 @@ async def _respond(mission_id, plan, stage, turns, question, body, pace, last, g
         or (interaction in {None, "answer", "answer_term", "answer_employer", "amend_answer", "role_answer"}
             and turn_rules.trailing_change(body.answer))
     )
-    onward = bool(interpret and normal and not switch and following and following["id"] not in interview_plan.PRACTICAL
-                  and stage["id"] != "questions" and turn_rules.trailing_next_stage(body.answer))
-    answered_change = answered_change or onward
     if answered_change:
         # 用户已经完成回答，换题仅改变下一问。到达转场边界仍按原时间安排。
         interaction = "answer"
-        if onward:
-            action, line, result["evidence_ids"] = "next", following["opening"], []  # 答完说往下走，话照记，直接进下一环节
-        elif "ask" in actions or routes or choices:
+        if "ask" in actions or routes or choices:
             action = "pivot" if "pivot" in routes else "ask"
             requested_topic, line = _next_topic(stage, catalog_rows, asked, english, knobs=knobs)
             if not line and following:
@@ -2182,10 +2247,7 @@ async def _respond(mission_id, plan, stage, turns, question, body, pace, last, g
         out["decision"].update(wording="stage_prompt", wording_reason="interrupted_question", source_turn_ids=[])
     if body.correction_of:
         out["correction_of"] = body.correction_of
-    if stage.get("probe"):
-        out.update(scan_id=plan["material"]["scan_id"], probe_index=0, probe_id=stage["probe"]["probe_id"])
-    if receipt:
-        out.update(return_receipt_id=receipt["attempt_id"], parent_turn_id=last["turn_id"])
+    _link_answer(out, plan, stage, last)
     if action == "invite":
         target = stage if stage["id"] in interview_plan.PRACTICAL else following
         out["challenge_goal"] = line
@@ -2233,7 +2295,9 @@ async def _respond(mission_id, plan, stage, turns, question, body, pace, last, g
                 out["decision"]["explain"] = _explained(scene, kind, source)
                 if scene.recalled:
                     out["decision"]["recall"] = {"id": scene.recalled, "used": True}
-                if (apply_it or not line) and action == "ask" and kind in {*guide.ABOUT_ASKING, "term", "usual"}:
+                if action == "ask" and kind == "employer":
+                    line = guide.go_on(len(rows), False, english)
+                elif (apply_it or not line) and action == "ask" and kind in {*guide.ABOUT_ASKING, "term", "usual"}:
                     # 题还没答，请他接着说。这一轮之后问的仍是原来那道题。
                     line = _after_explanation(scene, kind, opener, checked)
                     out["decision"]["explain"]["back"] = True
@@ -2281,11 +2345,11 @@ _ASK_AFTER_REPLY = "答清他确认的这一句，再问他有了这一步接着
 
 def _guide_move(cue, level, can_ask, practical=False):
     """他没在作答时这一轮做什么。返回动作和答疑的种类。引路带到头、时间用完时返回空，照常往下走。"""
+    if cue.asks:
+        return "explain", cue.asks
     if cue.pace in {"easier", "harder"}:
         # 动手题只有一道，不能当场另出，就把原来这道说得更小一点。
         return ("slower" if practical else cue.pace, "") if can_ask else ("leave", "")
-    if cue.asks:
-        return "explain", cue.asks
     if cue.reword and not cue.help:
         return "reword", ""  # 他说了听不懂又请你换个说法，先换说法，不当成不会
     if cue.help or cue.stuck:
@@ -2567,7 +2631,7 @@ def _left(scene, said="", result=None):
                            **({"reply": said, "help": {"level": 0, "asked": bool(scene.cue.help), "told": True}} if said else {}))
     if scene.cue.answered or scene.cue.stuck and not scene.cue.help:
         # 讲了一半的，或者最后说的就是不会，都是对这道题的回答，复盘里要看得到。只说“给点提示”的不算。
-        _as_answer(out, scene)
+        _as_answer(out, scene.body)
         out["decision"].update({"clarity": guide.heard_as(tempo.CLARITY["只说了大概"], body.answer, scene.question)} if scene.cue.answered
                                else {"answer_signal": "unknown", "clarity": "stuck"})
     return out
@@ -2597,20 +2661,48 @@ def _let_go(scene, said="", result=None):
     out["decision"].update(interaction_policy=scene.policy, reply=opener, help={"level": 0, "asked": bool(scene.cue.help), "let_go": True})
     if scene.cue.stuck and not scene.cue.help:
         # 他说的“还是不会”是对这道题的最后一次回答，复盘里要看得到。只说“再给点提示”的不算。
-        _as_answer(out, scene)
+        _as_answer(out, scene.body)
         out["decision"].update(answer_signal="unknown", clarity="stuck")
     return out
 
 
-def _as_answer(out, scene):
+def _as_answer(out, body):
     for key in ("control", "control_text", "control_label"):
         out.pop(key, None)
-    out.update(answer=scene.body.answer, uncertainty="口述已保存，面试现场不按关键词给分。", probe_id="stage-" + scene.stage["id"])
+    out.update(answer=body.answer, uncertainty="口述已保存，面试现场不按关键词给分。", probe_id="stage-" + out["stage_id"])
     out["decision"].update(intent="ask", interaction="answer", need="discussion", gate="discussion")
     out["decision"].pop("control", None)
 
 
 _NO_RIGHT_OR_WRONG = re.compile(r"没有(?:什么)?(?:标准|绝对|唯一|固定)?的?(?:答案|对错)|no right (?:answer|or wrong)", re.I)
+
+
+_PERSONAL_CLAIM = re.compile(
+    r"[你您]们?(?:自己)?(?:刚才|刚刚|之前|原来|当时|那时|已经|曾经|后来|的?(?:代码|源码|项目|系统|方案|实现|简历)|"
+    r"说|提到|讲过|把[^，。]{1,16}了|(?:是|就|也)?(?:用|做|写|选|提|讲|实现|采用|配置|设置|接入|部署)(?:了|过|的|到))"
+    r"|(?:刚才|刚刚|之前|当时)[你您]|(?:这段|这份)(?:代码|源码|材料)里"
+    r"|\byou (?:said|mentioned|used|built|wrote|chose|did|had|implemented|previously|already)|\byour (?:code|project|implementation)\b", re.I)
+_ADVICE = re.compile(
+    r"如果|假如|假设|要是|万一|if\b|suppose\b|[你您]们?的?(?:代码|项目|系统|方案)(?:可以|不妨|应该|适合)"
+    r"|your (?:code|project|implementation) (?:can|could|should)\b", re.I)
+
+
+def _usual_reply(scene, text, evidence, cited, foreign):
+    """通行做法可以举新例子。替他认定的经历要有出处，问句列的选项不算。"""
+    facts = _spoken_facts({**scene.stage, "opening": ""}, scene.catalog, scene.target, scene.rows, "", evidence, cited - {"reply"})
+    said = "\n".join(r.get("answer") or "" for r in scene.rows if not r.get("control"))
+    kept = []
+    for sentence in guide.sentences(text):
+        if interview_agenda.unsupported_reference(scene.stage, sentence, evidence, cited):
+            continue
+        if not _ADVICE.match(sentence) and (_PERSONAL_CLAIM.search(sentence) or premises.doubtful(sentence)):
+            known = said if re.search(r"说|提到|讲|said|mentioned", sentence, re.I) else facts
+            if not set(re.findall(r"\d+", sentence)) <= set(re.findall(r"\d+", known)):
+                continue
+            if _made_up(sentence, known, foreign, said, scene.english) or not turn_rules.mostly_said(sentence, known):
+                continue
+        kept.append(sentence)
+    return (" " if scene.english else "").join(kept)
 
 
 def _words(scene, action, kind, result, level, *, evidence=(), locators=None):
@@ -2620,13 +2712,16 @@ def _words(scene, action, kind, result, level, *, evidence=(), locators=None):
     spoken = _spoken_facts(stage, scene.catalog, target, scene.rows, scene.body.answer, evidence, cited)
     foreign = _foreign_words(scene.catalog, target)
     raw, source = guide.honest(result.get("reply") or ""), "general"
-    if action == "explain" and (kind == "other" or kind == "usual" and scene.cue.pure or not raw and kind in guide.TRY_AGAIN):
+    usual = action == "explain" and kind == "usual" and scene.cue.pure
+    if usual or action == "explain" and (kind == "other" or not raw and kind in guide.TRY_AGAIN):
         # 答复有时写在问句栏里，也要核实出处。
         for draft in (raw, result.get("line") or ""):
             text = _nothing_asked(_only_reply(guide.honest(draft)))
-            if not text or interview_agenda.unsupported_reference(stage, text, evidence, cited):
+            if usual:
+                text = _usual_reply(scene, text, evidence, cited, foreign)
+            elif interview_agenda.unsupported_reference(stage, text, evidence, cited) or _made_up(text, spoken, foreign, scene.body.answer, english):
                 continue
-            if _made_up(text, spoken, foreign, scene.body.answer, english):
+            if not text:
                 continue
             raw = text
             break
@@ -2646,7 +2741,8 @@ def _words(scene, action, kind, result, level, *, evidence=(), locators=None):
         reply, source, scene.recalled = _remembered(scene)
         return reply, "", source
     else:
-        reply = guide.spoken_reply(_fair(raw, spoken, foreign, english), limit=60 if level == guide.NARROW else guide.SPOKEN_LIMIT)
+        checked = raw if usual and not english else _fair(raw, spoken, foreign, english)
+        reply = guide.spoken_reply(checked, limit=60 if level == guide.NARROW else guide.SPOKEN_LIMIT)
         reply = guide.without_made_up_names(reply, f"{spoken}\n{scene.question}\n{scene.body.answer}", english)
         code = next((e for e in evidence if e["id"] in cited & {"code", "src"}), None)
         named = re.findall(r"[A-Za-z_][A-Za-z0-9_.]{2,}", reply)
@@ -2726,7 +2822,7 @@ def _words(scene, action, kind, result, level, *, evidence=(), locators=None):
         if not reply:
             line = guide.concrete_hint(line)
         line = turn_rules.as_tried(line)
-        if reply and guide.wants_a_name(line):
+        if guide.wants_a_name(line):
             line = ""  # 他说不上来，再考他一个名字还是接不上。换成“这一步你会怎么做”
     if reply and not apply_it and len(parts := guide.sentences(line)) > 1:
         # 问句前面那句铺垫又把回应说了一遍，去掉。
@@ -2737,6 +2833,8 @@ def _words(scene, action, kind, result, level, *, evidence=(), locators=None):
         reply, line = ("", line) if kind == "method" else (reply, "")
     if reply and kind != "employer":
         reply = _said_afresh(scene, reply)
+    if action == "hint" and not english and not reply:
+        line = guide.concrete_hint(line)
     if line and (bool(_HAN.search(line)) is english or _HANDBACK.search(line)
                  or _strays(line, f"{spoken}\n{scene.question}\n{reply}", foreign, english)):
         line = ""
@@ -2786,7 +2884,7 @@ def _after_explanation(scene, kind, reply, line):
     if guide.invites(reply) or reply == guide.NO_MODEL[scene.english]:
         return ""
     count = sum(1 for t in here if (t.get("next_question_id") or t.get("question_id")) in scene.chain)
-    return guide.go_on(count, scene.taught, scene.english, told=kind == "usual")
+    return guide.go_on(count, scene.taught and kind in guide.TRY_AGAIN, scene.english, told=kind == "usual")
 
 
 def _handed_back(scene, action, kind, result, *, level=0, topic=None, prompt=None, locators=None, evidence=(), kept=False):
@@ -2809,7 +2907,7 @@ def _handed_back(scene, action, kind, result, *, level=0, topic=None, prompt=Non
             reply = ""
         elif not reply:
             reply, source = guide.UNSURE[kind][english] if scene.cue.asks or kind != "check" else "", "none"
-        if reply and (not kept or kind in guide.ABOUT_ASKING or scene.taught and kind in guide.TRY_AGAIN):
+        if reply and (not kept or kind == "employer" or kind in guide.ABOUT_ASKING or scene.taught and kind in guide.TRY_AGAIN):
             line = _after_explanation(scene, kind, reply, line)
             generated = source not in {"none", "run"} and kind != "past"
         else:
@@ -2852,6 +2950,8 @@ def _handed_back(scene, action, kind, result, *, level=0, topic=None, prompt=Non
                            project_id=scene.target.project_id if scene.target else None)
     if action == "explain" and kind:
         out["decision"]["explain"] = _explained(scene, kind, source)
+        if scene.cue.pace:
+            out["decision"]["pace"] = scene.cue.pace
         if scene.recalled:
             out["decision"]["recall"] = {"id": scene.recalled, "used": True}
     elif action == "hint":
@@ -2878,7 +2978,7 @@ def _keep_as_answer(scene, action, kind, result, level, clarity=""):
     topic, prompt = _next_topic(scene.stage, scene.rows, _stage_questions(scene.stage, scene.rows, scene.question),
                                 scene.english, knobs=scene.knobs) if action == "explain" else (None, None)
     out = _handed_back(scene, action, kind, result, level=level, prompt=prompt, kept=True)
-    _as_answer(out, scene)
+    _as_answer(out, scene.body)
     out["next_action"] = "clarify"
     if not kind:
         out["decision"].pop("pace", None)

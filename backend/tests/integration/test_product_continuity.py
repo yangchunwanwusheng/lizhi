@@ -122,6 +122,88 @@ async def test_manual_switch_offers_the_task(browser, mode, decision):
         assert reply.json()["next_action"] != "challenge"
 
 
+async def _start_stages(browser, keys):
+    c, mid, profile, version, scan = browser
+    url = f"studio/interview-session/{mid}"
+    plan = {
+        "profile": {**profile, "track": "rounds"}, "live": {}, "minutes": 30, "dossier_id": version, "scan_id": scan,
+        "stages": [{"id": key, "minutes": 30 // len(keys)} for key in keys],
+    }
+    start = await c.post(url, json={"operation": "start", "expected_revision": 0, "duration_minutes": 30, "plan": plan})
+    start.raise_for_status()
+    return url, start.json()
+
+
+@pytest.mark.parametrize("mode", ["text", "voice"])
+@pytest.mark.parametrize("said", ["这块我就说到这，我们直接进编程环节吧，我想写代码。", "进入下一环节吧。"])
+async def test_coding_opens_on_request(browser, mode, said):
+    c, mid, *_ = browser
+    url, started = await _start_stages(browser, ["knowledge", "code"])
+    original = started["agenda"]["plan"]["stages"][1]["opening"]
+    packet = {"session_id": started["session_id"], "expected_revision": started["revision"],
+              "client_submission_id": uuid4().hex, "answer": said, "interaction_mode": mode}
+    res = await c.post(url + "/answer", json=packet)
+    res.raise_for_status()
+    turn = res.json()
+    assert turn["control"] and not turn["answer"] and turn["control_text"] == said
+    assert turn["move_to"] == "code" and turn["next_action"] == "challenge" and turn["challenge_mode"] == "code"
+    assert (await c.post(url + "/answer", json=packet)).json()["turn_id"] == turn["turn_id"]
+    state = (await c.get("studio/state/" + mid)).json()
+    session = state["interview_session"]
+    assert session["agenda"]["index"] == 1 and not session["challenge"]
+    stage = session["agenda"]["plan"]["stages"][1]
+    assert stage["opening"] == turn["followup_question"] == stage["lead_in"] + original
+    assert stage["task_summary"] and stage["entry_turn_id"] == turn["turn_id"]
+    assert len(state["counterfactual_turns"]) == 1 and not state["counterfactual_turns"][0]["answer_position"]
+    enter = await c.post(url + "/challenge", json={"turn_id": turn["turn_id"], "expected_revision": session["revision"],
+                                                  "workbench": True, "mode": "code", "decision": "enter"})
+    enter.raise_for_status()
+    assert enter.json()["challenge"]["lab_id"] == stage["lab_id"]
+
+
+@pytest.mark.parametrize("choice", ["直接跳过去吧", "先聊完吧"])
+@pytest.mark.parametrize("answer", ["我会按订单号去重。", ""])
+async def test_confirm_before_skipping(browser, choice, answer):
+    c, mid, *_ = browser
+    url, session = await _start_stages(browser, ["knowledge", "resume", "design", "match", "code"])
+
+    async def say(text):
+        current = (await c.get("studio/state/" + mid)).json()["interview_session"]
+        reply = await c.post(url + "/answer", json={"session_id": session["session_id"], "expected_revision": current["revision"],
+                                                   "answer": text, "client_submission_id": uuid4().hex})
+        reply.raise_for_status()
+        return reply.json(), (await c.get("studio/state/" + mid)).json()["interview_session"]["agenda"]
+
+    offer, before = await say(answer + "能直接去编程环节吗？")
+    assert offer["answer"].startswith(answer) and bool(offer.get("control")) == (not answer) and before["index"] == 0
+    assert "第5段" in offer["next_step"] and "跳" in offer["next_step"] and "聊完" in offer["next_step"]
+    assert all(s["title"] in offer["next_step"] for s in before["plan"]["stages"][1:-1])
+    out, after = await say(choice)
+    assert out["control"] and not out["answer"]
+    if choice == "先聊完吧":
+        assert after["index"] == 0 and not out.get("move_to")
+        later, _ = await say("跳过去吧")
+        assert later.get("move_to") != "code"
+    else:
+        assert after["index"] == 4 and out["next_action"] == "challenge"
+        assert after["history"][0]["turns"] == int(bool(answer))
+        assert after["history"][0]["status"] == ("completed" if answer else "skipped")
+        assert [h["id"] for h in after["history"][1:]] == ["resume", "design", "match"]
+        assert all(h["status"] == "skipped" and h["turns"] == h["seconds"] == 0 for h in after["history"][1:])
+
+
+async def test_recall_past_stages(browser):
+    c, mid, *_ = browser
+    url, session = await _start_stages(browser, ["knowledge", "resume"])
+    for text in ("我提交前会先查单号。请转到简历环节。", "先聊岗位基础吧。"):
+        reply = await c.post(url + "/answer", json={"session_id": session["session_id"], "expected_revision": session["revision"],
+                                                   "answer": text, "client_submission_id": uuid4().hex})
+        reply.raise_for_status()
+        session = (await c.get("studio/state/" + mid)).json()["interview_session"]
+        assert session["agenda"]["index"] == 1
+    assert reply.json()["control"] and "聊过" in reply.json()["next_step"] and not reply.json().get("move_to")
+
+
 async def test_linked_live_invitation_is_atomic_and_returns_to_right_prompt(browser):
     c, mid, profile, version, scan = browser
     url = f"studio/interview-session/{mid}"

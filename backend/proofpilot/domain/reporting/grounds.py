@@ -87,7 +87,7 @@ def _verdict(row):
     if kind == "unsure":
         return "这句没能用代码核对"
     if kind == "holds":
-        return "确实是这样"
+        return "在试过的输入上与这句话相符"
     when = row.get("scene") or "，并且".join(row.get("when") or ())
     seen = (row.get("outcome") or row.get("observed") or "").rstrip("。")
     # 结果长到念不出来（比如整张表都变了），这里只说有出入，细节在当场核对那一节里看。

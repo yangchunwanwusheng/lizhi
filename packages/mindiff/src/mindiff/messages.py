@@ -239,6 +239,7 @@ ERRORS = {
     },
     "lab_big": {"zh": "examples太多或太大。最多4组，每组只给必要的输入。", "en": "Too many or too large examples. At most 4, with only the inputs that matter."},
     "prop_second": {"zh": "second 只能用在 repeated 为真的情形，请在 when 里加上 repeated。", "en": "second only exists when repeated is true. Add repeated to when."},
+    "unknown_scenario": {"zh": "部分情形的输入或结果未知，不能确定前提或结论是否成立。", "en": "Some inputs or results are unknown, so the premise or conclusion cannot be determined."},
     "vacuous": {"zh": "没有任何一种情形满足 when，这个检查什么也没看。请放宽前提，或者在 examples 里自己给出满足前提的输入。", "en": "No scenario satisfies when, so nothing was checked. Loosen the premise, or supply inputs that satisfy it in examples."},
     "prop_always": {
         "zh": "{label}里写了“{text}”，这样永远是同一个结果，等于什么都没查。请去掉它。",

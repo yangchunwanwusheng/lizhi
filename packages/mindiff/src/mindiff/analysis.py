@@ -119,7 +119,16 @@ def list_functions(source: str) -> list[dict]:
         inner = core(tree, name)
         weight = _weight(node) + (_weight(known[inner]) if inner else 0)
         if weight < 2:
-            continue
+            # 除法的取整、结果类型和零除边界值得核对，即使只有一句返回表达式。
+            params = {arg.arg for arg in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs)}
+            division = any(
+                isinstance(stmt, ast.Return) and isinstance(stmt.value, ast.BinOp)
+                and isinstance(stmt.value.op, (ast.Div, ast.FloorDiv, ast.Mod))
+                and any(isinstance(part, ast.Name) and part.id in params for part in ast.walk(stmt.value))
+                for stmt in node.body
+            )
+            if not division:
+                continue
         doc = (ast.get_docstring(node) or "").strip().splitlines()
         rows.append({
             "name": name, "line_start": node.lineno, "line_end": node.end_lineno, "lines": lines, "weight": weight,
@@ -335,6 +344,35 @@ def _usage(tree, entry, params, hints):
             hints[path] = {"like": seen.sample(path)}
 
 
+def _equality_sequences(node, params):
+    """只遍历并比较元素的未标注参数，可以用简单标量观察相等关系。"""
+    parents = {child: parent for parent in ast.walk(node) for child in ast.iter_child_nodes(parent)}
+    out = set()
+    for loop in (n for n in ast.walk(node) if isinstance(n, ast.For) and isinstance(n.iter, ast.Name)
+                 and n.iter.id in params and isinstance(n.target, ast.Name)):
+        path, names = loop.iter.id, {loop.target.id}
+        if any(isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id == path and n is not loop.iter for n in ast.walk(node)):
+            continue
+        changed = True
+        while changed:
+            before = len(names)
+            for assign in (n for n in ast.walk(node) if isinstance(n, ast.Assign) and isinstance(n.value, ast.Name) and n.value.id in names):
+                names.update(t.id for t in assign.targets if isinstance(t, ast.Name))
+            changed = len(names) != before
+        good = True
+        for n in (n for n in ast.walk(node) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id in names):
+            parent = parents[n]
+            compared = isinstance(parent, ast.Compare) and all(isinstance(op, (ast.Eq, ast.NotEq, ast.Is, ast.IsNot)) for op in parent.ops)
+            copied = isinstance(parent, ast.Assign) and parent.value is n and all(isinstance(t, ast.Name) for t in parent.targets)
+            if not (compared or copied):
+                good = False
+                break
+        if good and any(isinstance(n, ast.Compare) and any(isinstance(op, (ast.Eq, ast.NotEq)) for op in n.ops)
+                        and any(isinstance(x, ast.Name) and x.id in names for x in (n.left, *n.comparators)) for n in ast.walk(node)):
+            out.add(path)
+    return out
+
+
 def hints_for(piece: Slice) -> dict:
     tree = parse(piece.text)
     node = target_node(tree, piece.entry)
@@ -360,6 +398,13 @@ def hints_for(piece: Slice) -> dict:
             if isinstance(item, ast.AnnAssign) and isinstance(item.target, ast.Name):
                 _annotate(f"self.{item.target.id}", item.annotation, hints, classes)
     _usage(tree, piece.entry, {a.arg for a in args} - {"self", "cls"}, hints)
+    for arg in args:
+        note = arg.annotation
+        if isinstance(note, ast.Subscript) and isinstance(note.value, ast.Name) and note.value.id in {"list", "List"} and isinstance(note.slice, ast.Name) and note.slice.id in {"int", "float", "str"}:
+            hints[arg.arg + "[=]"] = note.slice.id
+    for path in _equality_sequences(node, {a.arg for a in args if a.annotation is None or isinstance(a.annotation, ast.Name) and a.annotation.id == "list"}):
+        if hints.get(path) in (None, "list") and not any(key.startswith(path + "[") for key in hints):
+            hints[path], hints[path + "[=]"] = "list", "equality"
     for name, default in _caught(piece, tree):
         if default is None or isinstance(default, ast.Constant):
             hints[name] = {"error": GIVEN}

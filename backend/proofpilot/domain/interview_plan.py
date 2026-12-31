@@ -851,7 +851,7 @@ def stage_progress(clock, plan, elapsed, turns):
     }
 
 
-def move_stage(clock, plan, elapsed, turns, *, finishing=False):
+def move_stage(clock, plan, elapsed, turns, *, finishing=False, skip_to=None):
     """记录真实发生的阶段；未作答的环节明确记为跳过。"""
     if not finishing and (clock["status"] != "running" or clock.get("challenge")):
         raise StateConflictError("恢复面试后才能切换环节")
@@ -881,7 +881,16 @@ def move_stage(clock, plan, elapsed, turns, *, finishing=False):
             summary.update(status="completed",execution_turn_id=execution)
     state = {**clock, "stage_history": [*clock["stage_history"], summary]}
     if not finishing:
-        state.update(stage_index=index + 1, stage_start=elapsed, revision=clock["revision"] + 1)
+        destination = index + 1
+        if skip_to:
+            destination = next((i for i, s in enumerate(plan["stages"]) if s["id"] == skip_to), -1)
+            if destination <= index + 1:
+                raise StateConflictError("环节已变化，请核对计划。")
+            # 一次确认只转场一次。中间几段不占时间，也不参与剩余时间的分配。
+            state["stage_history"].extend({"id": s["id"], "seconds": 0, "turns": 0, "status": "skipped"}
+                                          for s in plan["stages"][index + 1:destination])
+            plan = {**plan, "stages": [*plan["stages"][:index + 1], *plan["stages"][destination:]]}
+        state.update(stage_index=destination, stage_start=elapsed, revision=clock["revision"] + 1)
         state.pop("return_anchor", None)
         state.pop("handoff", None)
         if plan.get("live"):

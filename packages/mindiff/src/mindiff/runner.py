@@ -647,6 +647,14 @@ class World:
             return TSet([self.get(f"{path}[{i}]") for i in range(spec["n"])], path, self)
         if "n" in spec:
             self.want(path, {"n": 0}, {"n": 1}, {"n": 2})
+            # 探查值时区分相邻重复、隔项重复和互不相等；不替复杂元素编造结构。
+            if MODE["values"] and path in self.takes and self.hints.get(path) == "list":
+                samples = {"int": (1, 2, 3), "float": (1.0, 2.0, 3.0), "str": ("a", "b", "c"), "equality": (1, 2, 3)}
+                kind = self.hints.get(path + "[=]")
+                sample = samples.get(kind) if isinstance(kind, str) else None
+                if sample:
+                    a, b, c = sample
+                    self.want(path, {"v": [a, a, b]}, {"v": [a, b, a]}, {"v": [a, b, c]})
             return TList([self.get(f"{path}[{i}]") for i in range(spec["n"])], path, self)
         if "d" in spec:
             return TDict({name: self.get(f"{path}[{short(name)}]") for name in key_names(spec)}, path, self)

@@ -72,12 +72,12 @@ def _sample(node: dict, defs: dict):
     return "或".join(choices) or node.get("description") or node.get("type", "")
 
 
-async def ask(system: str, user: str, shape: type[BaseModel], *, model: str = "", max_tokens: int = 900, temperature: float = 0.3, timeout: float = 30, think: int = 0, loose: bool = False):
+async def ask(system: str, user: str, shape: type[BaseModel], *, model: str = "", max_tokens: int = 900, temperature: float = 0.3, timeout: float = 30, think: int = 0, loose: bool = False, strict_repair: bool = False):
     """返回通过shape校验的对象。格式不对时带着原因重写一次，再不行就明确失败。think是允许先想多少个token，0表示不想直接答。loose用在字段名事先定不下来的时候。"""
     from openjiuwen.core.foundation.llm import Model, ModelRequestConfig
 
     client, request = config_from_env()
-    extra = {}
+    extra, repair = {}, None
     if takes_switches(client.api_base):
         extra = {
             **plain_mode(client.api_base),
@@ -85,6 +85,9 @@ async def ask(system: str, user: str, shape: type[BaseModel], *, model: str = ""
             else {"type": "json_schema", "json_schema": {"name": shape.__name__.lower(), "strict": True, "schema": _strict(shape.model_json_schema())}},
         }
         if think:
+            # 思考模式不能同时约束JSON。只有固定结构的复核任务才在第二次切换为严格格式。
+            if strict_repair and not loose:
+                repair = ModelRequestConfig(model=model or request.model_name, temperature=temperature, max_tokens=max_tokens, **extra)
             extra = {"enable_thinking": True, "extra_body": {"enable_thinking": True, "thinking_budget": think}}  # 供应商的思考模式不能和严格结构同时用
             max_tokens += think
     config = ModelRequestConfig(model=model or request.model_name, temperature=temperature, max_tokens=max_tokens, **extra)
@@ -94,8 +97,10 @@ async def ask(system: str, user: str, shape: type[BaseModel], *, model: str = ""
     messages = [{"role": "system", "content": system + form}, {"role": "user", "content": user}]
     why = ""
     for _ in range(2):
+        if why and repair is not None:
+            caller = Model(client, repair)
         said = messages if not why else [*messages, {"role": "user", "content": "上次的输出不能用：" + why + "。请按要求重写整个JSON。"}]
-        reply = await steady(lambda said=said: caller.invoke(said, timeout=timeout))  # 时限要逐次传：0.1.23以前的SDK，写进配置里的时限只有头一次造共用的客户端时算数
+        reply = await steady(lambda said=said, caller=caller: caller.invoke(said, timeout=timeout))  # 时限要逐次传：0.1.23以前的SDK，写进配置里的时限只有头一次造共用的客户端时算数
         text = str(reply.content or "")
         try:
             return shape.model_validate_json(text[text.index("{"): text.rindex("}") + 1])

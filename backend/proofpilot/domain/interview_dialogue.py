@@ -759,6 +759,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, exercise
         last = last_live_turn(turns, sid, stage)
         return await live_dialogue.respond(mission_id, plan, stage, turns, question, body, pace, last, generate,
                                            probe=interview_probes.respond if pace.get("probes") else None)
+    if plan.get("live") and (move := live_dialogue.requested_stage(plan, stage, turns, question, body, pace)):
+        return move
     original = body
     body, fixed = live_dialogue.identify(body, stage, question, plan["profile"].get("language") == "en")
     if fixed:

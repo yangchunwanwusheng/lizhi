@@ -323,7 +323,7 @@ async def test_a_right_sentence_gets_a_nod_and_the_next_question_stays(room):
     await room.open(check=True)
     await room.answer("金额是0的话直接返回None。", says(QUIET, "金额是0的话直接返回None"))
     turn = await room.answer("下单之前会先查一遍缓存。")
-    nod = "刚才你说“金额是0时返回None”，我跑了一下，确实是这样。"
+    nod = "刚才你说“金额是0时返回None”，我跑了一下，在试过的输入上确实是这样。"
     assert turn["followup_question"].startswith(nod) and len(turn["followup_question"]) > len(nod) + 6, "说完接着问下一问"
     assert turn["live_check"]["kind"] == "holds" and turn["next_action"] == "clarify"
     after = await room.answer("超时会再试一次。")
@@ -352,7 +352,7 @@ async def test_what_is_said_about_the_changed_version_is_run_on_the_changed_vers
     (board,) = await rows(duel.Board)
     assert board.origin["altered"] and "amount < 0" in board.bench["text"] and board.title == "create_order（题目里改过的一版）"
     turn = await room.answer("所以这个判断不能改松。")
-    assert turn["live_check"]["altered"] and turn["followup_question"].startswith("刚才你说“改动之后金额是0也会去请求下单接口”，我把改过的那一版跑了一下，确实是这样。")
+    assert turn["live_check"]["altered"] and turn["followup_question"].startswith("刚才你说“改动之后金额是0也会去请求下单接口”，我把改过的那一版跑了一下，在试过的输入上确实是这样。")
     async with db_manager.get_async_session_context() as db:
         assert not await interview_probes.interview_slip._boards(db, board.user_id, room.mid, {"scan_id": room.scan["scan_id"]}), "改过的版本不能拿来当他自己的代码说"
 
@@ -542,7 +542,7 @@ async def test_asking_only_whether_the_last_answer_was_right_runs_that_answer(ro
     asked = await room.answer("我刚才说的对吗？", says(QUIET, "金额是0的话直接返回None"))
     assert asked["control"] and asked["followup_question"].startswith("这句我不凭印象说") and room.served["asked"][-1]["answer"] == "金额是0的话直接返回None。"
     told = await room.answer("下单之前会先查一遍缓存。")
-    assert told["followup_question"].startswith("你刚才问“金额是0时返回None”对不对，我真跑了一下，确实是这样。") and told["live_check"]["kind"] == "holds"
+    assert told["followup_question"].startswith("你刚才问“金额是0时返回None”对不对，我真跑了一下，在试过的输入上确实是这样。") and told["live_check"]["kind"] == "holds"
 
 
 async def test_what_was_already_run_is_answered_on_the_spot(room):
@@ -681,7 +681,7 @@ async def test_a_nod_is_not_lost_while_moving_on(room, monkeypatch, asks):
     await room.answer("金额是0的话直接返回None。" + ("我这样理解对吗？" if asks else ""), says(QUIET, "金额是0的话直接返回None"))
     _time_is_up(monkeypatch)
     told = await room.answer("下单之前会先查一遍缓存。")
-    nod = "你刚才问“金额是0时返回None”对不对，我真跑了一下，确实是这样。" if asks else "刚才你说“金额是0时返回None”，我跑了一下，确实是这样。"
+    nod = "你刚才问“金额是0时返回None”对不对，我真跑了一下，在试过的输入上确实是这样。" if asks else "刚才你说“金额是0时返回None”，我跑了一下，在试过的输入上确实是这样。"
     assert told["move_to"] == "match" and told["followup_question"].startswith(nod) and told["followup_question"].count("确实是这样") == 1
     before, line = await _handed(room)
     assert before.startswith(nod) and line.startswith(before) and line == told["followup_question"], "引子要和说出口的话对得上，重练这题时才去得掉"
@@ -1165,4 +1165,3 @@ def test_code_talk_is_heard_from_the_introduction_on():
     body = SimpleNamespace(answer="没对上规则的话原样返回，pluralize出来还是它自己。", source_check=False, boundary_choice=None, board=None)
     heard = [s for s in ("intro", "resume", "project", "knowledge", "motivation", "questions") if live_check.worth({"live": True}, {"id": s}, body, {})]
     assert heard == ["intro", "resume", "project", "knowledge"]
-

@@ -171,6 +171,21 @@ async def test_an_answer_right_after_the_usual_way_was_told_is_marked(client, mo
     assert "assisted" not in await at.say(SAID)
 
 
+async def test_help_survives_a_switch(client, monkeypatch):  # noqa: F811
+    at = await room(client, monkeypatch)
+    plain = dialogue._generate
+
+    async def explain(*args, **kwargs):
+        return {**await plain(*args, **kwargs), "reply": "可以比较两种方案的延迟，比如能否在100毫秒内响应。你之前做过压测。"}
+
+    monkeypatch.setattr(dialogue, "_generate", explain)
+    advice = await at.say("这道题里的取舍，一般是比较延迟还是成本？")
+    assert advice["next_step"] == "可以比较两种方案的延迟，比如能否在100毫秒内响应。"
+    moved = await at.say("我会比较两种方案的延迟。进反问环节吧。")
+    assert moved["assisted"] == {"level": 2} and moved["move_to"] == "questions"
+    assert moved["question_id"] == advice["question_id"] and len(at.asked) == 1
+
+
 async def test_answers_after_help_still_point_at_the_first_question(client, monkeypatch):  # noqa: F811
     at = await room(client, monkeypatch)
     first = (await at.view())["agenda"]["plan"]["stages"][0]["opening"]

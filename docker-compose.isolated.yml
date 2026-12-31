@@ -9,6 +9,7 @@ services:
   api:
     environment:
       SANDBOX_MODE: docker
+      PROOFPILOT_RUNNER_INSTANCE: ${COMPOSE_PROJECT_NAME}
       CHALLENGE_IMAGE: ${CHALLENGE_IMAGE:-python:3.12-slim}
     group_add:
       - "${DOCKER_GID:-0}"

@@ -117,8 +117,6 @@ def same(a, b):
         return a.path == b.path
     if isinstance(a, bool) != isinstance(b, bool) and not (type(a) in (int, float) or type(b) in (int, float)):
         return bool(a) == bool(b)
-    if isinstance(a, float) and type(b) in (int, float) or isinstance(b, float) and type(a) in (int, float):
-        return abs(a - b) <= 1e-6 * max(1.0, abs(a), abs(b))
     if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
         return len(a) == len(b) and all(same(x, y) for x, y in zip(a, b, strict=True))
     if isinstance(a, dict) and isinstance(b, dict):

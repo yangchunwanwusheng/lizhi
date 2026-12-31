@@ -109,6 +109,22 @@ Linux上先设`DOCKER_GID`，值是`stat -c %g /var/run/docker.sock`的输出，
 
 2026年12月25日在Windows的Docker Desktop上单独起后端容器测过：三段代码出的题和本机子进程完全一样，每次执行多约1秒；工作台交卷正常；容器里连不上网，写不了系统目录，看不到Docker套接字，内存超过256MB就被停掉；跑完没有残留。没有在Linux服务器上试过，也没有请人专门攻击过。
 
+#### 在独立测试环境验证两人同时使用
+
+选择没有真实用户、端口空闲的本机Docker环境。以下操作会创建两个临时测试账号、写入合成材料，并重启指定项目的API。请使用独立项目名，不要指向正在使用的服务。测试使用Python 3.11或更高版本的标准库。不要为这项测试配置付费模型。
+
+```bash
+docker compose -p lizhi-test -f docker-compose.yml -f docker-compose.isolated.yml up -d --build --wait
+python scripts/check_isolated.py --restart-test-project lizhi-test
+docker compose -p lizhi-test -f docker-compose.yml -f docker-compose.isolated.yml stop
+```
+
+脚本通过前端入口同时写入两份档案，完成文字面试、复盘、材料撤回、代码练习和对质。API重启前后分别核对快照和账号间的访问限制，并按容器ID检查判题任务从创建到销毁的完整事件。依赖本机Docker事件历史，测试期间避免其他高频容器任务。执行结束后数据仍保存在独立项目卷中。
+
+隔离配置以Compose项目名标记任务。正常完成的容器立即清理。若服务意外中断，API每30秒检查一次，回收本项目中创建超过60秒且已经退出的判题容器，不强制停止运行中的容器。手动运行API时仅在设置`PROOFPILOT_RUNNER_INSTANCE`且使用`SANDBOX_MODE=docker`时启用后台清理。
+
+2026年12月30日，在Windows的Docker Desktop Linux引擎上，双账号测试通过，API重启至就绪用时7.5秒，8个一次性判题容器均已回收。另用一个主动退出的空任务检查过后台回收。该次构建关闭了本机语音和观察模型下载。这些结果只覆盖本机双账号，未在独立Linux服务器做公网或高并发验收。
+
 ### 3. 加上HTTPS和入口控制
 
 - 端口默认只绑在`127.0.0.1`。前面放一层反向代理，由它提供HTTPS。浏览器只在HTTPS或本机地址下允许用麦克风。

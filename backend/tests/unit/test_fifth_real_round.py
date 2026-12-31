@@ -83,9 +83,80 @@ async def test_an_answer_that_ends_with_move_on_is_kept(monkeypatch):
 
 async def test_a_hands_on_part_is_still_offered_first(monkeypatch):
     ctx = setup(monkeypatch)
-    ctx[0]["stages"][1].update(id="code", title="编程", task_summary="补全一个函数")
-    out, _ = await say(ctx, "进入下一部分吧。", {"action": "suggest_next", "line": ""})
-    assert not out.get("move_to") or out["next_action"] == "challenge"
+    ctx[0]["stages"][1].update(id="code", title="编程", lab_id="a", task_summary="补全一个函数")
+    out, sent = await say(ctx, "进入下一部分吧。", {"action": "suggest_next", "line": ""})
+    assert not sent and out["move_to"] == "code" and out["next_action"] == "challenge"
+
+
+@pytest.mark.parametrize("text,key", [
+    ("这块我就说到这，我们直接进编程环节吧，我想写代码。", "code"), ("想写代码了", "code"),
+    ("咱们进入代码题吧", "code"), ("先上机可以吗", "code"), ("现在开始独立编程", "code"),
+    ("能不能换到项目环节？", "resume"), ("开始聊简历吧。", "resume"), ("请转到项目经历。", "resume"),
+    ("我们来聊聊基础吧", "knowledge"), ("先过八股吧", "knowledge"), ("现在开始岗位基础", "knowledge"),
+    ("请跳到源码环节", "project"), ("能先读代码吗", "project"), ("我想进入源码推演", "project"),
+    ("我们直接做系统设计吧", "design"), ("换成岗位匹配吧", "match"), ("开始反问吧", "questions"),
+    ("Can we move on to coding?", "code"), ("I'd like to write code.", "code"), ("Let's do a coding question.", "code"),
+    ("Go straight to the hands-on round.", "code"), ("Please switch to projects.", "resume"),
+    ("Can we go to the resume section?", "resume"), ("Let's start with the basics.", "knowledge"),
+    ("Move on to source code.", "project"), ("Let's read code.", "project"), ("Skip to system design.", "design"),
+    ("Let's discuss job fit.", "match"), ("Can we jump to the Q&A?", "questions"),
+    ("请进入架构取舍环节。", "design"), ("Switch to the tradeoffs round.", "industry"),
+    ("我要写代码。", "code"), ("能开始做代码题了吗？", "code"), ("Can we do coding next?", "code"),
+])
+def test_find_stages_by_name(text, key):
+    stages = [{"id": "design", "title": "架构取舍"}, {"id": "industry", "title": "Tradeoffs"}]
+    assert turn_rules.stage_request(text, stages).target == key
+    assert turn_rules.wants_next_stage(text, stages) and not turn_rules.trailing_next_stage(text, stages)
+
+
+@pytest.mark.parametrize("text", [
+    "我们写代码的时候会先写测试", "进入编程环节之前我先画了图", "这部分代码是我写的", "简历上写的那个项目是我做的",
+    "这次上机遇到了故障。", "我负责系统设计。", "当时我想写代码解决这个问题", "我们开始写代码时先建仓库",
+    "写代码", "我看了源码，开始写测试。", "不要进入项目环节", "还没到反问环节吧？",
+    "我想问系统设计要考虑哪些约束？", "我说的是项目经历", "先别切到编程环节", "我们聊聊项目里的缓存吧",
+    "项目的基础功能是我做的", "你们有编程环节吗？", "面试官说，进入编程环节吧。", "我学过八股。",
+    "I used to write code.", "We moved on to system design.", "Before we start coding, we draw a diagram.",
+    "Let's discuss job fit metrics.", "Can we use this in production?", "Don't switch to coding.",
+    "我写代码。", "我做系统设计。", "我们做项目，先画图。", "我负责需求，他写代码。",
+])
+def test_stories_keep_the_stage(text):
+    assert not turn_rules.wants_next_stage(text) and not turn_rules.trailing_next_stage(text)
+
+
+@pytest.mark.parametrize("target", ["code", "vibe"])
+@pytest.mark.parametrize("request_text", ["进编程环节吧。", "进入下一环节吧。"])
+async def test_switch_keeps_the_answer(monkeypatch, target, request_text):
+    ctx = setup(monkeypatch, "project")
+    ctx[0]["material"]["scan_id"] = "scan"
+    ctx[0]["stages"][0]["probe"] = {"probe_id": "source"}
+    ctx[0]["stages"][1].update(id=target, title="动手题", lab_id="a", task_summary="补全函数", opening="先试哪个输入？")
+    text = ANSWER + request_text
+    assert turn_rules.trailing_next_stage(text)
+    out, _ = await say(ctx, text, {"line": "缓存过期怎么办？"})
+    assert out["answer"] == text and not out.get("control") and out["move_to"] == target
+    assert out["scan_id"] == "scan" and out["probe_id"] == "source"
+    assert out["next_action"] == "challenge" and out["challenge_mode"] == target
+    assert out["followup_question"].endswith("先试哪个输入？") and "缓存" not in out["next_step"]
+
+
+async def test_explain_missing_stages(monkeypatch):
+    ctx = setup(monkeypatch, "knowledge")
+    out, sent = await say(ctx, "我们进编程环节吧")
+    assert not sent and out["control"] and "没安排" in out["next_step"] and "调整环节" in out["next_step"]
+    assert not out.get("move_to") and "？" not in out["next_step"]
+
+
+@pytest.mark.parametrize("choice", ["跳", "直接跳到反问吧", "skip ahead", "Skip to the Q&A."])
+async def test_skips_need_a_fresh_offer(monkeypatch, choice):
+    ctx = setup(monkeypatch, "knowledge")
+    ctx[0]["stages"].insert(1, {"id": "design", "host": "技术负责人", "title": "系统设计", "minutes": 5, "opening": "怎么分工？"})
+    offer, sent = await say(ctx, "请跳到反问环节。")
+    assert not sent and offer["control"] and not offer.get("move_to")
+    row = dict(offer, session_id="s", turn_id="t1")
+    out, sent = await say(ctx, choice, turns=[row])
+    assert not sent and out["move_to"] == "questions" and out["control"]
+    stale, _ = await say(ctx, choice, turns=[{**row, "retracted": True}])
+    assert stale.get("move_to") != "questions"
 
 
 # ---------------------------------------------------------------- 提示后再答出来的

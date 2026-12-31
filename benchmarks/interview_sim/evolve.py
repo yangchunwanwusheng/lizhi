@@ -24,7 +24,7 @@ from common import HERE, OUT, Clock, HttpFail, http, people, save, slim
 from run import NETWORK, Api, begin, close, login, prepare_mission, talk
 
 ROOT = HERE.parents[1]
-MODES = {"none": "off", "gated": "on", "ungated": "ungated"}
+MODES = {"none": "off", "gated": "on", "ungated": "ungated", "ask": "on"}
 SEED, MINUTES, PORT = 101, 30, int(os.environ.get("SIM_EVOLVE_PORT", "18972"))
 
 
@@ -79,14 +79,57 @@ def learn(api, mid, sid):
     return {"progress": progress, "items": api("GET", f"/api/approaches?mission_id={mid}").get("items")}
 
 
+def confirm_pending(api, items, prefs, *, where, sid=None):
+    """与页面一致，每个时点只问优先级最高的一条；未知偏好不猜。"""
+    pending = [i for i in items or [] if i.get("state") == "trying"
+               and (i.get("tryout") or {}).get("question")
+               and (sid is None or i.get("session_id") == sid)]
+    if not pending:
+        return []
+    item = min(pending, key=lambda i: i["tryout"]["question"]["rank"])
+    knob, value = item.get("knob"), item.get("value")
+    entry = {"id": item["id"], "knob": knob, "value": value, "where": where}
+    if knob not in prefs:
+        return [{**entry, "action": None, "reason": "unknown_preference"}]
+    action = "keep" if prefs[knob] == value else "drop"
+    response = api("POST", f"/api/approaches/{item['id']}", {"action": action})
+    return [{**entry, "action": action, "state": response.get("state")}]
+
+
+def bound_plan(db, sid):
+    """读取实际开场冻结的策略，不能把确认成功当作已经执行。"""
+    con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True)
+    try:
+        rows = con.execute("SELECT data FROM proofpilot_records WHERE kind='interview_plan'").fetchall()
+    finally:
+        con.close()
+    matches = [json.loads(r[0]) for r in rows if json.loads(r[0]).get("session_id") == sid]
+    if len(matches) != 1:
+        raise ValueError("无法唯一找到第二场冻结计划")
+    return {"approaches": matches[0].get("approaches") or [], "tryout": matches[0].get("tryout")}
+
+
+def run_status(folder, pid, arms):
+    """任一已有产物均禁止补跑；完整请求可跳过，残缺或额外组须换批次。"""
+    shared = folder / "shared" / f"{pid}-s1.json"
+    required = [shared, *(folder / a / f"{pid}-{n}.json" for a in arms for n in ("s1", "s2"))]
+    if all(path.is_file() for path in required):
+        return "complete"
+    existing = [shared, *(folder / a / f"{pid}-{n}.json" for a in MODES for n in ("s1", "s2"))]
+    if any(path.exists() for path in existing) or (folder / "work" / pid).exists():
+        return "partial"
+    return "new"
+
+
 def one_person(folder, person, arms):
+    if run_status(folder, person["id"], arms) != "new":
+        raise RuntimeError("已有结果或工作目录，不能覆盖；请换新批次名。")
     pid, secret = person["id"], secrets.token_hex(32)
     work = folder / "work" / pid
-    work.mkdir(parents=True, exist_ok=True)
+    work.mkdir(parents=True, exist_ok=False)
     os.environ["SIM_CLOCK"] = str(work / "clock.txt")
     (work / "clock.txt").write_text("0", "ascii")
     clock, first_db = Clock(), work / "first.db"
-    first_db.unlink(missing_ok=True)
     with Instance(first_db, MODES["none"], clock, secret) as inst:
         api = login(clock, inst.base)
         mission = prepare_mission(api, person)
@@ -103,13 +146,19 @@ def one_person(folder, person, arms):
             record = close(api, copy.deepcopy(first), review=False)
             learning = learn(api, mission[0], first["session_id"]) if arm != "none" else None
             ideas = ideas_of(work / f"{arm}.db", first["session_id"]) if learning else []
+            decisions = []
+            if arm == "ask":
+                decisions += confirm_pending(api, learning.get("items"), person["prefs"], where="review", sid=first["session_id"])
+                fresh = api("GET", f"/api/approaches?mission_id={mission[0]}").get("items")
+                decisions += confirm_pending(api, fresh, person["prefs"], where="before_start")
             clock.advance(86400)  # 隔天
             second = begin(api, person, SEED + 1, MINUTES, *mission)
+            frozen = bound_plan(work / f"{arm}.db", second["session_id"]) if arm == "ask" else None
             talk(api, clock, Candidate(person, SEED + 1), person, second, MINUTES)
             close(api, second, review=False)
-        results[arm] = {"s1": {"person": pid, "learning": learning, "ideas": ideas}, "s2": {**slim_evolve(second), "ended_at": time.time()}}
+        results[arm] = {"s1": {"first_session_id": first["session_id"], "person": pid, "learning": learning, "ideas": ideas, "confirmations": decisions, "frozen": frozen}, "s2": {**slim_evolve(second), "first_session_id": first["session_id"], "ended_at": time.time()}}
         print(f"{pid} {arm}做完，第二场{len(second['turns'])}轮", flush=True)
-    save(folder / "shared" / f"{pid}-s1.json", slim_evolve(record))
+    save(folder / "shared" / f"{pid}-s1.json", {**slim_evolve(record), "first_session_id": first["session_id"]})
     for arm, result in results.items():  # 几组都做完才存：半路断了要连第一场一起重来，不然各组接的不是同一场
         for name, value in result.items():
             save(folder / arm / f"{pid}-{name}.json", value)
@@ -145,13 +194,21 @@ def main():
     args = ap.parse_args()
     arms, folder = args.arms.split(","), OUT / args.name
     if any(a not in MODES for a in arms):
-        ap.error("组名只能是none、gated、ungated")
+        ap.error("组名只能是none、gated、ungated、ask")
+    if "ask" in arms and "none" not in arms:
+        ap.error("ask对照必须同批包含none")
+    if len(set(arms)) != len(arms):
+        ap.error("组名不能重复")
     for pid in args.people.split(","):
-        if not all((folder / a / f"{pid}-s2.json").exists() for a in arms):
+        status = run_status(folder, pid, arms)
+        if status == "partial":
+            sys.exit(f"{pid}已有结果或工作目录，不能补跑或覆盖；请换新批次名。")
+        if status == "new":
             try:
                 one_person(folder, people()[pid], arms)
             except NETWORK as error:
-                sys.exit(f"{pid}没做完：{str(error)[:200]}。原样再跑会从这位的第一场重来。")
+                sys.exit(f"{pid}没做完：{str(error)[:200]}。为保留现场，请换新批次名重跑。")
+
 
 
 if __name__ == "__main__":

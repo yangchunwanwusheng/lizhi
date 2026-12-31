@@ -424,7 +424,7 @@ async def test_praise_does_not_vouch_for_what_nobody_checked(said, left):
     ("partial", "返回blorps", "当场跑过，结果大体是这样，有一种情形不一样：word是'blorp'时，返回blorps。", 1, True),
     ("fails", "PLURALS变成" + "('m[eE][nN]$', 'men')，" * 12, "当场跑过，结果和说的不一样，见当场核对。", 0, False),
     ("unsure", "", "这句没能用代码核对。", 0, True),
-    ("holds", "", "当场跑过，结果确实是这样。", 1, True),
+    ("holds", "", "当场跑过，结果在试过的输入上与这句话相符。", 1, True),
 ])
 async def test_a_live_check_outranks_the_praise(kind, seen, note, kept, passed):
     """真说错了才照实写、不再夸；特殊情形不算错；没核对出来的不夸也不判。结果太长就指路，不整段贴。"""
@@ -718,7 +718,7 @@ async def test_what_ran_true_is_never_called_wrong(note, gap):
     """跑出来他是对的，讲评不能说他错，也不能拿它当要补的。"""
     _, got = await graded(note, checked_note("holds"), gap=gap)
     (item,) = got["turns"]
-    assert item["note"].endswith(f"你说的“{SAID}”，当场跑过，结果确实是这样。") and not notes._DENIED.search(item["note"])
+    assert item["note"].endswith(f"你说的“{SAID}”，当场跑过，结果在试过的输入上与这句话相符。") and not notes._DENIED.search(item["note"])
     assert not [p for p in got["points"] if p["kind"] == "gap"]
 
 
@@ -824,7 +824,7 @@ async def test_without_a_receipt_he_is_not_called_wrong_either():
 async def test_a_receipt_settles_it():
     ran = [{"turn_id": "n1", "quote": "取反不影响", "kind": "holds"}]
     _, got = await unrun_review("你直接代入负数走了一遍。", ran=ran, point="你代入了具体的值。")
-    assert "没有跑过" not in got["turns"][0]["note"] and "当场跑过，结果确实是这样" in got["turns"][0]["note"] and len(got["points"]) == 1
+    assert "没有跑过" not in got["turns"][0]["note"] and "当场跑过，结果在试过的输入上与这句话相符" in got["turns"][0]["note"] and len(got["points"]) == 1
 
 
 @pytest.mark.asyncio

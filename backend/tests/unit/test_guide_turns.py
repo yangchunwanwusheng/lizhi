@@ -613,3 +613,34 @@ def test_an_unclear_second_correction_is_left_to_the_interviewer():
 
     target = SimpleNamespace(ownership="confirmed", contribution="我负责支付。", corrected=False)
     assert interview_control.spoken_scope("说错了，我只负责报表。不对，我再想想怎么说。", None, target) is None
+
+async def test_company_question_with_easier_request_is_answered_before_pace_changes(monkeypatch):
+    out, sent = await say(setup(monkeypatch), "你们实习生有导师吗？接下来简单一点吧。", {
+        "reply": "岗位说明里写了，实习生会有一名导师带教。", "line": "支付超时那一下，你先查什么？"})
+    assert sent[0]["actions"] == ["explain"]
+    assert "导师" in out["followup_question"]
+    assert out["decision"]["explain"]["kind"] == "employer"
+    assert out["decision"]["pace"] == "easier"
+    assert out["question"] == ASKED and out["control"]
+
+async def test_empty_encouragement_is_not_counted_as_a_concrete_hint(monkeypatch):
+    out, _ = await say(setup(monkeypatch), "我一点头绪也没有。", {
+        "reply": "这个问题可以从多个方面考虑。", "line": "你有什么思路吗？"})
+    assert "多个方面考虑" not in out["followup_question"]
+    assert "你有什么思路" not in out["followup_question"]
+    assert out["decision"]["help"]["level"] == 1
+
+@pytest.mark.parametrize("reply", ["", "先看请求已经提交，但客户端没有收到响应的那一刻。"])
+async def test_no_name_quiz_after_a_request_for_help(monkeypatch, reply):
+    out, _ = await say(setup(monkeypatch), "能不能给点提示？我一点思路都没有。", {
+        "reply": reply, "line": "你要用什么状态码？"})
+    assert "什么状态码" not in out["followup_question"]
+    assert out["followup_question"].endswith("？")
+    assert out["decision"]["help"]["level"] == 1
+
+
+async def test_keep_a_concrete_choice_when_both_alternatives_are_given(monkeypatch):
+    line = "先查原订单状态，还是直接重发支付请求？"
+    out, _ = await say(setup(monkeypatch), "我不知道该怎么办，能给个提示吗？", {
+        "reply": "客户端超时了，后台可能已经扣款。", "line": line})
+    assert line in out["followup_question"]

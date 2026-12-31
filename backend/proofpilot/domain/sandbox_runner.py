@@ -57,26 +57,37 @@ SAFE_ATTR_METHODS = frozenset(
 )
 
 
+async def reap_finished(client: httpx.AsyncClient, *, now: float) -> None:
+    """回收本实例因进程中断而遗留的已退出容器，保留一分钟供正常路径读取日志。"""
+    labels = {"proofpilot.instance": INSTANCE, "proofpilot.challenge": "true"}
+    filters = {"label": [f"{k}={v}" for k, v in labels.items()], "status": ["exited", "dead"]}
+    response = await client.get("/containers/json", params={"all": "1", "filters": json.dumps(filters)})
+    response.raise_for_status()
+    for container in response.json():
+        if container["State"] not in ("exited", "dead") or now - container["Created"] <= 60:
+            continue
+        actual = container.get("Labels") or {}
+        if any(actual.get(k) != v for k, v in labels.items()):
+            continue
+        # 和正常清理并发时容器可能已经消失。即使状态变化也不强制停止。
+        result = await client.delete(f"/containers/{container['Id']}", params={"v": "1"})
+        if result.status_code != 404:
+            result.raise_for_status()
+
+
 @asynccontextmanager
 async def lifespan(app):
-    """只回收本实例超时遗留的容器，不触及其他项目或正在运行的短任务。"""
+    """仅在启用容器且明确指定实例名称时后台清理。"""
+    if os.environ.get("SANDBOX_MODE", "local").lower() != "docker" or not os.environ.get("PROOFPILOT_RUNNER_INSTANCE"):
+        yield
+        return
 
     async def reap():
         while True:
             try:
                 transport = httpx.AsyncHTTPTransport(uds="/var/run/docker.sock")
                 async with httpx.AsyncClient(transport=transport, base_url="http://docker", timeout=10, trust_env=False) as client:
-                    response = await client.get(
-                        "/containers/json",
-                        params={
-                            "all": "1",
-                            "filters": json.dumps({"label": [f"proofpilot.instance={INSTANCE}", "proofpilot.challenge=true"]}),
-                        },
-                    )
-                    response.raise_for_status()
-                    for container in response.json():
-                        if time.time() - container["Created"] > 60:
-                            (await client.delete(f"/containers/{container['Id']}", params={"force": "1", "v": "1"})).raise_for_status()
+                    await reap_finished(client, now=time.time())
             except (httpx.HTTPError, ValueError, KeyError):
                 print("ProofPilot: stale challenge cleanup failed; will retry", flush=True)
             await asyncio.sleep(30)

@@ -7,8 +7,9 @@ from __future__ import annotations
 import json
 import re
 from difflib import SequenceMatcher
+from typing import NamedTuple
 
-from proofpilot.domain import guide
+from proofpilot.domain import guide, interview_modules
 from proofpilot.domain.candidate_materials import disclaimer
 from proofpilot.domain.interview_control import user_change_only
 
@@ -250,19 +251,105 @@ _ONWARD = re.compile(
     r"|(?:(?:can|could|shall|let'?s|let us|we|i'?d like to|please|ok(?:ay)?|now) )*(?:move on|go on|go|jump|skip) (?:on )?to the next (?:part|section|stage)(?: please| now)?", re.I)
 _DONE_HERE = re.compile(
     r"(?:(?:这|刚才这|刚刚这|上面这)(?:个|一)?(?:部分|块|段|环节|题|道题|问题|里|边|儿)?|我|目前|先|就|也|已经|大概|基本上?|应该|都)*"
-    r"(?:差不多|(?:说|讲|答|聊)(?:完|得差不多|清楚)|到(?:这|此)(?:里|儿)?(?:为止)?|可以过|没(?:有)?(?:什么|别的|其他)?(?:要|可|好)?(?:补充|说|讲)的?)(?:了|吧|啊|哈)*")
+    r"(?:差不多|(?:说|讲|答|聊)(?:完|得差不多|清楚)|(?:说|讲|答|聊)?到(?:这|此)(?:里|儿)?(?:为止)?|可以过|没(?:有)?(?:什么|别的|其他)?(?:要|可|好)?(?:补充|说|讲)的?)(?:了|吧|啊|哈)*")
 
 
-def wants_next_stage(text: str) -> bool:
+_STAGE_NAMES = {
+    "intro": ("introduction", "self-introduction"),
+    "knowledge": ("basics", "fundamentals", "technical basics", "基础", "八股", "八股文", "专业知识"),
+    "resume": ("projects", "project", "project experience", "resume", "résumé", "cv", "项目", "简历", "简历面", "项目面"),
+    "project": ("source code", "code reading", "read code", "code review", "源码", "读代码", "源码题", "看代码"),
+    "design": ("system design", "系统设计题"),
+    "industry": ("technology choices", "tech stack"),
+    "code": ("coding", "programming", "write code", "coding question", "coding test", "hands-on", "live coding",
+             "编程", "写代码", "代码题", "上机", "编程题", "代码实战", "上机题"),
+    "vibe": ("vibe coding", "辅助编程"),
+    "match": ("job fit", "role fit", "岗位匹配", "岗位匹配度"),
+    "questions": ("Q&A", "questions", "my questions", "candidate questions", "反问", "反问时间"),
+}
+_STAGE_ALIASES = {name.casefold(): key for key, names in _STAGE_NAMES.items() for name in (*names, interview_modules.TITLES[key])}
+_NAMED_ZH = re.compile(
+    r"(?P<lead>(?:那么?|好|行|咱们?|我们|我|你|您|能不能|可以|能|想|要不?|请|麻烦|直接|先|现在|接下来|就|来)*)"
+    r"(?P<verb>进[入到]?|切换?到|切换|换[到成个]?|转[到入]|跳到|去|到|开始(?:聊|做)?|继续|过|做|聊聊?|谈谈?|看|说说)?"
+    r"(?:一下|一聊|一道|一个|下|一)?(?P<name>.+?)(?:这[个一]?)?(?P<part>环节|阶段|部分|段|轮|模块)?"
+    r"(?P<end>吧|了吧|了吗|吗|好吗|可以吗|行吗|好不好|行不行|了|呢|啊)?")
+_NAMED_EN = re.compile(
+    r"(?P<lead>(?:(?:(?:can|could|may|shall) (?:we|i|you)|let['’]?s|let us|i['’]d like to|i want to|please|now|just) )*)"
+    r"(?P<verb>(?:(?:move|go|jump|skip|switch|proceed|advance)(?: on)?(?: straight| directly)? to|start(?: with)?|do|discuss|talk about|begin) )?"
+    r"(?:(?:the|a|my) )?(?P<name>.+?)(?: (?:stage|part|section|round|phase))?(?: please| now| next)?", re.I)
+
+
+class StageRequest(NamedTuple):
+    target: str
+    answered: bool
+
+
+def _destination(clause, names):
+    if _ONWARD.fullmatch(clause):
+        return "next"
+    match = _NAMED_ZH.fullmatch(clause) if re.search(r"[一-鿿]", clause) else _NAMED_EN.fullmatch(clause)
+    if not match:
+        return ""
+    # 只提到环节名不算，得有让面试官现在带过去的意思。
+    if match.re is _NAMED_ZH:
+        intent = re.search(r"请|麻烦|能|可以|想|要|直接|现在|接下来|来", match["lead"])
+        moving = match["verb"] and re.match(r"进|切|换|转|跳|开始|继续|去|到|聊|谈", match["verb"])
+        if not (intent or moving or match["end"] not in {None, "了"}):
+            return ""
+    elif not (match["verb"] or match["lead"]):
+        return ""
+    return names.get(match["name"].strip().casefold(), "")
+
+
+def stage_request(text, stages=()) -> StageRequest | None:
+    """只看收尾的换环节请求。前面夹着回答时，回答仍归原题。"""
+    names = _STAGE_ALIASES.copy()
+    titles = {s["title"].casefold(): s["id"] for s in stages}
+    if "vibe" in titles.values() and "code" not in titles.values():
+        names.update({name: "vibe" for name, key in names.items() if key == "code" and name != "独立编程"})
+    names.update(titles)
+    target = ""
+    for clause in reversed(_parts(text)):
+        if _FILLER.fullmatch(clause) or _DONE_HERE.fullmatch(clause):
+            continue
+        if key := _destination(clause, names):
+            if not target or target == "next":
+                target = key
+            continue
+        if not target or re.search(r"(?:说|问|告诉我|said|asked)$", clause, re.I):
+            return None
+        return StageRequest(target, True)
+    return StageRequest(target, False) if target else None
+
+
+def stage_name(key, english):
+    return _STAGE_NAMES[key][0] if english else interview_modules.TITLES[key]
+
+
+def skip_choice(text, request, offer):
+    """只在刚问过要不要跳时用，不能把一句“好”当成同意跳过。"""
+    words = re.sub(r"[，,。.!！?？\s]+", " ", text).strip().casefold()
+    if request and request.target == offer and re.search(r"跳到|\b(?:jump|skip)\b", words):
+        return True
+    if re.fullmatch(r"(?:好[的啊]? ?|那就?|我们|请|直接|先|就)*跳(?:过(?:去|中间的?)?|到那[里儿])?(?:吧|好了|啊)?"
+                    r"|(?:yes |please |let's )?(?:skip|jump)(?: it| them| ahead| straight there)?(?: please)?", words):
+        return True
+    if re.fullmatch(r"(?:那|我们|还是|先)*(?:[不别]跳过?了?|聊完|继续|按顺序)(?:这[段块]|再说)?(?:吧|好了)?"
+                    r"|(?:let's )?(?:stay|continue|finish(?: this| first)?|don't skip)", words):
+        return False
+    return None
+
+
+def wants_next_stage(text: str, stages=()) -> bool:
     """整段只是在说这里差不多了、往下走。夹着别的内容就是回答，不能当场带走。"""
-    parts = _parts(text)
-    return any(map(_ONWARD.fullmatch, parts)) and all(_ONWARD.fullmatch(c) or _DONE_HERE.fullmatch(c) or _FILLER.match(c) for c in parts)
+    request = stage_request(text, stages)
+    return request is not None and not request.answered
 
 
-def trailing_next_stage(text: str) -> bool:
+def trailing_next_stage(text: str, stages=()) -> bool:
     """答完之后说往下走。"""
-    parts = _parts(text)
-    return len(parts) > 1 and bool(_ONWARD.fullmatch(parts[-1])) and not wants_next_stage(text)
+    request = stage_request(text, stages)
+    return request is not None and request.answered
 
 
 def trailing_change(text: str) -> bool:

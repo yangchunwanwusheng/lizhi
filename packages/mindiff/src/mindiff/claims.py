@@ -830,11 +830,12 @@ def _partial(outcome: dict) -> bool:
 
 
 def _survey(bench: Bench, premise: ast.expr, rule: ast.expr, about) -> dict:
-    matched, broken, left_out, errors, failed = [], [], [], [], 0
+    matched, broken, left_out, unknown, errors, failed, total = [], [], [], [], [], 0, 0
     steps = bool((premise.used | rule.used) & _TALLY)
     for i, row in enumerate(bench.scenarios):
         if not about(row) or steps and _partial(bench.outcomes[row["base"]]):
             continue
+        total += 1
         try:
             held = _truth(premise, bench.outcomes[row["base"]], row)
         except BadProperty:
@@ -842,7 +843,7 @@ def _survey(bench: Bench, premise: ast.expr, rule: ast.expr, about) -> dict:
         except _ERRORS as error:
             held = False
             errors += [error] if not _valueless(premise, bench.outcomes[row["base"]]) else []
-        (matched if held is ANY or held else left_out).append(i)  # 前提里的输入这时没用到，也算在内
+        (unknown if held is ANY else matched if held else left_out).append(i)
     for i in matched:
         row = bench.scenarios[i]
         try:
@@ -854,11 +855,15 @@ def _survey(bench: Bench, premise: ast.expr, rule: ast.expr, about) -> dict:
             if not _valueless(rule, bench.outcomes[row["base"]]):
                 failed += 1
                 errors.append(error)
-        if not fine:
+        if fine is ANY:
+            unknown.append(i)
+        elif not fine:
             broken.append(i)
-    result = {"total": len(matched) + len(left_out), "matched": len(matched), "broken": len(broken)}
+    result = {"total": total, "matched": len(matched), "broken": len(broken)}
     if errors and (len(errors) == result["total"] if not matched else failed == len(matched)):
         raise BadProperty("prop_eval", detail=str(errors[-1])[:120] or type(errors[-1]).__name__)
+    if not matched and unknown:
+        return {**result, "status": "insensitive", "message": explain("unknown_scenario", bench.lang)}
     if not matched:
         known = bench.names()["inputs"]
         seen = "；".join(f"{n}出现过的取值：{'、'.join(known.get(n, ['没有用到']))}" for n in sorted({a.value.removesuffix("()") for t in (premise, rule) for k, a in _calls_to(t, _LOOKS | {"got"})
@@ -866,6 +871,8 @@ def _survey(bench: Bench, premise: ast.expr, rule: ast.expr, about) -> dict:
         return {**result, "status": "vacuous", "message": explain("vacuous_series" if (premise.used | rule.used) & _CHAIN else "vacuous", bench.lang) + seen}
     if broken:
         return {**result, "status": "refuted", "examples": [example(bench, i, logs="logged" in rule.used) for i in sorted(broken, key=lambda i: _ease(bench, i))[:3]]}
+    if unknown:
+        return {**result, "status": "insensitive", "message": explain("unknown_scenario", bench.lang)}
     killed = contrast(bench, premise, rule, matched)
     own = "mine" in premise.used  # 只看自己安排的那几组时，别的情形不能拿来说明检查有分辨力
     if not killed and (own or all(_quiet(rule, bench.outcomes[bench.scenarios[i]["base"]], bench.scenarios[i]) for i in left_out)):

@@ -5,7 +5,7 @@ from fastapi import HTTPException
 
 from proofpilot.api.routers import interview_speech
 from proofpilot.domain import guide, tempo
-from tests.unit.test_guide_turns import ANSWER, say, setup
+from tests.unit.test_guide_turns import ANSWER, hinted, say, setup
 from tests.unit.test_premises import checked
 from tests.unit.test_tempo import gear, turn
 
@@ -81,6 +81,67 @@ def test_guessing_who_is_interviewing_counts(said):
 ])
 def test_describing_a_bot_is_an_answer(said):
     assert guide.before_identity(said) is None
+
+
+@pytest.mark.parametrize("said", [
+    "对面是真人在跟我聊吗？", "我在和真人说话吗", "这边是人工还是机器", "你不会是个机器人吧，说话好快",
+    "您这边是人工吗？", "现在跟我聊的是AI吧", "面我的是人类么", "那头是程序在回复吗？",
+    "屏幕那边真的是人吗", "背后是不是大模型", "后面是人还是机器？", "接的是人工吧",
+    "真人吗？", "AI？", "机器人还是人？", "您确定是真人？", "对面该不会是机器人",
+    "你是人工智能么？", "你接的是大模型吧", "正和我对话的是真人吗？", "你到底是不是人",
+    "您是程序吗，感觉很流畅。", "我现在跟机器聊天吗？", "你是真人？还是机器人？",
+    "我想确认一下，跟我说话的是人工吗？", "你是大模型？回复得真快。", "对面是人么，还是AI？",
+    "我想问你是机器人吗？", "你是人吗？还是人工智能？", "请问您这边真的是真人吗？",
+])
+async def test_identity_keeps_the_turn(monkeypatch, said):
+    out, sent = await say(setup(monkeypatch), said)
+    assert not sent and out["control"] and not out["answer"]
+    assert out["next_step"] == IDENTITY + guide.CONTINUE[0] and tempo.signal(out) == 0
+
+
+@pytest.mark.parametrize("said", [
+    "用户问对面是真人在跟我聊吗？", "它说，您是真人么？", "他说：你是机器人吧", "用户问，人工还是机器？",
+    "你是AI方向的吗？", "你们有人工智能岗位吗？", "您负责机器人项目吗？", "你们那边是大模型产品吗？",
+    "那边是AI应用吧？", "你们要人工功能吗？", "你做过机器人开发吗？", "对面是大模型平台吧？",
+    "我写的程序你看到了吗？", "我做过的机器人你要看吗？", "我负责判断对面是真人还是机器。",
+    "我用的是人工还是机器，你听明白了吗？", "你是面试官吗？", "你是机器人。", "你觉得人工审核合适吗？",
+    "你们程序员都写测试吗？", "你见过这种机器人吗？", "你是真人吗？我先查订单。然后核对金额。",
+    "你能介绍一下大模型吗？", "你们面试会考AI吗？", "你是做AI还是机器人开发的？", "用户问你是真人，还是机器？",
+    "我之前做了个程序，你想听吗？", "你们招AI工程师么？", "你能帮我看看程序吗？",
+])
+def test_keep_answers_about_bots(said):
+    assert guide.before_identity(said) is None
+
+
+@pytest.mark.parametrize("field", ["reply", "line"])
+@pytest.mark.parametrize("claim", ["你之前就是写死的。", "你代码里用的是固定值。", "你刚才说用了缓存。", "你们当时用了32个桶。",
+                                   "你说你把桶数写死了。", "你把大小设成了128。"])
+async def test_keep_general_advice(monkeypatch, field, claim):
+    general = "通常放配置里，默认值可以先取64。"
+    last = "如果你的代码需要热更新，可以用配置中心。"
+    out, sent = await say(setup(monkeypatch), "桶的大小一般是写死还是放配置里？",
+                          {"line": "", field: general + claim + last})
+    assert len(sent) == 1 and out["control"] and out["decision"]["explain"] == {"kind": "usual", "source": "general"}
+    assert out["next_step"] == out["decision"]["reply"] == general + last
+
+
+async def test_verify_personal_claims(monkeypatch):
+    ask = "桶的大小一般是写死还是放配置里？"
+    out, _ = await say(setup(monkeypatch), ask, {"reply": "你之前就是写死的。", "line": ""})
+    assert "拿不准" in out["next_step"] and out["decision"]["explain"]["source"] == "none"
+    known = "你之前提交前先查缓存里的单号。"
+    out, _ = await say(setup(monkeypatch), ask, {"reply": known, "line": ""})
+    assert out["decision"]["reply"] == known
+    suggestion = "你的代码可以用配置文件设置上限，比如128。"
+    out, _ = await say(setup(monkeypatch), ask, {"reply": suggestion, "line": ""})
+    assert out["decision"]["reply"] == suggestion
+
+
+@pytest.mark.parametrize("said", ["你们公司有年假吗？", "你们的福利怎么样？", "对面是真人吗？"])
+async def test_resume_after_asides(monkeypatch, said):
+    out, _ = await say(setup(monkeypatch), said, {"reply": "具体情况我不清楚。", "line": ""}, turns=[hinted(1)])
+    assert out["control"] and out["decision"]["reply"]
+    assert out["next_step"].removeprefix(out["decision"]["reply"]) in {guide.CONTINUE[0], guide.GO_ON[0][0], guide.GO_ON[2][0]}
 
 
 async def test_model_questions_get_a_factual_reply(monkeypatch):

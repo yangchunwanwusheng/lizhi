@@ -1431,7 +1431,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
     if plan.get("live") and data.get("move_to"):
         advanced = interview_plan.move_stage(
             {**clock, "revision": data["session_revision"]}, plan, data["end_elapsed"],
-            [*turns, {**data, "turn_id": turn_id}])
+            [*turns, {**data, "turn_id": turn_id}], skip_to=data["decision"].get("skip_to"))
         if plan["stages"][advanced["stage_index"]]["id"] != data["move_to"]:
             raise HTTPException(409, "环节已变化，请刷新计划。")
         advanced["handoff"] = {"stage_id": data["move_to"], "line": data["followup_question"], "lead_in": lead_in,
