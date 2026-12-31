@@ -367,10 +367,25 @@ async def test_nothing_is_run_without_his_own_words_or_his_consent(room, case):
     assert (await room.shown())["items"] == []
 
 
+# 后续作答针对现有代码。重复同一追问会触发备用题轮转，可能改问尚未实现的方案。
+CURRENT_BEHAVIOR = "当前下单函数遇到金额为零时返回什么？"
+
+
+async def _repeat_current_claim(room, count):
+    prompts = (NEXT, CURRENT_BEHAVIOR, "能拿个具体例子说说吗？", "请求超时后客户端总共发出几次请求？")
+    told = []
+    for n in range(count):
+        room.served["line"] = prompts[n]
+        turn = await room.answer(f"第{n}次说，金额是0就返回None。", says(QUIET, "金额是0就返回None"))
+        told.append("live_check" in turn)
+    room.served.pop("line")
+    return told
+
+
 async def test_at_most_two_are_told_and_the_rest_go_to_the_review(room):
     room.served["script"] = [QUIET]
     await room.open(check=True)
-    told = ["live_check" in await room.answer(f"第{n}次说，金额是0就返回None。", says(QUIET, "金额是0就返回None")) for n in range(3)]
+    told = await _repeat_current_claim(room, 3)
     assert told == [False, True, True] and live_check.MOST == 2
     assert [c["told"] for c in await room.finish()] == [True, True, False], "没来得及说的，复盘里看得到"
 
@@ -386,8 +401,6 @@ async def test_the_same_run_is_not_brought_up_twice(room):
     assert [(c["told"], c["kind"]) for c in await room.finish()] == [(True, "fails"), (False, "fails")]
 
 
-# 排队场景的第三答针对现有代码。重复追问会触发备用题轮转，可能改问尚未实现的方案。
-CURRENT_BEHAVIOR = "当前下单函数遇到金额为零时返回什么？"
 SAME = says(QUIET, "金额是0就返回None")
 
 
@@ -542,16 +555,17 @@ async def test_the_review_does_not_wait_for_ever(room, monkeypatch):
 async def test_the_fourth_is_not_told(room):
     room.served["script"] = [QUIET]
     await room.open(check=True)
-    told = ["live_check" in await room.answer(f"第{n}次说，金额是0就返回None。", says(QUIET, "金额是0就返回None")) for n in range(4)]
-    assert told == [False, True, True, False]
+    told = await _repeat_current_claim(room, 3)
+    assert len(await rows(live_check.LiveCheck)) == 3, "第四轮开始前，第三条核验结果已经可用"
+    fourth = await room.answer("第3次说，金额是0就返回None。", says(QUIET, "金额是0就返回None"))
+    assert [*told, "live_check" in fourth] == [False, True, True, False]
 
 
 async def test_a_session_only_runs_so_many(room, monkeypatch):
     monkeypatch.setattr(live_check, "TRIES", 2)
     room.served["script"] = [QUIET]
     await room.open(check=True)
-    for n in range(4):
-        await room.answer(f"第{n}次说，金额是0就返回None。", says(QUIET, "金额是0就返回None"))
+    await _repeat_current_claim(room, 4)
     assert len(await rows(live_check.LiveCheck)) == 2
 
 
@@ -778,8 +792,7 @@ async def test_a_promise_is_kept_after_enough_have_been_told_already(room, monke
     monkeypatch.setattr(live_check, "TRIES", 1)
     room.served["script"] = [QUIET]
     await room.open(check=True)
-    for n in range(2):
-        await room.answer(f"第{n}次说，金额是0就返回None。", says(QUIET, "金额是0就返回None"))
+    await _repeat_current_claim(room, 2)
     room.served["script"] = [ZERO]
     assert (await room.answer(ASKS, says(ZERO, "那就直接抛异常了")))["decision"]["explain"]["source"] == "run"
     assert "live_check" in await room.answer("下单之前会先查一遍缓存。"), "答应过的不受一场几句的限制"
