@@ -6,7 +6,7 @@
 
 **你说错自己代码的那一刻，它真跑一遍，让你自己找到那一行。**
 
-砺知（初赛作品名：纯知），会答疑、会带路的AI面试官，开源，给找AI岗位的人练面试用
+砺知，会答疑、会带路的AI面试官，开源，给找AI岗位的人练面试用
 
 [![测试](https://github.com/yangchunwanwusheng/lizhi/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/yangchunwanwusheng/lizhi/actions/workflows/tests.yml)
 [![许可证 Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
@@ -161,7 +161,7 @@ backend/.venv/bin/python scripts/studio.py
 
 </details>
 
-**回馈社区。** 做的过程中碰到的框架问题，修好后提给了上游。截至2026年12月27日已合并7项，另有agent-core 6项、agent-plugin 1项仍开放，[逐项看这里](docs/contest/ecosystem/ecosystem_report.md#22-issue和pr)。还有两个能单独用的Skill已经上架：[执行回执复核](https://agentichub.openjiuwen.com/skills/41d35f206ceb4ac382aeceddb9c2c51f)拿测试结果去核对先前的判断，[规则差异选例](https://agentichub.openjiuwen.com/skills/f60bc99fe859422ebd8d5fe0aa67704b)找一个能分开两种解释的输入。
+**回馈社区。** 截至2026年12月31日，四名成员在agent-core、SkillHub和agent-plugin共发起44项PR，19项合并、21项开放、4项关闭未合并。另有20项Issue，[逐项看这里](docs/contest/ecosystem/ecosystem_report.md#22-issue和pr)。还有两个能单独用的Skill已经上架：[执行回执复核](https://agentichub.openjiuwen.com/skills/41d35f206ceb4ac382aeceddb9c2c51f)拿测试结果去核对先前的判断，[规则差异选例](https://agentichub.openjiuwen.com/skills/f60bc99fe859422ebd8d5fe0aa67704b)找一个能分开两种解释的输入。
 
 **想在WorkSwarm里用？** [integrations/workswarm](integrations/workswarm/README.md)是一个能装进去的模拟面试小组：面试官、检查员、复盘员各看各的材料，你来答。
 

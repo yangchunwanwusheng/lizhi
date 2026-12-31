@@ -2,7 +2,7 @@
 
 <img src="frontend/public/lizhi.svg" width="72" alt="">
 
-# ProofPilot (Lizhi)
+# 砺知 (Lizhi)
 
 **When you get your own code wrong, it runs the code and lets you find the line yourself.**
 
@@ -15,7 +15,7 @@ An open-source AI interviewer for people applying for AI jobs. It answers your q
 
 </div>
 
-More and more code is written by AI. It runs, but when an interviewer asks about it, you can't explain it. ProofPilot reads your résumé, your projects and the job you want, then interviews you about your own work. Say "it retries three times on any failed request" and it doesn't judge that from memory. It runs the function in the background, then comes back with the result and a question:
+More and more code is written by AI. It runs, but when an interviewer asks about it, you can't explain it. Lizhi reads your résumé, your projects and the job you want, then interviews you about your own work. Say "it retries three times on any failed request" and it doesn't judge that from memory. It runs the function in the background, then comes back with the result and a question:
 
 <img src="docs/images/live-check.webp" alt="The candidate says every failed request is retried three times. The interviewer runs the code and comes back: when the connection drops, one request is sent and the error is raised, with no retry. Which step causes that?">
 
@@ -141,10 +141,10 @@ This is what we use, from Alibaba Cloud. For another service with an OpenAI-comp
 
 |Question|Result|How|
 |---|---|---|
-|Does it answer a question immediately?|Baseline 9/40. The four runs scored 28/34, 35/43, 40/41, 34/37 against a 90% target.|Six simulated candidates per run. We also used them during development. Three held-out candidates were not tested. [All runs](benchmarks/interview_sim/README.md)|
+|Does it answer a question immediately?|Baseline 9/40. The four runs scored 28/34, 35/43, 40/41, 34/37 against a 90% target.|Six simulated candidates per run. We also used them during development. Three other candidates were evaluated separately on [30 December](docs/evaluation-1230.md). [All runs](benchmarks/interview_sim/README.md)|
 |When you get stuck, does it help?|The baseline recovered in 6/22 cases within two turns. The four runs scored 8/19, 6/13, 8/16, 4/14. The target was 60%.|Pace matched the expected level by answer four in 4/6, 4/6, 2/6, 4/6 interviews. The target was at least 5/6.|
 |How fast does it reply?|Median latency was 2,831 ms at baseline and 2843, 2777, 2808, 3027 ms across the four runs.|Text only. The four medians cover 172, 171, 181, 173 model-assisted turns respectively. We excluded rule-only replies.|
-|Does the next interview suit you better?|We found no improvement. Three of six candidates improved and three declined in each comparison. We did not retest the new confirmation step.|Rehearsing changes and using them directly scored 3.2 and 0.1 percentage points below the no-learning baseline on average. [Three-way comparison](benchmarks/interview_sim/README.md#学了以后第二场有没有更合他)|
+|Does the next interview suit you better?|The first study found no improvement. In the [30 December study](docs/evaluation-1230.md), simulated candidates with scripted feedback gained 11.88 percentage points over no learning. This does not establish autonomous learning. The sole confirmation request was declined.|Rehearsing changes and using them directly scored 3.2 and 0.1 percentage points below the no-learning baseline on average. [Three-way comparison](benchmarks/interview_sim/README.md#学了以后第二场有没有更合他)|
 |Can a live code check be wrong?|Of 40 checkable statements in a set of 60, the first pass gave 18 verdicts and the second gave 23. Clear reversals numbered 0 and 1. On the second pass one false statement was accepted, and 17 statements got no verdict.|We saw aggregate results before reusing the set. We scored the other 20 statements separately. [Results and limitations](benchmarks/live_check/README.md) (Chinese)|
 |Does the interviewer get the right material?|Right in 39 of 40 new cases, with corrected or withdrawn material mixed in 0 times. Before the change it was 13, with 49. Sending everything gets 40, with 620|Offline, two made-up candidates. The cases were written by a separate agent that had not seen the method. [Recompute it without a key](backend/tests/evals/casefile/run.py)|
 |Does it save anything with a lot of material?|One case fewer, for an eighth of the tokens per question when there is a lot of material: about 4,000 against about 32,000|Same test, tokens estimated from text length|
@@ -174,7 +174,7 @@ Which file does what: [use of openJiuwen and contributions](docs/contest/ecosyst
 
 </details>
 
-**Giving back.** We fixed framework problems we found along the way and sent them upstream. As of 27 December 2026, seven were merged, with six still open in agent-core and one in agent-plugin ([list](docs/contest/ecosystem/ecosystem_report.md#22-issue和pr), Chinese). Two small add-ons for other agents (Skills) are published: [one](https://agentichub.openjiuwen.com/skills/41d35f206ceb4ac382aeceddb9c2c51f) checks an earlier judgement against a test result, [the other](https://agentichub.openjiuwen.com/skills/f60bc99fe859422ebd8d5fe0aa67704b) finds an input that tells two explanations apart.
+**Giving back.** We fixed framework problems we found along the way and sent them upstream. As of 31 December 2026, the four team members had submitted 44 distinct pull requests across agent-core, SkillHub and agent-plugin. Of these, 19 were merged, 21 were open and 4 were closed without merging. We also verified 20 issues opened by the team ([list](docs/contest/ecosystem/ecosystem_report.md#22-issue和pr), Chinese). Two small add-ons for other agents (Skills) are published: [one](https://agentichub.openjiuwen.com/skills/41d35f206ceb4ac382aeceddb9c2c51f) checks an earlier judgement against a test result, [the other](https://agentichub.openjiuwen.com/skills/f60bc99fe859422ebd8d5fe0aa67704b) finds an input that tells two explanations apart.
 
 To use it inside WorkSwarm, install [integrations/workswarm](integrations/workswarm/README.md) (Chinese), a small interview team: interviewer, checker and reviewer, each seeing only its own material.
 

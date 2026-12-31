@@ -6,7 +6,7 @@
 
 产品锁定`openjiuwen==0.1.19.post3`，代码在`services/jiuwen/`。下表的文件路径都从这个目录算起。
 
-作用最明显的一项是`ContextEngine`处理器。留出的40题里，去掉它，命中从39题降到36题：材料中等的那组从20题降到17题，材料多的那组都是19题。材料多时，每问还从3972词元涨到20105词元。
+作用最明显的一项是`ContextEngine`处理器。留出的40题里，去掉它，命中从39题降到36题：材料中等的那组从20题降到17题，材料多的那组都是19题。12月27日同题复算中，长材料组移除处理器后每问估算输入从3909词元增加至20169词元。
 
 |能力|承担什么|代码|去掉会差什么|
 |---|---|---|---|
@@ -109,11 +109,56 @@
 
 ### 2.2 issue和PR
 
-已合并7项；另有agent-core 6项、agent-plugin 1项在等评审。
+截至2026年12月31日，HEUwings四名成员在下列三个上游仓库共发起44项PR，19项已合并、21项开放、4项关闭未合并。另核实20项由成员发起的Issue。按原始仓库和编号去重，镜像、Issue、已上架技能均不计入PR总数。
 
-分量最重的是#4723。产品学换问法时，用框架的`Trainer`反复提出、排练、挑选。它会用上每一次更新，最后可能交回比起点还差的版本。我们给它加了一道可选的准入检查，只保留通过检验的版本。评审时yangzequ指出，直接写回的更新没有被检查到，照着改过，12月24日合并。
+|原始作者（AtomGit）|已合并|开放|关闭未合并|合计|
+|---|---:|---:|---:|---:|
+|yangchunwanwu|10|7|0|17|
+|H2O__|5|4|0|9|
+|YueHY|1|6|1|8|
+|gcw_KbQ6wDTM|3|4|3|10|
 
-提给[openJiuwen/agent-core](https://atomgit.com/openJiuwen/agent-core)，13项状态于2026年12月27日16时36分逐项核对。
+发起人在GitHub使用账号yangchunwanwusheng。下列编号可直接打开原始记录。
+
+**agent-core · 39项**
+
+|成员|已合并|开放|关闭未合并|
+|---|---|---|---|
+|yangchunwanwu|[!4407](https://atomgit.com/openJiuwen/agent-core/merge_requests/4407)、[!4408](https://atomgit.com/openJiuwen/agent-core/merge_requests/4408)、[!4562](https://atomgit.com/openJiuwen/agent-core/merge_requests/4562)、[!4602](https://atomgit.com/openJiuwen/agent-core/merge_requests/4602)、[!4604](https://atomgit.com/openJiuwen/agent-core/merge_requests/4604)、[!4636](https://atomgit.com/openJiuwen/agent-core/merge_requests/4636)、[!4723](https://atomgit.com/openJiuwen/agent-core/merge_requests/4723)|[!4471](https://atomgit.com/openJiuwen/agent-core/merge_requests/4471)、[!4634](https://atomgit.com/openJiuwen/agent-core/merge_requests/4634)、[!4717](https://atomgit.com/openJiuwen/agent-core/merge_requests/4717)、[!4718](https://atomgit.com/openJiuwen/agent-core/merge_requests/4718)、[!4803](https://atomgit.com/openJiuwen/agent-core/merge_requests/4803)、[!4804](https://atomgit.com/openJiuwen/agent-core/merge_requests/4804)|—|
+|H2O__|[!4466](https://atomgit.com/openJiuwen/agent-core/merge_requests/4466)、[!4468](https://atomgit.com/openJiuwen/agent-core/merge_requests/4468)、[!4517](https://atomgit.com/openJiuwen/agent-core/merge_requests/4517)、[!4518](https://atomgit.com/openJiuwen/agent-core/merge_requests/4518)、[!4632](https://atomgit.com/openJiuwen/agent-core/merge_requests/4632)|[!4467](https://atomgit.com/openJiuwen/agent-core/merge_requests/4467)、[!4630](https://atomgit.com/openJiuwen/agent-core/merge_requests/4630)、[!4631](https://atomgit.com/openJiuwen/agent-core/merge_requests/4631)|—|
+|YueHY|[!4649](https://atomgit.com/openJiuwen/agent-core/merge_requests/4649)|[!4591](https://atomgit.com/openJiuwen/agent-core/merge_requests/4591)、[!4593](https://atomgit.com/openJiuwen/agent-core/merge_requests/4593)、[!4595](https://atomgit.com/openJiuwen/agent-core/merge_requests/4595)、[!4640](https://atomgit.com/openJiuwen/agent-core/merge_requests/4640)、[!4641](https://atomgit.com/openJiuwen/agent-core/merge_requests/4641)、[!4642](https://atomgit.com/openJiuwen/agent-core/merge_requests/4642)|[!4643](https://atomgit.com/openJiuwen/agent-core/merge_requests/4643)|
+|gcw_KbQ6wDTM|[!4771](https://atomgit.com/openJiuwen/agent-core/merge_requests/4771)、[!4775](https://atomgit.com/openJiuwen/agent-core/merge_requests/4775)、[!4782](https://atomgit.com/openJiuwen/agent-core/merge_requests/4782)|[!4776](https://atomgit.com/openJiuwen/agent-core/merge_requests/4776)、[!4784](https://atomgit.com/openJiuwen/agent-core/merge_requests/4784)、[!4785](https://atomgit.com/openJiuwen/agent-core/merge_requests/4785)、[!4786](https://atomgit.com/openJiuwen/agent-core/merge_requests/4786)|[!4774](https://atomgit.com/openJiuwen/agent-core/merge_requests/4774)、[!4777](https://atomgit.com/openJiuwen/agent-core/merge_requests/4777)、[!4783](https://atomgit.com/openJiuwen/agent-core/merge_requests/4783)|
+
+**skillhub · 3项**
+
+|成员|已合并|开放|关闭未合并|
+|---|---|---|---|
+|yangchunwanwu|[!377](https://atomgit.com/openJiuwen/skillhub/merge_requests/377)、[!378](https://atomgit.com/openJiuwen/skillhub/merge_requests/378)、[!380](https://atomgit.com/openJiuwen/skillhub/merge_requests/380)|—|—|
+
+**agent-plugin · 2项**
+
+|成员|已合并|开放|关闭未合并|
+|---|---|---|---|
+|yangchunwanwu|—|[#28](https://github.com/openJiuwen-ai/agent-plugin/pull/28)|—|
+|H2O__|—|[!27](https://atomgit.com/openJiuwen/agent-plugin/merge_requests/27)|—|
+
+SkillHub的三项CLI修复分别处理打包时混入历史产物、市场压缩包大小提示和升级失败后的版本保留。两项插件仍在评审。“真跑一下”的GitHub #28同步到[AtomGit !26](https://atomgit.com/openJiuwen/agent-plugin/merge_requests/26)，引用来源检查的AtomGit !27同步到[GitHub #29](https://github.com/openJiuwen-ai/agent-plugin/pull/29)，各计一次。
+
+**团队发起的Issue**
+
+|成员|AtomGit agent-core|AtomGit skillhub|GitHub agent-core|
+|---|---|---|---|
+|yangchunwanwu|[#2710](https://atomgit.com/openJiuwen/agent-core/issues/2710)、[#2760](https://atomgit.com/openJiuwen/agent-core/issues/2760)、[#2814](https://atomgit.com/openJiuwen/agent-core/issues/2814)、[#2840](https://atomgit.com/openJiuwen/agent-core/issues/2840)、[#2951](https://atomgit.com/openJiuwen/agent-core/issues/2951)|[#327](https://atomgit.com/openJiuwen/skillhub/issues/327)、[#331](https://atomgit.com/openJiuwen/skillhub/issues/331)|[#4255](https://github.com/openJiuwen-ai/agent-core/issues/4255)、[#4257](https://github.com/openJiuwen-ai/agent-core/issues/4257)、[#4258](https://github.com/openJiuwen-ai/agent-core/issues/4258)、[#4275](https://github.com/openJiuwen-ai/agent-core/issues/4275)|
+|H2O__|[#2756](https://atomgit.com/openJiuwen/agent-core/issues/2756)、[#2758](https://atomgit.com/openJiuwen/agent-core/issues/2758)、[#2759](https://atomgit.com/openJiuwen/agent-core/issues/2759)、[#2789](https://atomgit.com/openJiuwen/agent-core/issues/2789)、[#2790](https://atomgit.com/openJiuwen/agent-core/issues/2790)、[#2866](https://atomgit.com/openJiuwen/agent-core/issues/2866)、[#2867](https://atomgit.com/openJiuwen/agent-core/issues/2867)、[#2868](https://atomgit.com/openJiuwen/agent-core/issues/2868)|—|—|
+|YueHY|[#2874](https://atomgit.com/openJiuwen/agent-core/issues/2874)|—|—|
+
+GitHub #4275、#4258、#4257、#4255分别对应AtomGit #2901、#2895、#2894、#2893。同步账号创建的副本不重复计数。Issue和PR可能指向同一问题。
+
+以[训练更新准入 !4723](https://atomgit.com/openJiuwen/agent-core/merge_requests/4723)为例，团队为Trainer增加了可选的更新准入检查。上游develop已合并，应用锁定的0.1.19.post3尚未包含该变更，砺知通过AdmittingTrainer子类完成同类检查。
+
+#### agent-core修复示例
+
+下表列出yangchunwanwu在agent-core提交的13项，已计入上方团队清单。
 
 **已合并进develop分支，7项：**
 
@@ -137,12 +182,6 @@
 |[#4718](https://atomgit.com/openJiuwen/agent-core/merge_requests/4718)|代码执行超时或取消后，它派生的子进程还在跑|连子进程一起结束。12月24日按维护者的意见，把由宿主启动的那条路也管上了|12月23日|
 |[#4803](https://atomgit.com/openJiuwen/agent-core/merge_requests/4803)|从真实会话里提取的运行轨迹总是空的，训练器拿不到记录|补上读取方法，训练器自建的会话里保留输入和输出|12月24日|
 |[#4804](https://atomgit.com/openJiuwen/agent-core/merge_requests/4804)|敏感模式默认开着，调用模型的日志仍会写入对话原文|成功、失败、超时三处日志都省略对话内容|12月24日|
-
-对应的issue：#2686（#4407）、#2710（#4408）、#2814（#4562）、#2840（#4602）、#2822（#4604、#4634）、#2842和#2843（#4636）、#2901（#4723）、#2760（#4471）、#2895（#4717）、#2893（#4718）、[#2951](https://atomgit.com/openJiuwen/agent-core/issues/2951)（#4803）。#4804回应的是别人先提出的[#2008](https://atomgit.com/openJiuwen/agent-core/issues/2008)。
-
-提给[openJiuwen-ai/agent-plugin](https://github.com/openJiuwen-ai/agent-plugin)的有[#28](https://github.com/openJiuwen-ai/agent-plugin/pull/28)，新增插件“真跑一下”的第一份，2026年12月24日提交，12月27日复核时仍开放。起因是让一个真实模型在没有工具时回答108个写代码的请求，有4段谎称自己跑过测试。插件拿测试报告核对这类话，自己不运行代码。
-
-上游的修复合并在开发分支，产品锁定的发布版还没有#4723。产品里用`Trainer`的子类先做同样的检查，等带有它的版本发布后换回框架自带的。
 
 ### 2.3 使用说明与调用示例
 
