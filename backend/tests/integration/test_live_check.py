@@ -415,6 +415,45 @@ async def test_the_next_one_waits_in_line_and_the_rest_are_run_before_the_review
     assert not live_check._left and not live_check._queued
 
 
+async def test_waiting_is_registered_before_the_task_runs_and_cleaned_on_cancel():
+    gate = asyncio.Event()
+    before = asyncio.create_task(gate.wait())
+    body = SimpleNamespace(continues=None, answer="金额是0就返回None", speech_uncertain_words=[])
+    args = {"user_id": 1, "mission_id": "m", "session_id": "s", "stage": {}, "material": {}, "question": "", "body": body}
+    live_check._tasks["s", "first"] = before
+    try:
+        live_check.follow(turn_id="said", **args)
+        assert ("s", "said") in live_check._queued
+        live_check.follow(turn_id="asked", asked="是不是这样", **args)
+        assert list(live_check._left["s"]) == ["said"]
+        assert ("s", "said") not in live_check._queued
+        assert ("s", "asked") in live_check._queued
+        first_asked = live_check._tasks["s", "asked"]
+        replacement_one = dict(live_check._queued["s", "asked"])
+        live_check._start(replacement_one, before)
+        replacement = live_check._tasks["s", "asked"]
+        first_asked.cancel()
+        await asyncio.gather(first_asked, return_exceptions=True)
+        await asyncio.sleep(0)
+        assert live_check._queued["s", "asked"]["owed"]
+        live_check._let_go({"asked"})
+        assert ("s", "asked") not in live_check._queued
+        await asyncio.gather(replacement, return_exceptions=True)
+        await asyncio.sleep(0)
+        assert ("s", "asked") not in live_check._queued
+        live_check._start(replacement_one, before)
+        old = live_check._tasks["s", "asked"]
+        live_check._start(dict(replacement_one))
+        newest = live_check._tasks["s", "asked"]
+        assert ("s", "asked") not in live_check._queued
+        old.cancel()
+        newest.cancel()
+        await asyncio.gather(old, newest, return_exceptions=True)
+    finally:
+        await live_check.release()
+        live_check._tasks.pop(("s", "first"), None)
+
+
 async def test_what_he_asked_about_goes_before_what_he_only_said(room):
     room.served["script"] = [ZERO]
     room.served["gate"].clear()

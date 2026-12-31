@@ -123,7 +123,7 @@ docker compose -p lizhi-test -f docker-compose.yml -f docker-compose.isolated.ym
 
 隔离配置以Compose项目名标记任务。正常完成的容器立即清理。若服务意外中断，API每30秒检查一次，回收本项目中创建超过60秒且已经退出的判题容器，不强制停止运行中的容器。手动运行API时仅在设置`PROOFPILOT_RUNNER_INSTANCE`且使用`SANDBOX_MODE=docker`时启用后台清理。
 
-2026年12月30日，在Windows的Docker Desktop Linux引擎上，双账号测试通过，API重启至就绪用时7.5秒，8个一次性判题容器均已回收。另用一个主动退出的空任务检查过后台回收。该次构建关闭了本机语音和观察模型下载。这些结果只覆盖本机双账号，未在独立Linux服务器做公网或高并发验收。
+2026年12月30日，在Windows的Docker Desktop Linux引擎上，双账号隔离与恢复测试通过。两次API重启至就绪分别用时7.5秒和6.1秒，各有8个一次性判题容器正常退出并回收。另用一个主动退出的空任务检查过后台回收。该次构建关闭了本机语音和观察模型下载。这些结果只覆盖本机双账号，未在独立Linux服务器做公网或高并发验收。
 
 ### 3. 加上HTTPS和入口控制
 

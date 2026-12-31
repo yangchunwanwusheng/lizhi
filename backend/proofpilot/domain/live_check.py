@@ -258,6 +258,7 @@ def _running(session_id: str) -> list[asyncio.Task]:
 def _let_go(turns: set[str]) -> None:
     """这几轮的话不算数了，还没跑完的不再跑。"""
     for key in [k for k in _tasks if k[1] in turns]:
+        _queued.pop(key, None)
         _tasks.pop(key).cancel()
     for left in _left.values():
         for turn_id in turns & left.keys():
@@ -283,7 +284,7 @@ def follow(*, user_id: int, mission_id: str, session_id: str, turn_id: str, stag
     waiting = [k for k in _queued if k[0] == session_id and not _queued[k]["owed"]]
     if asked:
         for key in waiting:
-            _leave(_queued[key])
+            _leave(_queued.pop(key))
             _tasks.pop(key).cancel()
     elif len(waiting) >= WAITING:
         return _leave(one)
@@ -293,10 +294,21 @@ def follow(*, user_id: int, mission_id: str, session_id: str, turn_id: str, stag
 
 def _start(one: dict, before: asyncio.Task | None = None, *, spare: bool = False) -> None:
     key = one["session_id"], one["turn_id"]
+    if before:
+        _queued[key] = one
+    else:
+        _queued.pop(key, None)
     task = asyncio.create_task(_follow(one, before, spare))
     _tasks.pop(key, None)  # 同一轮再来一次的，按新的先后排
     _tasks[key] = task
-    task.add_done_callback(lambda t: _tasks.pop(key, None) if _tasks.get(key) is t else None)
+
+    def done(t: asyncio.Task) -> None:
+        if _tasks.get(key) is t:
+            _tasks.pop(key, None)
+        if _queued.get(key) is one:
+            _queued.pop(key, None)
+
+    task.add_done_callback(done)
 
 
 async def _board(user_id: int, item: dict, mission_id: str, altered: bool) -> duel.Board:
@@ -332,11 +344,12 @@ async def _follow(one: dict, before: asyncio.Task | None = None, spare: bool = F
     user_id, mission_id, session_id, turn_id, question, answer = (one[k] for k in ("user_id", "mission_id", "session_id", "turn_id", "question", "answer"))
     try:
         if before:
-            _queued[session_id, turn_id] = one
             try:
                 await asyncio.wait({before})
             finally:
-                _queued.pop((session_id, turn_id), None)
+                key = session_id, turn_id
+                if _queued.get(key) is one:
+                    _queued.pop(key, None)
         async with db_manager.get_async_session_context() as db:
             if one["owed"] or spare:
                 if any(c.turn_id == turn_id for c, _ in await _rows(db, session_id)):
