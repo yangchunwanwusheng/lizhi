@@ -386,6 +386,8 @@ async def test_the_same_run_is_not_brought_up_twice(room):
     assert [(c["told"], c["kind"]) for c in await room.finish()] == [(True, "fails"), (False, "fails")]
 
 
+# 排队场景的第三答针对现有代码。重复追问会触发备用题轮转，可能改问尚未实现的方案。
+CURRENT_BEHAVIOR = "当前下单函数遇到金额为零时返回什么？"
 SAME = says(QUIET, "金额是0就返回None")
 
 
@@ -396,8 +398,10 @@ async def test_the_next_one_waits_in_line_and_the_rest_are_run_before_the_review
     await room.open(check=True)
     first = await room.answer("第0次说，金额是0就返回None。", SAME, wait=False)
     await room.reaching(1)
+    room.served["line"] = CURRENT_BEHAVIOR
     second = await room.answer("第1次说，金额是0就返回None。", SAME, wait=False)
     third = await room.answer("第2次说，金额是0就返回None。", SAME, wait=False)
+    assert list(live_check._left[room.sid]) == [third["turn_id"]]
     assert len(live_check._tasks) == 2 and [k[1] for k in live_check._queued] == [second["turn_id"]]
     room.served["gate"].set()
     await room.settle()
@@ -460,8 +464,10 @@ async def test_what_he_asked_about_goes_before_what_he_only_said(room):
     await room.open(check=True)
     first = await room.answer("金额是0就直接抛异常。", says(ZERO, "直接抛异常"), wait=False)
     await room.reaching(1)
+    room.served["line"] = CURRENT_BEHAVIOR
     said = await room.answer("我再说一遍，金额是0就直接抛异常。", says(ZERO, "直接抛异常"), wait=False)
     asked = await room.answer(ASKS, says(ZERO, "直接抛异常"), wait=False)
+    assert list(live_check._left[room.sid]) == [said["turn_id"]]
     room.served["gate"].set()
     await room.settle()
     assert [r.turn_id for r in await rows(live_check.LiveCheck)] == [first["turn_id"], asked["turn_id"]]
@@ -475,8 +481,10 @@ async def test_what_was_taken_back_is_not_run_later(room):
     await room.open(check=True)
     first = await room.answer("第0次说，金额是0就返回None。", SAME, wait=False)
     await room.reaching(1)
+    room.served["line"] = CURRENT_BEHAVIOR
     waiting = await room.answer("第1次说，金额是0就返回None。", SAME, wait=False)
     spared = await room.answer("第2次说，金额是0就返回None。", SAME, wait=False)
+    assert list(live_check._left[room.sid]) == [spared["turn_id"]]
     async with db_manager.get_async_session_context() as db:
         await interview_probes.forget(db, mission_id=room.mid, refs={waiting["turn_id"]})
         await db.commit()
